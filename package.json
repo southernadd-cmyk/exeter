@@ -1,0 +1,25 @@
+{
+  "name": "exeter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "map:import": "node scripts/import-map.mjs",
+    "map:audit": "node scripts/audit-map.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "map:fetch": "python scripts/fetch-map.py"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.0",
+    "osmtogeojson": "3.0.0-beta.5"
+  },
+  "overrides": {
+    "@xmldom/xmldom": "^0.8.11"
+  }
+}

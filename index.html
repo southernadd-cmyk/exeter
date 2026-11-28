@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#172522" />
+    <meta
+      name="description"
+      content="Walk the real streets of Exeter in an original, retro overhead city map. A Three.js exploration prototype built from OpenStreetMap geography."
+    />
+    <title>Exeter · On Foot</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  </head>
+  <body>
+    <main id="app" aria-label="Exeter city walk">
+      <canvas
+        id="city"
+        tabindex="0"
+        aria-label="Exeter game view. Use W A S D or the arrow keys to walk. Shift to run. M opens the map. Escape pauses."
+      ></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+      <header class="hud-header">
+        <a class="wordmark" href="./" aria-label="Exeter home"
+          >EXETER<span>ON FOOT <b>v0.1</b></span></a
+        >
+        <div class="header-centre">
+          <span class="live-dot"></span><span>50°43′ N &nbsp; 3°32′ W</span
+          ><span class="divider">/</span><span>DEVON, ENGLAND</span>
+        </div>
+        <nav aria-label="Game controls" class="toolbar">
+          <div class="zoom-buttons">
+            <button id="zoomOut" aria-label="Zoom out" title="Zoom out">
+              −</button
+            ><button id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+          </div>
+          <button id="atlasButton" class="tool-button" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"
+              /></svg
+            ><span>City map</span><kbd>M</kbd>
+          </button>
+          <button
+            id="pauseButton"
+            class="icon-button"
+            aria-label="Pause and controls"
+            title="Pause and controls"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5v14M16 5v14" />
+            </svg>
+          </button>
+        </nav>
+      </header>
+
+      <section id="entry" class="entry" aria-labelledby="entryTitle">
+        <p class="eyebrow">
+          <span class="live-dot"></span> A CITY YOU CAN WALK
+        </p>
+        <h1 id="entryTitle">EXETER.<br /><span>ON FOOT.</span></h1>
+        <p class="entry-copy">
+          Familiar streets. A new perspective.<br />Explore Exeter in a retro
+          overhead world,<br class="desktop-break" />
+          built from its real geography.
+        </p>
+        <div class="entry-rule"></div>
+        <p class="edition">THE WALKABLE MAP <span>VERSION 0.1</span></p>
+        <p class="scope-copy">
+          Just you and the city. Streets, buildings, gardens and the river —
+          with room to wander.
+        </p>
+        <button id="startButton" class="primary-button" disabled>
+          <span id="startText">Loading Exeter…</span
+          ><span class="arrow-icon" aria-hidden="true"></span>
+        </button>
+        <p id="loadingStatus" class="loading-status" role="status">
+          Reading the city map
+        </p>
+        <button id="helpButton" class="text-button">
+          Controls &amp; map information
+          <span class="arrow-icon" aria-hidden="true"></span>
+        </button>
+      </section>
+
+      <div id="locationHud" class="location-hud" hidden>
+        <p class="eyebrow"><span class="live-dot"></span> EXPLORING EXETER</p>
+        <p id="streetName">Cathedral Close</p>
+        <p class="keyboard-hint">
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>walk</span
+          ><kbd>SHIFT</kbd><span>run</span>
+        </p>
+      </div>
+      <div id="minimapWrap" class="minimap-wrap" hidden>
+        <button id="minimapButton" aria-label="Open city map">
+          <canvas
+            id="minimap"
+            width="256"
+            height="256"
+            aria-hidden="true"
+          ></canvas
+          ><span class="mini-north">N ↑</span
+          ><span class="mini-label"
+            >CITY MAP <span class="arrow-icon" aria-hidden="true"></span
+          ></span>
+        </button>
+      </div>
+      <div class="touch-controls" id="touchControls" hidden>
+        <div id="joystick" aria-label="Drag to walk" role="group">
+          <span class="joystick-cross" aria-hidden="true"></span
+          ><span id="joystickKnob" aria-hidden="true"></span>
+        </div>
+        <button id="runButton" aria-label="Hold to run">
+          RUN<span>hold</span>
+        </button>
+      </div>
+      <footer class="map-credit">
+        Map data ©
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener noreferrer"
+          >OpenStreetMap contributors</a
+        ><span class="credit-extra">
+          · Original artwork · Exploration prototype</span
+        >
+      </footer>
+      <div id="toast" role="status" class="toast" hidden></div>
+      <section id="errorPanel" class="error-panel" hidden role="alert">
+        <p class="eyebrow">EXETER / MAP UNAVAILABLE</p>
+        <h2>The city couldn’t load.</h2>
+        <p id="errorText">Check your connection and try again.</p>
+        <button id="retryButton" class="primary-button">
+          Try again <span class="arrow-icon" aria-hidden="true"></span>
+        </button>
+      </section>
+    </main>
+
+    <dialog id="atlasDialog" class="atlas-dialog" aria-labelledby="atlasTitle">
+      <header class="dialog-header">
+        <div>
+          <p class="eyebrow">THE CITY AT A GLANCE</p>
+          <h2 id="atlasTitle">Exeter atlas<span>v0.1</span></h2>
+        </div>
+        <button class="close-button" data-close aria-label="Close city map">
+          ✕
+        </button>
+      </header>
+      <div class="atlas-content">
+        <div class="atlas-map-wrap">
+          <canvas
+            id="atlasMap"
+            aria-label="Map of the playable Exeter area. Drag to pan, scroll to zoom. Choose a starting point from the list."
+          ></canvas>
+          <div class="atlas-map-note">
+            N ↑ <span>REAL STREETS. REAL DISTANCES.</span>
+          </div>
+          <button id="fitMap" class="atlas-fit">Fit city</button>
+          <p id="mapCoordinate" class="map-coordinate"></p>
+        </div>
+        <aside class="atlas-sidebar">
+          <p class="eyebrow">PICK A STARTING POINT</p>
+          <p class="atlas-description">
+            Jump to a district, then explore on foot.
+          </p>
+          <div id="placeList"></div>
+          <p class="atlas-area" id="atlasArea"></p>
+        </aside>
+      </div>
+      <footer class="atlas-footer">
+        <span>Drag to pan · Scroll to zoom</span
+        ><span>Map data © OpenStreetMap contributors · ODbL</span>
+      </footer>
+    </dialog>
+
+    <dialog id="pauseDialog" class="small-dialog" aria-labelledby="pauseTitle">
+      <button class="close-button" data-close aria-label="Close pause menu">
+        ✕
+      </button>
+      <p class="eyebrow">TAKE A MOMENT</p>
+      <h2 id="pauseTitle">City on pause.</h2>
+      <p>The streets will still be here.</p>
+      <button id="resumeButton" class="primary-button">
+        Keep walking <span class="arrow-icon" aria-hidden="true"></span>
+      </button>
+      <button id="pauseMapButton" class="secondary-button">Open city map</button
+      ><button id="pauseHelpButton" class="secondary-button">
+        Controls &amp; map information</button
+      ><button id="returnButton" class="text-button">
+        Return to Cathedral Close
+      </button>
+    </dialog>
+
+    <dialog
+      id="helpDialog"
+      class="small-dialog help-dialog"
+      aria-labelledby="helpTitle"
+    >
+      <button
+        class="close-button"
+        data-close
+        aria-label="Close controls and information"
+      >
+        ✕
+      </button>
+      <p class="eyebrow">A LITTLE LOCAL KNOWLEDGE</p>
+      <h2 id="helpTitle">Find your feet.</h2>
+      <dl class="controls-list">
+        <div>
+          <dt><kbd>W A S D</kbd> / <kbd>↑ ← ↓ →</kbd></dt>
+          <dd>Walk in any direction</dd>
+        </div>
+        <div>
+          <dt><kbd>SHIFT</kbd></dt>
+          <dd>Hold to run</dd>
+        </div>
+        <div>
+          <dt>Scroll / <kbd>+</kbd> <kbd>−</kbd></dt>
+          <dd>Zoom the overhead view</dd>
+        </div>
+        <div>
+          <dt><kbd>M</kbd></dt>
+          <dd>Open the city map</dd>
+        </div>
+        <div>
+          <dt><kbd>ESC</kbd></dt>
+          <dd>Pause or close a menu</dd>
+        </div>
+        <div>
+          <dt>Touchscreen</dt>
+          <dd>Drag the left pad to walk; hold RUN to run.</dd>
+        </div>
+      </dl>
+      <div class="info-note">
+        <h3>Actual geography. Original artwork.</h3>
+        <p>
+          Street layouts and building outlines come from OpenStreetMap. Roof
+          designs, unrecorded heights, road widths and surface details are
+          visual estimates. Trees and barriers follow mapped features; coverage
+          varies. Terrain is flat in this first version.
+        </p>
+        <p id="dataSummary"></p>
+        <p>
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noopener noreferrer"
+            >OpenStreetMap data licence</a
+          >
+          ·
+          <a
+            href="https://github.com/southernadd-cmyk/exeter"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Project &amp; source</a
+          >
+        </p>
+      </div>
+      <button class="primary-button" data-close>
+        Got it <span class="arrow-icon" aria-hidden="true"></span>
+      </button>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
