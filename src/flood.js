@@ -33,6 +33,7 @@ export class FloodNavigation {
   constructor(world) {
     this.world = world;
     this.index = new SpatialIndex(48);
+    this.extraObstacles = [];
     this.obstacles = world.features.filter(
       (f) =>
         (f.kind === "building" &&
@@ -47,6 +48,8 @@ export class FloodNavigation {
   }
   circleBlocked(x, z, radius) {
     if (!inBounds(x, z, this.world.bounds, -radius)) return true;
+    for (const rings of this.extraObstacles)
+      if (circleTouchesPolygon(x, z, radius, rings)) return true;
     for (const f of this.index.query([
       x - radius - 3,
       z - radius - 3,

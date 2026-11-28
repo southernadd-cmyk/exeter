@@ -74,6 +74,7 @@ export class CityRenderer {
     this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 1500);
     this.camera.up.set(0, 0, -1);
     this.viewHeight = 150;
+    this.viewOffset = 0;
     this.follow = [...world.places[0].position];
     this.chunks = new Map();
     this.frame = 0;
@@ -515,9 +516,13 @@ export class CityRenderer {
     this.camera.position.set(
       this.follow[0],
       distance + FLOOD_DEPTH,
-      this.follow[1],
+      this.follow[1] + this.viewHeight * this.viewOffset,
     );
-    this.camera.lookAt(this.follow[0], FLOOD_DEPTH, this.follow[1]);
+    this.camera.lookAt(
+      this.follow[0],
+      FLOOD_DEPTH,
+      this.follow[1] + this.viewHeight * this.viewOffset,
+    );
     if (animate) this.elapsed += dt;
     const weather = this.atmosphere.update(
       animate ? dt : 0,

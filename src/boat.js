@@ -15,6 +15,7 @@ export class RowingBoat {
     this.phase = 0;
     this.effort = 0;
     this.reversing = false;
+    this.impact = 0;
   }
   halt() {
     this.velocity = [0, 0];
@@ -24,6 +25,7 @@ export class RowingBoat {
     return Math.hypot(...this.velocity);
   }
   step(input, dt, strong = false, brake = false) {
+    this.impact = 0;
     const length = Math.hypot(input.x, input.z),
       power = length > 0.08 && !brake ? Math.min(1, length) : 0;
     this.effort = power * (strong ? 1.35 : 1);
@@ -57,6 +59,7 @@ export class RowingBoat {
       this.velocity[1] * dt,
       this.heading,
     );
+    if (move.hitX || move.hitZ) this.impact = this.speed;
     this.position = move.position;
     if (move.hitX) this.velocity[0] = 0;
     if (move.hitZ) this.velocity[1] = 0;

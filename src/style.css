@@ -1298,3 +1298,739 @@ dialog::backdrop {
     font-size: 16px;
   }
 }
+
+/* Survival keeps the existing chart-room palette and compact typography. */
+.survival-active .location-hud {
+  width: 300px;
+  padding: 20px 22px;
+}
+.survival-active .keyboard-hint {
+  display: none;
+}
+.survival-active #streetName {
+  font-size: 24px;
+}
+.survival-active .location-hud .eyebrow {
+  font-size: 8px;
+  line-height: 1.6;
+  letter-spacing: 1px;
+}
+.survival-gauges {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 16px 0 9px;
+}
+.survival-gauges > div > span {
+  display: flex;
+  justify-content: space-between;
+  font: 9px var(--mono);
+  color: #c1cebc;
+}
+.survival-gauges b {
+  font-weight: normal;
+  color: #eeeede;
+}
+.vital-track,
+.reel-track {
+  height: 4px;
+  background: #7e9d9740;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.vital-track i,
+.reel-track i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #b5c988;
+}
+.survival-gauges > div:nth-child(2) i {
+  background: #8ebfc9;
+}
+.survival-gauges > div:nth-child(3) i {
+  background: #d8bd8b;
+}
+.vital-track.low i {
+  background: #d6846d;
+}
+.next-step,
+.waypoint-label {
+  font: 10px/1.6 var(--mono);
+  color: #d5c797;
+  margin: 12px 0 0;
+}
+.waypoint-label {
+  color: #b6d4d7;
+}
+.survival-controls {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%);
+  width: 318px;
+  padding: 14px 16px;
+  background: #172c2ce8;
+  border: 1px solid #a5bbb940;
+  box-shadow: 0 8px 35px #0b1a2130;
+}
+.fishing-modes {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.fishing-modes button {
+  width: 50%;
+  padding: 7px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font: 11px var(--mono);
+  color: #9db7ae;
+}
+.fishing-modes button[aria-pressed="true"] {
+  color: #f0db9c;
+  border-color: #cfb77b;
+}
+.fish-target {
+  font: 10px var(--mono);
+  color: #bbcec2;
+  margin: 10px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fish-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  width: 100%;
+  border: 1px solid #d9ce9e88;
+  background: #9cae7355;
+  color: #f3ead0;
+  font-size: 13px;
+  touch-action: none;
+  user-select: none;
+}
+.fish-button kbd {
+  font: 10px var(--mono);
+  border: 1px solid #c9d2ab70;
+  padding: 2px 4px;
+}
+.fish-button.bite {
+  background: #c9b574;
+  color: #172522;
+  border-color: #eee4bc;
+}
+.fish-button.reeling {
+  background: #567b6c;
+}
+.fish-button:disabled,
+.item-action:disabled {
+  cursor: default;
+}
+.cast-tip {
+  font: 10px/1.5 var(--mono);
+  color: #bbcec2;
+  min-height: 30px;
+  margin: 9px 0;
+}
+.supply-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.supply-actions button {
+  min-height: 31px;
+  border: 1px solid var(--line);
+  background: transparent;
+  font: 10px var(--mono);
+  color: #d6dfd1;
+}
+.supply-actions kbd {
+  color: #93aea3;
+  margin-right: 4px;
+}
+.supply-actions #bagCount {
+  color: #d3bc7e;
+  margin-left: 5px;
+}
+.reel-meters {
+  margin: 10px 0;
+}
+.reel-meters span {
+  font: 8px var(--mono);
+  letter-spacing: 0.5px;
+  color: #d8d7b8;
+}
+.reel-track {
+  height: 5px;
+  margin: 5px 0 8px;
+}
+.reel-track i {
+  width: 0;
+  background: #b5cc98;
+}
+#tensionFill {
+  background: #d4ba80;
+}
+.danger #tensionFill {
+  background: #e68d70;
+}
+.survival-dialog {
+  width: min(800px, calc(100vw - 32px));
+  height: min(740px, calc(100dvh - 40px));
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.survival-dialog:not([open]) {
+  display: none;
+}
+.survival-dialog .dialog-header {
+  padding: 24px 28px 18px;
+  flex-shrink: 0;
+}
+.survival-dialog h2 {
+  font-size: 32px;
+}
+.survival-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.survival-tabs button {
+  padding: 12px 22px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: #9ab7ab;
+  font: 12px var(--mono);
+}
+.survival-tabs button[aria-pressed="true"] {
+  color: #f2dda8;
+  border-color: #d1b878;
+}
+.survival-body {
+  overflow-y: auto;
+  flex: 1;
+  padding: 22px 28px;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.survival-body h3 {
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.3px;
+  margin: 0 0 12px;
+}
+.survival-body > h3:not(:first-child) {
+  margin-top: 26px;
+}
+.panel-note {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #b7c5b8;
+  margin: 0 0 18px;
+}
+.cargo-list {
+  display: grid;
+  gap: 0;
+}
+.cargo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.item-icon {
+  width: 24px;
+  text-align: center;
+  font-size: 22px;
+}
+.cargo-row strong {
+  margin-left: auto;
+  font: 16px var(--mono);
+  color: #ecdfb6;
+}
+.item-action {
+  min-height: 34px;
+  background: #92aa8050;
+  border: 1px solid #c2cfad55;
+  color: #e5e9cd;
+  padding: 7px 12px;
+  font: 11px var(--mono);
+}
+.recipe-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.recipe-card {
+  padding: 17px 18px;
+  border: 1px solid var(--line);
+  background: #1a302d;
+}
+.recipe-card h3 {
+  font-size: 15px;
+  margin: 0 0 9px;
+}
+.recipe-card p {
+  font-size: 12px;
+  color: #b5c3b6;
+  line-height: 1.6;
+  margin: 0 0 14px;
+  min-height: 38px;
+}
+.recipe-cost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 15px;
+  font: 10px/1.6 var(--mono);
+}
+.recipe-cost .enough {
+  color: #c8dca6;
+}
+.recipe-cost .short {
+  color: #baaba1;
+}
+.recipe-card small {
+  display: block;
+  font: 10px/1.5 var(--mono);
+  color: #a8bbb0;
+  margin-top: 8px;
+}
+.camp-upgrades {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 22px;
+}
+.camp-upgrades > div {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.camp-upgrades .built {
+  color: #caddac;
+}
+.camp-upgrades .unbuilt {
+  color: #899f93;
+}
+.survival-footer {
+  padding: 13px 28px 20px;
+  border-top: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.survival-footer p {
+  font: 10px/1.5 var(--mono);
+  color: #9fb3a6;
+  margin: 0 0 10px;
+}
+.survival-footer .primary-button {
+  min-height: 42px;
+  font-size: 12px;
+}
+.survival-help h3 {
+  font-size: 17px;
+}
+.survival-help p {
+  color: #b5c5b7;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.survival-active .toast {
+  bottom: 330px;
+}
+@media (max-width: 1100px) and (min-width: 701px) {
+  .survival-controls {
+    left: auto;
+    right: 30px;
+    transform: none;
+    bottom: 250px;
+    width: 260px;
+  }
+  .survival-active .location-hud {
+    width: 280px;
+  }
+}
+@media (max-width: 700px) {
+  .survival-active .location-hud {
+    top: 80px;
+    bottom: auto;
+    left: 14px;
+    right: 14px;
+    width: auto;
+    padding: 12px 15px;
+  }
+  .survival-active #streetName {
+    font-size: 20px;
+    margin: 3px 0;
+  }
+  .survival-active .location-hud .eyebrow {
+    margin-bottom: 5px;
+    font-size: 7px;
+  }
+  .survival-active .nearby-place {
+    display: none;
+  }
+  .survival-active .water-status {
+    display: none;
+  }
+  .survival-active .atmosphere-status {
+    position: absolute;
+    right: 15px;
+    top: 11px;
+    margin: 0;
+    font-size: 9px;
+  }
+  .survival-gauges {
+    margin-top: 10px;
+    gap: 15px;
+  }
+  .next-step {
+    margin-top: 8px;
+    font-size: 9px;
+  }
+  .waypoint-label {
+    margin-top: 5px;
+    font-size: 9px;
+  }
+  .survival-controls {
+    left: calc(50% + 10px);
+    bottom: 50px;
+    width: 136px;
+    padding: 8px;
+    box-shadow: none;
+  }
+  .fishing-modes button {
+    padding: 6px 0;
+    font-size: 10px;
+  }
+  .fish-target {
+    font-size: 8px;
+    margin: 7px 0;
+  }
+  .fish-button {
+    font-size: 11px;
+    gap: 4px;
+    min-height: 44px;
+  }
+  .fish-button kbd {
+    display: none;
+  }
+  .cast-tip {
+    font-size: 9px;
+    line-height: 1.4;
+    min-height: 38px;
+    margin: 7px 0;
+  }
+  .supply-actions button {
+    font-size: 9px;
+    min-height: 33px;
+    padding: 5px 0;
+  }
+  .supply-actions kbd {
+    display: none;
+  }
+  .supply-actions #bagCount {
+    display: block;
+    margin: 3px 0 0;
+  }
+  .survival-active #joystick {
+    width: 108px;
+    height: 108px;
+    left: 14px;
+    bottom: 40px;
+  }
+  .survival-active .boat-actions {
+    position: absolute;
+    right: 14px;
+    bottom: 40px;
+  }
+  .survival-active #powerButton {
+    width: 58px;
+    height: 58px;
+  }
+  .survival-active #brakeButton {
+    width: 50px;
+    height: 50px;
+  }
+  .survival-active .minimap-wrap {
+    bottom: 235px;
+    width: 105px;
+    right: 14px;
+  }
+  .survival-active .toast {
+    bottom: auto;
+    top: 240px;
+    left: 14px;
+    max-width: calc(100vw - 28px);
+    transform: none;
+    font-size: 11px;
+  }
+  .survival-dialog {
+    width: calc(100vw - 20px);
+    height: calc(100dvh - 20px);
+  }
+  .survival-dialog .dialog-header {
+    padding: 20px;
+  }
+  .survival-dialog .dialog-header .eyebrow {
+    font-size: 8px;
+    max-width: 240px;
+    line-height: 1.5;
+  }
+  .survival-dialog h2 {
+    font-size: 27px;
+  }
+  .survival-tabs {
+    padding: 0 16px;
+  }
+  .survival-tabs button {
+    padding: 12px 18px;
+  }
+  .survival-body {
+    padding: 18px;
+  }
+  .recipe-grid {
+    grid-template-columns: 1fr;
+  }
+  .survival-footer {
+    padding: 12px 18px;
+  }
+  .camp-upgrades {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 360px) {
+  .survival-controls {
+    width: 120px;
+    left: calc(50% + 14px);
+  }
+  .survival-active #joystick {
+    width: 94px;
+    height: 94px;
+    left: 10px;
+  }
+  .survival-active .boat-actions {
+    right: 10px;
+  }
+  .survival-active .atmosphere-status {
+    font-size: 8px;
+  }
+  .survival-active .location-hud .eyebrow {
+    max-width: 155px;
+  }
+  .survival-active .minimap-wrap {
+    width: 84px;
+  }
+}
+@media (max-height: 600px) and (min-width: 701px) {
+  .survival-active .location-hud {
+    left: 16px;
+    top: 72px;
+    bottom: auto;
+    width: 250px;
+    padding: 11px 14px;
+  }
+  .survival-active #streetName {
+    font-size: 18px;
+  }
+  .survival-active .nearby-place,
+  .survival-active .next-step,
+  .survival-active .water-status {
+    display: none;
+  }
+  .survival-active .survival-gauges {
+    margin-top: 8px;
+  }
+  .survival-active .atmosphere-status {
+    position: absolute;
+    right: 14px;
+    top: 13px;
+    font-size: 8px;
+    margin: 0;
+  }
+  .survival-active .location-hud .eyebrow {
+    max-width: 145px;
+    font-size: 7px;
+  }
+  .survival-controls {
+    left: 50%;
+    right: auto;
+    bottom: 18px;
+    transform: translateX(-50%);
+    width: 220px;
+    padding: 8px 12px;
+  }
+  .cast-tip {
+    font-size: 9px;
+    min-height: 25px;
+  }
+  .survival-active .minimap-wrap {
+    width: 96px;
+    right: 16px;
+    bottom: 95px;
+  }
+  .survival-active .boat-actions {
+    position: absolute;
+    right: 16px;
+    bottom: 18px;
+  }
+  .survival-active #joystick {
+    width: 100px;
+    height: 100px;
+    left: 16px;
+    bottom: 18px;
+  }
+  .survival-active .toast {
+    top: 75px;
+    bottom: auto;
+  }
+  .survival-dialog {
+    height: calc(100dvh - 20px);
+  }
+  .survival-dialog .dialog-header {
+    padding: 13px 20px;
+  }
+  .survival-dialog h2 {
+    font-size: 24px;
+  }
+  .survival-footer {
+    padding: 8px 20px;
+  }
+  .survival-footer p {
+    font-size: 9px;
+    margin-bottom: 7px;
+  }
+  .survival-tabs button {
+    padding: 8px 18px;
+  }
+  .survival-body {
+    padding: 15px 20px;
+  }
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .survival-active .touch-controls:not([hidden]) {
+    inset: 0;
+    pointer-events: none;
+  }
+  .survival-active #joystick {
+    position: absolute;
+  }
+  .survival-active #joystickKnob {
+    left: 50%;
+    top: 50%;
+    margin-left: -22px;
+    margin-top: -22px;
+  }
+  .survival-active .boat-actions {
+    position: absolute;
+  }
+}
+@media (max-width: 700px) {
+  .survival-active .location-hud {
+    max-width: none;
+  }
+  .survival-controls {
+    width: 132px;
+  }
+  .fishing-modes button {
+    font-size: 11px;
+  }
+  .fish-target {
+    font-size: 9px;
+  }
+  .fish-button {
+    font-size: 12px;
+  }
+  .cast-tip {
+    font-size: 10px;
+  }
+  .survival-active .location-hud .eyebrow {
+    max-width: calc(100% - 100px);
+  }
+}
+@media (max-width: 360px) {
+  .survival-controls {
+    width: 120px;
+  }
+}
+
+@media (max-height: 600px) and (min-width: 701px) {
+  .survival-controls {
+    right: 16px;
+    left: auto;
+    top: 78px;
+    bottom: auto;
+    transform: none;
+    width: 244px;
+    padding: 8px 12px;
+  }
+  .fishing-modes button {
+    padding: 4px 0;
+    font-size: 10px;
+  }
+  .fish-target {
+    font-size: 9px;
+    margin: 6px 0;
+  }
+  .fish-button {
+    min-height: 38px;
+  }
+  .cast-tip {
+    font-size: 9px;
+    min-height: 26px;
+    margin: 5px 0;
+  }
+  .supply-actions {
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .supply-actions button {
+    font-size: 9px;
+    padding: 5px;
+    line-height: 1.4;
+  }
+  .reel-meters {
+    margin: 6px 0;
+  }
+  .reel-track {
+    height: 4px;
+    margin: 3px 0 5px;
+  }
+  .survival-active .minimap-wrap {
+    left: 146px;
+    right: auto;
+    bottom: 18px;
+  }
+}
+@media (max-height: 700px) and (max-width: 700px) {
+  .survival-controls {
+    bottom: 26px;
+  }
+  .cast-tip {
+    display: none;
+  }
+  .survival-active .minimap-wrap {
+    bottom: 210px;
+  }
+  .survival-active .next-step {
+    font-size: 8px;
+  }
+}
+@media (max-width: 360px) {
+  .survival-active .minimap-wrap {
+    width: 70px;
+    right: 10px;
+  }
+}

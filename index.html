@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#172522" />
     <meta
       name="description"
-      content="Row a small boat through a flooded Exeter. Twelve feet of water cover a city built from its real streets and buildings."
+      content="Fish, salvage, craft and survive in flooded Exeter. Bank materials at the college and build a better boat between expeditions."
     />
     <title>Exeter · High Water</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -24,7 +24,7 @@
       <div class="vignette" aria-hidden="true"></div>
       <header class="hud-header">
         <a class="wordmark" href="./" aria-label="Exeter home"
-          >EXETER<span>HIGH WATER <b>v0.3</b></span></a
+          >EXETER<span>HIGH WATER <b>v0.4</b></span></a
         >
         <div class="header-centre">
           <span class="live-dot"></span><span>50°43′ N &nbsp; 3°32′ W</span
@@ -62,14 +62,15 @@
         </p>
         <h1 id="entryTitle">HIGH<br /><span>WATER.</span></h1>
         <p class="entry-copy">
-          Twelve feet of water.<br />One small rowing boat.<br />A city you
-          know, changed forever.
+          Fish the flooded streets.<br />Build something that lasts.<br />Bring
+          it home.
         </p>
         <div class="entry-rule"></div>
-        <p class="edition">12 FT OF WATER <span>VERSION 0.3</span></p>
+        <p class="edition">FISH · SALVAGE · SURVIVE <span>VERSION 0.4</span></p>
         <p class="scope-copy">
-          Take to the water outside Exeter College on Hele Road. Row between the
-          buildings and find your way through the city.
+          Cast your hook beside floating crates. Reel up materials, then dock at
+          Exeter College to bank them and craft better gear. Unbanked cargo is
+          lost if you need rescue; your camp and upgrades stay.
         </p>
         <button id="startButton" class="primary-button" disabled>
           <span id="startText">Loading Exeter…</span
@@ -85,7 +86,10 @@
       </section>
 
       <div id="locationHud" class="location-hud" hidden>
-        <p class="eyebrow"><span class="live-dot"></span> EXPLORING EXETER</p>
+        <p class="eyebrow">
+          <span class="live-dot"></span>
+          <span id="tripLabel">EXPEDITION 01</span>
+        </p>
         <p id="streetName">Hele Road</p>
         <p id="nearbyPlace" class="nearby-place"></p>
         <p class="water-status">
@@ -95,12 +99,92 @@
           <span id="worldClock" aria-label="Game time">13:00</span
           ><span aria-hidden="true">·</span><span id="weatherName">Cloudy</span>
         </p>
+        <div class="survival-gauges">
+          <div>
+            <span>FOOD <b id="foodValue">100</b></span>
+            <div
+              id="foodGauge"
+              class="vital-track"
+              role="meter"
+              aria-label="Food"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="100"
+            >
+              <i id="foodFill"></i>
+            </div>
+          </div>
+          <div>
+            <span>WATER <b id="drinkValue">100</b></span>
+            <div
+              id="drinkGauge"
+              class="vital-track"
+              role="meter"
+              aria-label="Drinking water"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="100"
+            >
+              <i id="drinkFill"></i>
+            </div>
+          </div>
+          <div>
+            <span>HULL <b id="hullValue">100</b></span>
+            <div
+              id="hullGauge"
+              class="vital-track"
+              role="meter"
+              aria-label="Hull condition"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="100"
+            >
+              <i id="hullFill"></i>
+            </div>
+          </div>
+        </div>
+        <p id="nextStep" class="next-step">
+          Bring home 6 planks + 3 scrap for a workbench.
+        </p>
+        <p id="waypointLabel" class="waypoint-label" hidden></p>
         <p class="keyboard-hint">
           <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>row</span
           ><kbd>SHIFT</kbd><span>strong strokes</span><kbd>SPACE</kbd
           ><span>brake</span>
         </p>
       </div>
+      <section
+        id="survivalControls"
+        class="survival-controls"
+        aria-label="Fishing and supplies"
+        hidden
+      >
+        <div class="fishing-modes">
+          <button id="salvageMode" aria-pressed="true">Salvage</button
+          ><button id="fishMode" aria-pressed="false">Fish</button>
+        </div>
+        <p id="fishTarget" class="fish-target">Timber drift</p>
+        <div id="reelMeters" class="reel-meters" hidden>
+          <div class="reel-label"><span id="haulLabel">LINE OUT</span></div>
+          <div class="reel-track"><i id="haulFill"></i></div>
+          <div id="tensionMeter">
+            <span>LINE TENSION</span>
+            <div class="reel-track"><i id="tensionFill"></i></div>
+          </div>
+        </div>
+        <button id="fishButton" class="fish-button">
+          <kbd>F</kbd><span id="fishAction">Cast salvage hook</span>
+        </button>
+        <p id="castTip" class="cast-tip" role="status">
+          Cast, wait for a tug, then hold to reel.
+        </p>
+        <div class="supply-actions">
+          <button id="bagButton">
+            <kbd>I</kbd> Cargo &amp; craft
+            <span id="bagCount">0/32</span></button
+          ><button id="dockButton">Dock &amp; bank cargo</button>
+        </div>
+      </section>
       <div id="minimapWrap" class="minimap-wrap" hidden>
         <button id="minimapButton" aria-label="Open city map">
           <canvas
@@ -162,7 +246,7 @@
         <div class="atlas-map-wrap">
           <canvas
             id="atlasMap"
-            aria-label="Map of the playable Exeter area. Drag to pan, scroll to zoom. Choose a starting point from the list."
+            aria-label="Map of Exeter. Drag to pan and scroll to zoom. Mark a destination from the list, then row there. Gold marks the mooring, squares mark salvage, blue circles mark fish."
           ></canvas>
           <div class="atlas-map-note">
             N ↑ <span>FLOODED STREETS. FAMILIAR PLACES.</span>
@@ -171,9 +255,10 @@
           <p id="mapCoordinate" class="map-coordinate"></p>
         </div>
         <aside class="atlas-sidebar">
-          <p class="eyebrow">PICK A STARTING POINT</p>
+          <p class="eyebrow">CHART YOUR EXPEDITION</p>
           <p class="atlas-description">
-            Choose a district or find a real place.
+            Mark a district or real place, then row there. Gold: college
+            mooring. Squares: salvage. Blue: fish.
           </p>
           <label class="place-search-label" for="placeSearch"
             >Find a place</label
@@ -184,7 +269,7 @@
             autocomplete="off"
           /><label class="sr-only" for="placeCategory">Place category</label
           ><select id="placeCategory">
-            <option value="districts">Starting districts</option>
+            <option value="districts">City districts</option>
             <option value="all">All mapped places</option>
             <option value="education">Schools, college &amp; university</option>
             <option value="parks">Parks &amp; gardens</option>
@@ -236,8 +321,44 @@
       ><button id="pauseHelpButton" class="secondary-button">
         Controls &amp; map information</button
       ><button id="returnButton" class="text-button">
-        Return to Exeter College
+        Mark college mooring
       </button>
+    </dialog>
+
+    <dialog
+      id="survivalDialog"
+      class="survival-dialog"
+      aria-labelledby="survivalTitle"
+    >
+      <header class="dialog-header">
+        <div>
+          <p class="eyebrow" id="inventoryContext">COLLEGE MOORING</p>
+          <h2 id="survivalTitle">Make it last.</h2>
+        </div>
+        <button
+          class="close-button"
+          data-close
+          aria-label="Close cargo and crafting"
+        >
+          ✕
+        </button>
+      </header>
+      <nav class="survival-tabs" aria-label="Supplies and camp">
+        <button id="cargoTab" aria-pressed="true">Cargo</button
+        ><button id="craftTab" aria-pressed="false">Craft</button
+        ><button id="campTab" aria-pressed="false">Mooring</button>
+      </nav>
+      <div id="survivalBody" class="survival-body"></div>
+      <footer class="survival-footer">
+        <p id="saveStatus">
+          Progress saved on this browser · menus pause the game
+        </p>
+        <button id="campDock" class="primary-button">
+          Dock &amp; bank all cargo</button
+        ><button id="campLaunch" class="primary-button" hidden>
+          Launch next expedition
+        </button>
+      </footer>
     </dialog>
 
     <dialog
@@ -291,6 +412,26 @@
         A full day lasts 24 minutes. Weather changes as you explore. Choose the
         time and weather in the pause menu.
       </p>
+      <div class="survival-help">
+        <h3>A life on the water</h3>
+        <p>
+          Choose Salvage near floating crates, or Fish over open water. Press
+          <b>F</b> to cast. Wait for a tug, press again, then hold to reel.
+          Release when the line tension rises. Rowing stows the line.
+        </p>
+        <p>
+          <b>I</b> opens cargo and crafting. Cooked fish restores food; drinking
+          water restores water. Planks and fabric patch a damaged hull. At the
+          college, press <b>E</b> to dock and bank everything. Banked materials
+          and built equipment survive a rescue; cargo aboard does not.
+        </p>
+        <p>
+          Start with a workbench, then make a better rod, cargo rack, net, water
+          filter, stove and salvage magnet. Build a sheltered mooring from what
+          the city gives you. The atlas marks destinations; it does not
+          transport your boat.
+        </p>
+      </div>
       <div class="info-note">
         <h3>Real Exeter. A fictional flood.</h3>
         <p>
