@@ -3,28 +3,20 @@ import {
   groundTile,
   textureFrom,
   roofTexture,
-  wallTexture,
-  treeTexture,
+  facadeTextures,
+  canopyGeometry,
   cathedralTexture,
 } from "./art.js";
 import { hash, inBounds } from "./geo.js";
-import { FLOOD_DEPTH, buildingHeight } from "./flood.js";
+import { FLOOD_DEPTH } from "./flood.js";
 import { createBoat, poseBoat } from "./boat.js";
 import { FloodWater } from "./water.js";
 import { landmarkParts, cathedralGeometries } from "./landmarks.js";
 import { propGeometries } from "./details.js";
+import { buildingGeometries } from "./buildings.js";
+import { Atmosphere } from "./atmosphere.js";
 
 const SIZE = 128;
-function polygonShape(rings) {
-  const shape = new THREE.Shape(
-    rings[0].map(([x, z]) => new THREE.Vector2(x, -z)),
-  );
-  for (const ring of rings.slice(1))
-    shape.holes.push(
-      new THREE.Path(ring.map(([x, z]) => new THREE.Vector2(x, -z))),
-    );
-  return shape;
-}
 function appendGeometry(batches, key, g, start, count) {
   if (!batches.has(key)) batches.set(key, { position: [], normal: [], uv: [] });
   const target = batches.get(key);
@@ -65,10 +57,20 @@ export class CityRenderer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("#273a35");
-    this.scene.add(new THREE.AmbientLight(0xffffff, 2.1));
-    const sun = new THREE.DirectionalLight(0xfff1cf, 1.3);
-    sun.position.set(-120, 180, -160);
-    this.scene.add(sun);
+    this.compact =
+      window.matchMedia("(pointer: coarse)").matches ||
+      element.clientWidth < 700;
+    this.reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    this.atmosphere = new Atmosphere(this.scene, this.renderer, world.bounds, {
+      compact: this.compact,
+      reducedMotion: this.reducedMotion,
+    });
     this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 1500);
     this.camera.up.set(0, 0, -1);
     this.viewHeight = 150;
@@ -88,15 +90,45 @@ export class CityRenderer {
         this.textures.push(t);
         this.materials.set(
           `${kind}${v}`,
-          new THREE.MeshLambertMaterial({ map: t, color: 0xbab8a8 }),
+          new THREE.MeshStandardMaterial({
+            map: t,
+            color: 0xe0ded2,
+            roughness: kind === "lead" ? 0.62 : 0.9,
+            metalness: kind === "lead" ? 0.35 : 0,
+          }),
         );
       }
-    const walls = wallTexture();
-    this.textures.push(walls);
+    for (const kind of ["brick", "stone", "pale"]) {
+      const textures = facadeTextures(kind);
+      this.textures.push(textures.map, textures.emissiveMap);
+      const material = new THREE.MeshStandardMaterial({
+        ...textures,
+        roughness: 0.94,
+        emissive: 0xffcd96,
+        emissiveIntensity: 0,
+      });
+      material.userData.nightWindows = true;
+      this.materials.set(`wall-${kind}`, material);
+    }
     this.materials.set(
-      "wall",
-      new THREE.MeshLambertMaterial({ map: walls, color: 0xb0a58d }),
+      "chimney",
+      new THREE.MeshStandardMaterial({ color: 0x887466, roughness: 0.92 }),
     );
+    this.materials.set(
+      "equipment",
+      new THREE.MeshStandardMaterial({
+        color: 0x8d9996,
+        roughness: 0.65,
+        metalness: 0.3,
+      }),
+    );
+    const lampGlass = new THREE.MeshStandardMaterial({
+      color: 0xd5cfaa,
+      emissive: 0xffc577,
+      emissiveIntensity: 0,
+    });
+    lampGlass.userData.lamp = true;
+    this.materials.set("lampGlass", lampGlass);
     for (const [name, kind, color] of [
       ["cathedralStone", "stone", 0xc6c2b5],
       ["cathedralMetal", "metal", 0xbabdb4],
@@ -105,8 +137,10 @@ export class CityRenderer {
       this.textures.push(t);
       this.materials.set(
         name,
-        new THREE.MeshLambertMaterial({
+        new THREE.MeshStandardMaterial({
           map: t,
+          roughness: kind === "metal" ? 0.62 : 0.92,
+          metalness: kind === "metal" ? 0.25 : 0,
           color,
           side: THREE.DoubleSide,
         }),
@@ -114,31 +148,46 @@ export class CityRenderer {
     }
     this.materials.set(
       "iron",
-      new THREE.MeshLambertMaterial({ color: 0x293c35 }),
+      new THREE.MeshStandardMaterial({
+        color: 0x293c35,
+        roughness: 0.65,
+        metalness: 0.5,
+      }),
     );
     this.materials.set(
       "bronze",
-      new THREE.MeshLambertMaterial({ color: 0x526b57 }),
+      new THREE.MeshStandardMaterial({
+        color: 0x526b57,
+        roughness: 0.65,
+        metalness: 0.7,
+      }),
     );
     this.materials.set(
       "trunk",
-      new THREE.MeshLambertMaterial({ color: 0x695b42 }),
+      new THREE.MeshStandardMaterial({ color: 0x695b42, roughness: 1 }),
     );
     this.edgeMaterial = new THREE.LineBasicMaterial({
       color: "#364237",
       transparent: true,
       opacity: 0.8,
     });
-    this.treeGeometry = new THREE.PlaneGeometry(1, 1);
-    this.treeGeometry.rotateX(-Math.PI / 2);
-    this.treeMaterials = Array.from({ length: 3 }, (_, i) => {
-      const t = treeTexture(i);
-      this.textures.push(t);
-      return new THREE.MeshBasicMaterial({
-        map: t,
-        alphaTest: 0.4,
-        side: THREE.DoubleSide,
+    this.edgeDayColor = this.edgeMaterial.color.clone();
+    this.waterlineMaterial = new THREE.LineBasicMaterial({
+      color: 0xaec9c1,
+      transparent: true,
+      opacity: 0.13,
+      depthWrite: false,
+    });
+    this.treeGeometries = Array.from({ length: 4 }, (_, i) =>
+      canopyGeometry(i),
+    );
+    this.treeMaterials = Array.from({ length: 4 }, () => {
+      const material = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 1,
       });
+      material.userData.foliage = true;
+      return material;
     });
     this.chunkFeatures = new Map();
     for (const f of world.features) {
@@ -152,11 +201,11 @@ export class CityRenderer {
     }
     this.boat = createBoat();
     this.scene.add(this.boat.group);
-    this.water = new FloodWater(this.scene, world.bounds);
+    this.water = new FloodWater(this.scene, world.bounds, {
+      compact: this.compact,
+    });
+    this.atmosphere.register(this.boat.group);
     this.elapsed = 0;
-    this.reducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
     this.resize();
   }
   resize() {
@@ -178,6 +227,7 @@ export class CityRenderer {
       group = new THREE.Group();
     const groundTexture = textureFrom(groundTile(this.world, tx, tz));
     const groundMaterial = new THREE.MeshBasicMaterial({ map: groundTexture });
+    groundMaterial.userData.backdrop = true;
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(SIZE, SIZE),
       groundMaterial,
@@ -187,7 +237,8 @@ export class CityRenderer {
     group.add(ground);
     const batches = new Map(),
       edges = [],
-      trees = [[], [], []];
+      waterlines = [],
+      trees = [[], [], [], []];
     for (const f of this.chunkFeatures.get(key) || []) {
       if (["gate", "statue"].includes(f.kind)) {
         for (const { geometry, material } of propGeometries(f)) {
@@ -204,7 +255,7 @@ export class CityRenderer {
       }
       if (f.kind === "tree") {
         if (!inBounds(...f.points, this.world.bounds)) continue;
-        trees[hash(f.id) % 3].push(f);
+        trees[f.tags.leaf_type === "needleleaved" ? 3 : hash(f.id) % 3].push(f);
         const height = Math.max(5.5, Number.parseFloat(f.tags.height) || 7);
         const trunk = new THREE.CylinderGeometry(
           0.18,
@@ -223,6 +274,34 @@ export class CityRenderer {
         trunk.dispose();
         continue;
       }
+      if (f.kind === "lamp") {
+        const pole = new THREE.CylinderGeometry(
+          0.07,
+          0.11,
+          5.9,
+          5,
+        ).toNonIndexed();
+        pole.translate(f.points[0], 2.95, f.points[1]);
+        appendGeometry(
+          batches,
+          "iron",
+          pole,
+          0,
+          pole.attributes.position.count,
+        );
+        pole.dispose();
+        const head = new THREE.BoxGeometry(0.45, 0.2, 0.3).toNonIndexed();
+        head.translate(f.points[0], 5.9, f.points[1]);
+        appendGeometry(
+          batches,
+          "lampGlass",
+          head,
+          0,
+          head.attributes.position.count,
+        );
+        head.dispose();
+        continue;
+      }
       if (f.kind !== "building") continue;
       const parts = this.landmarkParts.get(f.osmId);
       if (parts?.length) {
@@ -238,85 +317,31 @@ export class CityRenderer {
         }
         continue;
       }
-      const seed = hash(f.id),
-        t = f.tags;
-      const cathedral = t.building === "cathedral";
-      const height = buildingHeight(f);
-      const roof =
-        t["roof:material"] === "copper" || cathedral
-          ? "lead"
-          : /red|brown|terracotta/i.test(t["roof:colour"] || "")
-            ? "red"
-            : t["roof:shape"] === "flat" ||
-                (!t["roof:shape"] && t.building === "college") ||
-                ["retail", "commercial", "industrial", "supermarket"].includes(
-                  t.building,
-                )
-              ? "flat"
-              : seed % 5 === 0
-                ? "red"
-                : "slate";
-      const g = new THREE.ExtrudeGeometry(polygonShape(f.points), {
-        depth: height,
-        bevelEnabled: false,
-        curveSegments: 1,
-      });
-      let dx = 1,
-        dz = 0,
-        longest = 0;
-      const ring = f.points[0];
-      for (let i = 1; i < ring.length; i++) {
-        const x = ring[i][0] - ring[i - 1][0],
-          z = ring[i][1] - ring[i - 1][1],
-          length = Math.hypot(x, z);
-        if (length > longest) {
-          longest = length;
-          dx = x / length;
-          dz = z / length;
-        }
-      }
-      const uvPoints = ring.map(([x, z]) => [
-        x * dx + z * dz,
-        -x * dz + z * dx,
-      ]);
-      const u0 = Math.min(...uvPoints.map((p) => p[0])),
-        u1 = Math.max(...uvPoints.map((p) => p[0]));
-      const v0 = Math.min(...uvPoints.map((p) => p[1])),
-        v1 = Math.max(...uvPoints.map((p) => p[1]));
-      const pos = g.getAttribute("position"),
-        uv = g.getAttribute("uv");
-      for (const part of g.groups)
-        if (part.materialIndex === 0)
-          for (let i = part.start; i < part.start + part.count; i++) {
-            const x = pos.getX(i),
-              z = -pos.getY(i);
-            uv.setXY(
-              i,
-              (x * dx + z * dz - u0) / (u1 - u0 || 1),
-              (-x * dz + z * dx - v0) / (v1 - v0 || 1),
-            );
-          }
-      g.rotateX(-Math.PI / 2);
-      for (const part of g.groups)
+      const building = buildingGeometries(f);
+      for (const { material, geometry } of building.parts) {
         appendGeometry(
           batches,
-          part.materialIndex === 0 ? `${roof}${seed % 3}` : "wall",
-          g,
-          part.start,
-          part.count,
+          material,
+          geometry,
+          0,
+          geometry.getAttribute("position").count,
         );
-      for (const boundary of f.points)
-        for (let i = 1; i < boundary.length; i++)
-          edges.push(
-            boundary[i - 1][0],
-            height + 0.025,
-            boundary[i - 1][1],
-            boundary[i][0],
-            height + 0.025,
-            boundary[i][1],
-          );
-      g.dispose();
+        geometry.dispose();
+      }
+      edges.push(...building.edges);
+      if (building.style.height > FLOOD_DEPTH + 0.25)
+        for (const ring of f.points)
+          for (let i = 1; i < ring.length; i++)
+            waterlines.push(
+              ring[i - 1][0],
+              FLOOD_DEPTH + 0.045,
+              ring[i - 1][1],
+              ring[i][0],
+              FLOOD_DEPTH + 0.045,
+              ring[i][1],
+            );
     }
+
     for (const [material, attributes] of batches)
       group.add(
         new THREE.Mesh(combined(attributes), this.materials.get(material)),
@@ -330,7 +355,7 @@ export class CityRenderer {
     trees.forEach((list, i) => {
       if (!list.length) return;
       const mesh = new THREE.InstancedMesh(
-        this.treeGeometry,
+        this.treeGeometries[i],
         this.treeMaterials[i],
         list.length,
       );
@@ -345,10 +370,11 @@ export class CityRenderer {
         );
         dummy.position.set(
           f.points[0],
-          Math.max(5.5, Number.parseFloat(f.tags.height) || 7),
+          Math.max(5.5, Number.parseFloat(f.tags.height) || 7) -
+            radius * (i === 3 ? 0.95 : 0.7),
           f.points[1],
         );
-        dummy.scale.set(radius * 2.3, 1, radius * 2.3);
+        dummy.scale.set(radius, radius, radius);
         dummy.rotation.set(0, ((hash(f.id) % 4) * Math.PI) / 2, 0);
         dummy.updateMatrix();
         mesh.setMatrixAt(n, dummy.matrix);
@@ -357,6 +383,17 @@ export class CityRenderer {
       mesh.computeBoundingSphere();
       group.add(mesh);
     });
+    if (waterlines.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(waterlines, 3),
+      );
+      const line = new THREE.LineSegments(g, this.waterlineMaterial);
+      line.renderOrder = 3;
+      group.add(line);
+    }
+    this.atmosphere.register(group);
     this.scene.add(group);
     const chunk = {
       key,
@@ -454,7 +491,8 @@ export class CityRenderer {
   disposeChunk(chunk) {
     this.scene.remove(chunk.group);
     chunk.group.traverse((o) => {
-      if (o.geometry && o.geometry !== this.treeGeometry) o.geometry.dispose();
+      if (o.geometry && !this.treeGeometries.includes(o.geometry))
+        o.geometry.dispose();
       if (o.isInstancedMesh) o.dispose();
     });
     chunk.groundTexture.dispose();
@@ -481,6 +519,25 @@ export class CityRenderer {
     );
     this.camera.lookAt(this.follow[0], FLOOD_DEPTH, this.follow[1]);
     if (animate) this.elapsed += dt;
+    const weather = this.atmosphere.update(
+      animate ? dt : 0,
+      position,
+      angle,
+      this.viewHeight,
+      this.camera.aspect,
+    );
+    this.edgeMaterial.color
+      .copy(this.edgeDayColor)
+      .multiplyScalar(0.25 + 0.75 * weather.daylight);
+    this.waterlineMaterial.opacity =
+      (0.06 + weather.wind * 0.09) * (0.35 + 0.65 * weather.daylight);
+    this.water.setAtmosphere(
+      weather,
+      this.atmosphere.direction,
+      this.atmosphere.sun.color,
+      this.atmosphere.sky,
+      position,
+    );
     poseBoat(
       this.boat,
       position,
@@ -514,7 +571,9 @@ export class CityRenderer {
     for (const mat of this.materials.values()) mat.dispose();
     for (const mat of this.treeMaterials) mat.dispose();
     this.edgeMaterial.dispose();
-    this.treeGeometry.dispose();
+    for (const g of this.treeGeometries) g.dispose();
+    this.waterlineMaterial.dispose();
+    this.atmosphere.dispose();
     this.boat.dispose();
     this.water.dispose();
     for (const t of this.textures) t.dispose();

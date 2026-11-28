@@ -32,6 +32,12 @@ function contour(points) {
     : points;
 }
 
+const COMPASS = new Map(
+  "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW"
+    .split(" ")
+    .map((name, i) => [name, i * 22.5]),
+);
+
 export function roofProfile(part) {
   const ring = contour(part.points[0]),
     tags = part.tags;
@@ -48,7 +54,12 @@ export function roofProfile(part) {
       longest = length;
     }
   }
-  const direction = Number.parseFloat(tags["roof:direction"]);
+  const recordedDirection = String(tags["roof:direction"] || "")
+    .trim()
+    .toUpperCase();
+  const direction = /^[+-]?\d+(\.\d+)?$/.test(recordedDirection)
+    ? Number(recordedDirection)
+    : COMPASS.get(recordedDirection);
   if (Number.isFinite(direction))
     axis = [
       Math.cos((direction * Math.PI) / 180),
@@ -95,7 +106,8 @@ export function roofProfile(part) {
       [0, 0, 1],
     ];
   } else if (type === "skillion") {
-    const sign = Number.isFinite(direction) ? -1 : 1;
+    // cross points opposite the compass downslope, so height rises along it.
+    const sign = 1;
     planes = [
       [
         0,

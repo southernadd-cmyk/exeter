@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { hash } from "./geo.js";
 import { transportLayers } from "./transport.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export function canvas(size = 64, height = size) {
   const c = document.createElement("canvas");
@@ -102,105 +103,168 @@ export function roofTexture(kind, variation = 0) {
     ctx = c.getContext("2d"),
     r = random(hash(kind) + variation * 77);
   const palettes = {
-    slate: ["#707d7e", "#819092", "#5e6e73", "#8a9695"],
-    red: ["#a87558", "#bc8764", "#855c47", "#c5906b"],
-    flat: ["#92968c", "#9ca093", "#7c857b", "#a6a69a"],
-    lead: ["#7b9796", "#90a8a4", "#687e80", "#9badaa"],
-  };
-  const p = palettes[kind];
+      slate: ["#627077", "#6b777b", "#5e6b71", "#768185"],
+      red: ["#a26d50", "#ad7958", "#956047", "#b4815f"],
+      flat: ["#747e7b", "#7e8881", "#6d7773", "#879087"],
+      lead: ["#6d8988", "#789591", "#667f80", "#88a29b"],
+    },
+    p = palettes[kind];
   ctx.fillStyle = p[0];
   ctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 6)
-    for (let x = -8; x < 256; x += 12) {
-      ctx.fillStyle = p[Math.floor(r() * p.length)];
-      ctx.fillRect(x + (y % 12 ? 6 : 0), y, 11, 5);
-      ctx.fillStyle = "#1e302733";
-      ctx.fillRect(x + (y % 12 ? 6 : 0), y + 5, 12, 1);
+  if (kind === "slate" || kind === "red")
+    for (let y = 0; y < 256; y += 10)
+      for (let x = -10; x < 256; x += 20) {
+        ctx.fillStyle = p[Math.floor(r() * p.length)];
+        ctx.fillRect(x + (y % 20 ? 10 : 0), y, 19, 9);
+        ctx.fillStyle = "#17252b55";
+        ctx.fillRect(x + (y % 20 ? 10 : 0), y + 9, 20, 1);
+        ctx.fillStyle = "#e5d6b723";
+        ctx.fillRect(x + (y % 20 ? 10 : 0) + 1, y + 1, 18, 1);
+      }
+  else if (kind === "lead")
+    for (let y = 0; y < 256; y += 64)
+      for (let x = 0; x < 256; x += 32) {
+        ctx.fillStyle = p[Math.floor(r() * p.length)];
+        ctx.fillRect(x, y, 31, 63);
+        ctx.fillStyle = "#b7c2b3";
+        ctx.fillRect(x, y, 1, 64);
+        ctx.fillStyle = "#304d52";
+        ctx.fillRect(x + 1, y, 1, 64);
+      }
+  else {
+    for (let y = 0; y < 256; y += 64) {
+      ctx.fillStyle = "#34423e66";
+      ctx.fillRect(0, y, 256, 2);
     }
-  if (kind !== "flat") {
-    ctx.fillStyle = "#091a2b36";
-    ctx.fillRect(0, 0, 256, 127);
-    ctx.fillStyle = "#ffffd013";
-    ctx.fillRect(0, 129, 256, 127);
-    ctx.fillStyle = "#364541";
-    ctx.fillRect(0, 125, 256, 5);
-    ctx.fillStyle = "#b5b8a4";
-    ctx.fillRect(0, 128, 256, 2);
-    ctx.fillStyle = "#18282533";
-    ctx.fillRect(0, 1, 256, 4);
-    ctx.fillRect(0, 251, 256, 5);
-  } else {
-    for (let i = 0; i < 5; i++) {
-      const x = 20 + Math.floor(r() * 200),
-        y = 20 + Math.floor(r() * 200);
-      ctx.fillStyle = "#454d47";
-      ctx.fillRect(x + 2, y + 3, 22, 15);
-      ctx.fillStyle = "#b1b5aa";
-      ctx.fillRect(x, y, 22, 13);
-      ctx.fillStyle = "#6a7972";
-      ctx.fillRect(x + 3, y + 3, 16, 7);
+    for (let n = 0; n < 9; n++) {
+      ctx.fillStyle = "#334c4430";
+      ctx.fillRect(
+        Math.floor(r() * 220),
+        Math.floor(r() * 230),
+        15 + r() * 25,
+        5 + r() * 15,
+      );
     }
-    ctx.strokeStyle = "#c4c2ac";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(2, 2, 252, 252);
   }
-  // Small, original roof details: chimney stacks, flashing and weathering.
-  if (kind !== "lead" && kind !== "flat")
-    for (let i = 0; i < 2 + (variation % 2); i++) {
-      const x = 25 + Math.floor(r() * 190),
-        y = 50 + Math.floor(r() * 150);
-      ctx.fillStyle = "#24322d88";
-      ctx.fillRect(x + 3, y + 4, 13, 12);
-      ctx.fillStyle = "#9b927d";
-      ctx.fillRect(x, y, 10, 10);
-      ctx.fillStyle = "#3e4841";
-      ctx.fillRect(x + 2, y + 1, 6, 4);
-    }
-  return textureFrom(c);
-}
-export function wallTexture() {
-  const c = canvas(),
-    ctx = c.getContext("2d");
-  ctx.fillStyle = "#8e8470";
-  ctx.fillRect(0, 0, 64, 64);
-  for (let y = 0; y < 64; y += 8)
-    for (let x = -16; x < 64; x += 16) {
-      ctx.fillStyle = "#665f51";
-      ctx.fillRect(x + (y % 16 ? 8 : 0), y, 15, 7);
-      ctx.fillStyle = "#a3987b";
-      ctx.fillRect(x + (y % 16 ? 8 : 0), y, 15, 1);
-    }
+  for (let n = 0; n < 1800; n++) {
+    ctx.fillStyle = r() > 0.5 ? "#061e2918" : "#f4e7c415";
+    ctx.fillRect(Math.floor(r() * 256), Math.floor(r() * 256), 1, 1);
+  }
   return textureFrom(c, true);
 }
-export function treeTexture(variant = 0) {
-  const c = canvas(64),
+export function facadeTextures(kind) {
+  const c = canvas(256),
+    glow = canvas(256),
     ctx = c.getContext("2d"),
-    r = random(539 + variant * 91);
-  const colors = [
-    "#213d2a",
-    "#304c2e",
-    "#415b32",
-    "#536b38",
-    "#698047",
-    "#7d8e52",
-  ];
-  for (let i = 0; i < 115; i++) {
-    const a = r() * Math.PI * 2,
-      d = Math.sqrt(r()) * 22,
-      x = Math.round(31 + Math.cos(a) * d),
-      y = Math.round(31 + Math.sin(a) * d),
-      radius = 4 + Math.floor(r() * 7);
-    ctx.fillStyle =
-      colors[
-        Math.min(5, Math.max(0, Math.floor((45 - x - y) / 18 + 3 + r() * 2)))
-      ];
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#b2b56a33";
-    ctx.fillRect(x - 2, y - 3, 3, 1);
+    light = glow.getContext("2d"),
+    r = random(hash(kind));
+  const base = { brick: "#a16f59", stone: "#b5ad97", pale: "#c7c6b3" }[kind];
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 256, 256);
+  light.fillStyle = "#000";
+  light.fillRect(0, 0, 256, 256);
+  const course = kind === "brick" ? 2 : kind === "stone" ? 7 : 16,
+    width = kind === "brick" ? 6 : kind === "stone" ? 18 : 64;
+  for (let y = 0; y < 256; y += course)
+    for (let x = -width; x < 256; x += width) {
+      ctx.fillStyle = r() > 0.5 ? "#16252818" : "#fff4d315";
+      ctx.fillRect(
+        x + (((y / course) % 2) * width) / 2,
+        y,
+        width - 1,
+        course - 1,
+      );
+    }
+  for (let row = 0; row < 3; row++)
+    for (let column = 0; column < 3; column++) {
+      const x = 28 + column * 85,
+        y = 24 + row * 85,
+        lit = r() > 0.62;
+      ctx.fillStyle = "#363b38";
+      ctx.fillRect(x - 3, y - 3, 31, 43);
+      ctx.fillStyle = kind === "pale" ? "#d9d6bd" : "#bdbaa6";
+      ctx.fillRect(x - 2, y - 2, 29, 41);
+      ctx.fillStyle = ["#52636a", "#637577", "#49595e"][Math.floor(r() * 3)];
+      ctx.fillRect(x, y, 25, 37);
+      ctx.fillStyle = "#afc2bd55";
+      ctx.fillRect(x + 2, y + 2, 9, 15);
+      ctx.fillStyle = "#c9c5ac";
+      ctx.fillRect(x + 11, y, 2, 37);
+      ctx.fillRect(x, y + 17, 25, 2);
+      ctx.fillRect(x - 3, y + 39, 31, 2);
+      if (lit) {
+        light.fillStyle = ["#ffe2a4", "#d7ba86", "#c6d7cf"][
+          Math.floor(r() * 3)
+        ];
+        light.fillRect(x, y, 25, 37);
+        light.fillStyle = "#070706";
+        light.fillRect(x + 11, y, 2, 37);
+        light.fillRect(x, y + 17, 25, 2);
+        if (r() > 0.6) light.fillRect(x, y, 25, 9);
+      }
+    }
+  return { map: textureFrom(c, true), emissiveMap: textureFrom(glow, true) };
+}
+export function canopyGeometry(variant = 0) {
+  const r = random(330 + variant * 91),
+    parts = [];
+  const clumps =
+    variant === 3
+      ? [
+          [0, -0.1, 0, 0.85],
+          [0, 0.28, 0, 0.65],
+          [0, 0.62, 0, 0.42],
+        ]
+      : [
+          [0, 0.06, 0, 0.72],
+          [-0.45, -0.02, 0.12, 0.55],
+          [0.4, 0.05, 0.18, 0.6],
+          [0.08, 0.12, -0.4, 0.58],
+          [-0.1, -0.1, 0.42, 0.58],
+        ];
+  for (const [x, y, z, size] of clumps) {
+    const g =
+      variant === 3
+        ? new THREE.ConeGeometry(1, 1.8, 7).toNonIndexed()
+        : new THREE.IcosahedronGeometry(1, variant === 2 ? 1 : 0);
+    g.scale(size, size * 0.8, size);
+    g.rotateY(r() * 6.28);
+    g.translate(x, y, z);
+    const colors = new Float32Array(g.attributes.position.count * 3),
+      palette = ["#4e704b", "#658051", "#3e6148", "#7c8f55"];
+    for (let i = 0; i < g.attributes.position.count; i += 3) {
+      const color = new THREE.Color(palette[Math.floor(r() * palette.length)]);
+      for (let j = 0; j < 3; j++) color.toArray(colors, (i + j) * 3);
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    parts.push(g);
   }
-  return textureFrom(c);
+  const merged = mergeGeometries(parts);
+  for (const g of parts) g.dispose();
+  return merged;
+}
+export function boatWoodTexture() {
+  const c = canvas(128),
+    ctx = c.getContext("2d"),
+    r = random(771);
+  ctx.fillStyle = "#c59a68";
+  ctx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 16) {
+    ctx.fillStyle = "#704c2a";
+    ctx.fillRect(0, y, 128, 1);
+    ctx.fillStyle = "#eed1a2";
+    ctx.fillRect(0, y + 1, 128, 1);
+    for (let i = 0; i < 30; i++) {
+      ctx.fillStyle = r() > 0.5 ? "#553c211b" : "#fbe7bf33";
+      ctx.fillRect(
+        Math.floor(r() * 128),
+        y + 3 + Math.floor(r() * 11),
+        8 + Math.floor(r() * 15),
+        1,
+      );
+    }
+  }
+  return textureFrom(c, true);
 }
 export function cathedralTexture(kind) {
   const c = canvas(128),
@@ -209,12 +273,12 @@ export function cathedralTexture(kind) {
   if (kind === "stone") {
     ctx.fillStyle = "#b6b09b";
     ctx.fillRect(0, 0, 128, 128);
-    for (let y = 0; y < 128; y += 16)
-      for (let x = -32; x < 128; x += 32) {
+    for (let y = 0; y < 128; y += 8)
+      for (let x = -24; x < 128; x += 24) {
         ctx.fillStyle = ["#ded6bc", "#c8c1a9", "#d4cbb2", "#c0b9a4"][
           Math.floor(r() * 4)
         ];
-        ctx.fillRect(x + (y % 32 ? 16 : 0) + 1, y + 1, 31, 15);
+        ctx.fillRect(x + (y % 16 ? 12 : 0) + 1, y + 1, 23, 7);
       }
   } else {
     ctx.fillStyle = "#566d6c";
