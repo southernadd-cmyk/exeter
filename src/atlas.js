@@ -209,6 +209,46 @@ export class Atlas {
         ctx.fillText(place.name, box[0], y + 3);
       }
     }
+    const detailColors = {
+      education: "#507287",
+      nightlife: "#8b5f75",
+      parks: "#557b40",
+      landmarks: "#916f3d",
+    };
+    for (const place of this.world.locations || []) {
+      const filter = this.placeFilter;
+      if (
+        filter &&
+        (!["all", "districts", place.category].includes(filter.category) ||
+          !place.name.toLocaleLowerCase("en-GB").includes(filter.query))
+      )
+        continue;
+      if (!filter && s < this.fitScale * 1.8) continue;
+      const x = w / 2 + (place.point[0] - this.pan[0]) * s,
+        y = h / 2 + (place.point[1] - this.pan[1]) * s;
+      if (x < 5 || x > w - 5 || y < 5 || y > h - 5) continue;
+      ctx.fillStyle = detailColors[place.category];
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+      if (s > this.fitScale * 3 || filter?.query) {
+        ctx.font = "10px Arial";
+        const tw = ctx.measureText(place.name).width,
+          box = [x + 6, y - 7, x + tw + 12, y + 8];
+        if (
+          !occupied.some(
+            (r) =>
+              r[0] < box[2] && r[2] > box[0] && r[1] < box[3] && r[3] > box[1],
+          )
+        ) {
+          occupied.push(box);
+          ctx.fillStyle = "#f1efdbed";
+          ctx.fillRect(box[0] - 2, box[1] - 2, tw + 7, 15);
+          ctx.fillStyle = "#2b4436";
+          ctx.fillText(place.name, box[0], y + 3);
+        }
+      }
+    }
     if (position) {
       const x = w / 2 + (position[0] - this.pan[0]) * s,
         y = h / 2 + (position[1] - this.pan[1]) * s;

@@ -113,6 +113,14 @@
   },
   "startingPoints": [
     {
+      "name": "Exeter College",
+      "coordinate": [
+        -3.538460810108212,
+        50.72786558883483
+      ],
+      "locationLabel": "Hele Road"
+    },
+    {
       "name": "Cathedral Close",
       "coordinate": [
         -3.5307382155852425,

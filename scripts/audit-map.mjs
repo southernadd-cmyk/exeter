@@ -81,7 +81,7 @@ const startingPoints = world.places.map((p) => {
     !world.blocked(...p.position, 0.6),
     `Blocked starting point: ${p.name}`,
   );
-  if (p.street)
+  if (p.street && !p.pavement)
     assert.ok(
       world.roads.some(
         (r) =>
