@@ -1,0 +1,80 @@
+{
+  "environment": "Chromium 158 with software WebGL; real source crossings sampled in the game ground tiles and atlas raster.",
+  "phase": "after",
+  "checks": [
+    {
+      "name": "Queen Street bridge above the Central tracks",
+      "point": [-3.5340580660060676, 50.726234753039016],
+      "top": "road",
+      "rail": "way/33901831",
+      "road": "way/29203797",
+      "game": true,
+      "map": true,
+      "mapCheck": "Rendered pixel at road deck",
+      "order": true,
+      "actual": [71, 73, 72, 255],
+      "expected": [71, 73, 72, 255]
+    },
+    {
+      "name": "New North Road bridge above the Central tracks",
+      "point": [-3.529961229823623, 50.72768870257748],
+      "top": "road",
+      "rail": "way/32485611",
+      "road": "way/26626694",
+      "game": true,
+      "map": true,
+      "mapCheck": "Rendered pixel at road deck",
+      "order": true,
+      "actual": [92, 93, 88, 255],
+      "expected": [92, 93, 88, 255]
+    },
+    {
+      "name": "Bonhay Road below the railway bridge",
+      "point": [-3.5403561286387393, 50.72559701900247],
+      "top": "rail",
+      "rail": "way/26796658",
+      "road": "way/148473023",
+      "game": true,
+      "map": true,
+      "mapCheck": "Shared paint order; subpixel railway strokes blend with the lower road",
+      "order": true,
+      "actual": [80, 83, 74, 255],
+      "expected": [80, 83, 74, 255]
+    },
+    {
+      "name": "Cowick Street below the railway viaduct",
+      "point": [-3.5392340168643104, 50.71736788244158],
+      "top": "rail",
+      "rail": "way/37953076",
+      "road": "way/23984732",
+      "game": true,
+      "map": true,
+      "mapCheck": "Shared paint order; subpixel railway strokes blend with the lower road",
+      "order": true,
+      "actual": [80, 83, 74, 255],
+      "expected": [80, 83, 74, 255]
+    },
+    {
+      "name": "All mapped railway tunnels and covered track sections stay below the surface",
+      "railways": [
+        "way/8026017",
+        "way/231699204",
+        "way/740757293",
+        "way/740757294",
+        "way/954613886",
+        "way/26707629",
+        "way/160828555"
+      ],
+      "game": true,
+      "map": true,
+      "gamePixels": 0,
+      "atlasPixels": 0
+    }
+  ],
+  "pageErrors": [],
+  "sourceGeometry": {
+    "railwayWaysCompared": 131,
+    "coordinateMismatches": 0,
+    "comparison": "Imported WGS84 coordinates compared with cached OSM way nodes, rounded to seven decimal places."
+  }
+}

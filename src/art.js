@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { hash } from "./geo.js";
 import { PLAYER } from "./motion.js";
+import { transportLayers } from "./transport.js";
 
 export function canvas(size = 64, height = size) {
   const c = document.createElement("canvas");
@@ -429,9 +430,6 @@ export function groundTile(world, tx, tz, size = 128) {
         ctx.stroke();
       }
     }
-  const roads = features
-    .filter((f) => f.kind === "road")
-    .sort((a, b) => (Number(a.tags.layer) || 0) - (Number(b.tags.layer) || 0));
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   const foot = (f) =>
@@ -444,7 +442,7 @@ export function groundTile(world, tx, tz, size = 128) {
     ctx.lineWidth = 2.5;
     ctx.stroke();
   }
-  for (const f of roads.filter((f) => !foot(f))) {
+  const drawRoadCasing = (f) => {
     line(ctx, f.points);
     const sidewalk = !["no", "none", "separate"].includes(f.tags.sidewalk);
     ctx.strokeStyle = "#454d46";
@@ -455,7 +453,7 @@ export function groundTile(world, tx, tz, size = 128) {
       ctx.lineWidth = f.width + 3.2;
       ctx.stroke();
     }
-  }
+  };
   const drawRoad = (f) => {
     line(ctx, f.points);
     if (f.tags.bridge && f.tags.bridge !== "no") {
@@ -488,11 +486,7 @@ export function groundTile(world, tx, tz, size = 128) {
       ctx.setLineDash([]);
     }
   };
-  for (const f of roads.filter((f) => !f.tags.bridge || f.tags.bridge === "no"))
-    drawRoad(f);
-  for (const f of roads.filter((f) => f.tags.bridge && f.tags.bridge !== "no"))
-    drawRoad(f);
-  for (const f of features.filter((f) => f.kind === "rail")) {
+  const drawRail = (f) => {
     line(ctx, f.points);
     ctx.strokeStyle = "#716c5c";
     ctx.lineWidth = 3;
@@ -508,6 +502,12 @@ export function groundTile(world, tx, tz, size = 128) {
     ctx.strokeStyle = "#50534a";
     ctx.lineWidth = 1.2;
     ctx.stroke();
+  };
+  for (const { roads, rails } of transportLayers(features)) {
+    // Complete the road casings together so junctions at one level stay open.
+    for (const road of roads.filter((f) => !foot(f))) drawRoadCasing(road);
+    for (const road of roads) drawRoad(road);
+    for (const rail of rails) drawRail(rail);
   }
   for (const f of features.filter((f) => f.kind === "building")) {
     ctx.save();

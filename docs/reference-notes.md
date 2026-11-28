@@ -28,3 +28,11 @@ The former has an arched iron span and lamp; the latter has masonry piers withou
 Seven named statues/memorials have stylised plinths and figures at their mapped points: Exeter War Memorial, Redvers Buller, John Dinham, The Deerstalker, Stafford Northcote, Sir Thomas Dyke Acland and the 11th Earl of Devon. Their silhouettes differ, but pose, orientation and dimensions are not surveyed reconstructions. Other mapped artworks appear as named locations without speculative statue models.
 
 [Historic England’s Northernhay listing](https://historicengland.org.uk/listing/the-list/list-entry/1001631), [entrance listing](https://historicengland.org.uk/listing/the-list/list-entry/1222755) and [War Memorial listing](https://historicengland.org.uk/listing/the-list/list-entry/1420669) provide further site references.
+
+## Railway surface correction
+
+The railway alignment was checked against the [National Rail local-area map](https://assets.nationalrail.co.uk/e8xgegruud3g/5DUppNIXwNTzbpWAmknhfd/a2e9f9df9127cefc1c318fbce3308cdf/Exeter_St_Davids__EXD_.pdf). All 131 imported railway geometries were also compared with the cached source ways: their rounded geographic coordinates match.
+
+The fault was in drawing order. The original renderer painted every railway over every road, including bridges, and drew tunnel sections on the surface. The game, atlas and minimap now share a transport layer order. Queen Street and New North Road cross above the Central tracks; the railway remains above Bonhay Road and Cowick Street at their mapped bridges. Seven mapped tunnel/covered railway sections are omitted from the visible surface, including St David’s and Blackboy tunnels. Their coordinates remain in the source database.
+
+[Railway checks](railway-checks.json) record the real source IDs, crossing coordinates, rendered ground samples, atlas checks and tunnel comparison. The scene still uses flat terrain: this corrects surface visibility and crossing order, without modelling the depth of cuttings or tunnel interiors.

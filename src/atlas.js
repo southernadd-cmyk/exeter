@@ -1,5 +1,6 @@
 import { canvas } from "./art.js";
 import { unproject } from "./geo.js";
+import { transportLayers } from "./transport.js";
 
 function shape(ctx, rings) {
   ctx.beginPath();
@@ -48,32 +49,34 @@ export class Atlas {
       }
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    for (const f of world.roads) {
-      line(ctx, f.points);
-      ctx.strokeStyle = "#f2efdb";
-      ctx.lineWidth = f.width + 3;
-      ctx.stroke();
-    }
-    for (const f of world.roads) {
-      line(ctx, f.points);
-      ctx.strokeStyle = ["footway", "path", "steps"].includes(f.tags.highway)
-        ? "#e4e6d0"
-        : "#b3b9a7";
-      ctx.lineWidth = f.width;
-      ctx.stroke();
+    for (const { roads, rails } of transportLayers(world.features)) {
+      for (const f of roads) {
+        line(ctx, f.points);
+        ctx.strokeStyle = "#f2efdb";
+        ctx.lineWidth = f.width + 3;
+        ctx.stroke();
+      }
+      for (const f of roads) {
+        line(ctx, f.points);
+        ctx.strokeStyle = ["footway", "path", "steps"].includes(f.tags.highway)
+          ? "#e4e6d0"
+          : "#b3b9a7";
+        ctx.lineWidth = f.width;
+        ctx.stroke();
+      }
+      for (const f of rails) {
+        line(ctx, f.points);
+        ctx.strokeStyle = "#78866f";
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
     }
     for (const f of world.features.filter((f) => f.kind === "building")) {
       shape(ctx, f.points);
       ctx.fillStyle = "#7e8c77";
       ctx.fill("evenodd");
-    }
-    for (const f of world.features.filter((f) => f.kind === "rail")) {
-      line(ctx, f.points);
-      ctx.strokeStyle = "#78866f";
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([3, 3]);
-      ctx.stroke();
-      ctx.setLineDash([]);
     }
     this.pan = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
     this.scale = 0;
