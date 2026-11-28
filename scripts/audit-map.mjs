@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { World } from "../src/world.js";
+import { attachPlaces } from "../src/details.js";
+import { FLOOD_DEPTH, FloodNavigation } from "../src/flood.js";
 import { unproject, lineDistanceSq } from "../src/geo.js";
 
 const bytes = fs.readFileSync(
@@ -96,6 +98,25 @@ const startingPoints = world.places.map((p) => {
     locationLabel: world.streetAt(...p.position),
   };
 });
+attachPlaces(
+  world,
+  JSON.parse(
+    fs.readFileSync(new URL("../public/data/places.geojson", import.meta.url)),
+  ),
+);
+const navigation = new FloodNavigation(world);
+const boatLaunchPoints = world.places.map((place) => {
+  const position = navigation.findSpawn(place.position);
+  assert.ok(
+    !navigation.blocked(...position),
+    `Blocked boat launch: ${place.name}`,
+  );
+  return {
+    name: place.name,
+    coordinate: unproject(position),
+    locationLabel: world.streetAt(...position),
+  };
+});
 const report = {
   snapshot: data.metadata.retrievedAt,
   bbox: data.bbox,
@@ -109,10 +130,16 @@ const report = {
   incompleteBuildingsSkipped: data.metadata.incompleteBuildingsSkipped,
   namedFeatures,
   startingPoints,
+  flood: {
+    depthFeet: 12,
+    depthMetres: FLOOD_DEPTH,
+    terrain: "Uniform depth over the flat game terrain",
+  },
+  boatLaunchPoints,
   limits: [
     "Map completeness and positional accuracy have not been certified against a ground survey.",
     "Heights, roof designs, unrecorded widths, surface details and tree crown sizes are estimates.",
-    "Terrain is flat. Building interiors and NPCs are outside v0.1.",
+    "Terrain is flat. The uniform twelve-foot flood is a fictional game setting, not a hydrological model.",
   ],
 };
 if (process.argv.includes("--write"))
@@ -121,5 +148,5 @@ if (process.argv.includes("--write"))
     JSON.stringify(report, null, 2) + "\n",
   );
 console.log(
-  `Map audit passed: ${data.features.length.toLocaleString("en-GB")} features; ${counts.building.toLocaleString("en-GB")} building footprints; ${startingPoints.length} clear starting points; ${report.extentMetres.join(" × ")} m.`,
+  `Map audit passed: ${data.features.length.toLocaleString("en-GB")} features; ${counts.building.toLocaleString("en-GB")} building footprints; ${boatLaunchPoints.length} clear boat launches; ${report.extentMetres.join(" × ")} m.`,
 );

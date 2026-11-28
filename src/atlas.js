@@ -1,6 +1,7 @@
 import { canvas } from "./art.js";
 import { unproject } from "./geo.js";
 import { transportLayers } from "./transport.js";
+import { buildingHeight, FLOOD_DEPTH } from "./flood.js";
 
 function shape(ctx, rings) {
   ctx.beginPath();
@@ -33,14 +34,14 @@ export class Atlas {
       -b[0] * this.rasterScale,
       -b[1] * this.rasterScale,
     );
-    ctx.fillStyle = "#d1d2bc";
+    ctx.fillStyle = "#86a6a4";
     ctx.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
     for (const [kind, color] of [
-      ["green", "#b3c399"],
-      ["wood", "#90a77e"],
-      ["parking", "#bdc2af"],
-      ["paving", "#e4e2cf"],
-      ["water", "#779c9d"],
+      ["green", "#7e9e97"],
+      ["wood", "#70928a"],
+      ["parking", "#7b9b99"],
+      ["paving", "#9bb3aa"],
+      ["water", "#648d97"],
     ])
       for (const f of world.features.filter((f) => f.kind === kind)) {
         shape(ctx, f.points);
@@ -52,15 +53,15 @@ export class Atlas {
     for (const { roads, rails } of transportLayers(world.features)) {
       for (const f of roads) {
         line(ctx, f.points);
-        ctx.strokeStyle = "#f2efdb";
+        ctx.strokeStyle = "#a5bdb5";
         ctx.lineWidth = f.width + 3;
         ctx.stroke();
       }
       for (const f of roads) {
         line(ctx, f.points);
         ctx.strokeStyle = ["footway", "path", "steps"].includes(f.tags.highway)
-          ? "#e4e6d0"
-          : "#b3b9a7";
+          ? "#90aaa4"
+          : "#7a9b9b";
         ctx.lineWidth = f.width;
         ctx.stroke();
       }
@@ -75,7 +76,7 @@ export class Atlas {
     }
     for (const f of world.features.filter((f) => f.kind === "building")) {
       shape(ctx, f.points);
-      ctx.fillStyle = "#7e8c77";
+      ctx.fillStyle = buildingHeight(f) > FLOOD_DEPTH ? "#4e6867" : "#759696";
       ctx.fill("evenodd");
     }
     this.pan = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
@@ -171,7 +172,7 @@ export class Atlas {
       b = this.world.bounds,
       s = this.scale;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = "#dddeca";
+    ctx.fillStyle = "#8aaba9";
     ctx.fillRect(0, 0, w, h);
     ctx.save();
     ctx.translate(w / 2 - this.pan[0] * s, h / 2 - this.pan[1] * s);
@@ -286,7 +287,7 @@ export class Atlas {
       range = 350,
       b = this.world.bounds,
       s = this.rasterScale;
-    ctx.fillStyle = "#314c3c";
+    ctx.fillStyle = "#3d6671";
     ctx.fillRect(0, 0, 256, 256);
     ctx.drawImage(
       this.raster,

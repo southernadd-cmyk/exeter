@@ -716,7 +716,7 @@ dialog::backdrop {
     box-shadow: 0 3px 12px #0003;
     pointer-events: none;
   }
-  #runButton {
+  #powerButton {
     border: 1px solid #d9ef8380;
     width: 68px;
     height: 68px;
@@ -726,7 +726,7 @@ dialog::backdrop {
     color: var(--lime);
     touch-action: none;
   }
-  #runButton span {
+  #powerButton span {
     display: block;
     font: 9px var(--mono);
     color: #a8b79b;
@@ -1141,5 +1141,98 @@ dialog::backdrop {
 @media (max-height: 600px) {
   .atlas-sidebar {
     height: 170px;
+  }
+}
+
+/* High Water keeps the original atlas and typography, with water navigation. */
+:root {
+  --lime: #c6e8be;
+}
+.entry h1 {
+  font-size: clamp(50px, 5.3vw, 72px);
+}
+.water-status {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  color: #b5cfd0;
+  font: 10px var(--mono);
+  margin: 10px 0 0;
+}
+.water-status strong {
+  color: #d3e8d4;
+  border: 1px solid #8eb2ac66;
+  padding: 4px 6px;
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+.boat-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+}
+#brakeButton {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 1px solid #c0d3b788;
+  background: #203b40c9;
+  color: #dfebda;
+  font: 11px var(--mono);
+  touch-action: none;
+  user-select: none;
+}
+#brakeButton span {
+  display: block;
+  margin-top: 4px;
+  font: 9px var(--mono);
+  opacity: 0.7;
+}
+#brakeButton:active,
+#powerButton:active {
+  background: #52746de0;
+}
+@media (max-width: 700px) {
+  .entry h1 {
+    font-size: clamp(42px, 12vw, 64px);
+  }
+  .keyboard-hint {
+    display: none;
+  }
+  .water-status {
+    font-size: 9px;
+    margin-top: 7px;
+  }
+}
+@media (max-height: 600px) {
+  .entry h1 {
+    font-size: 42px;
+  }
+  .boat-actions {
+    flex-direction: row;
+    align-items: end;
+    gap: 10px;
+  }
+  #brakeButton {
+    width: 50px;
+    height: 50px;
+  }
+}
+
+@media (max-height: 600px) {
+  .entry-copy {
+    display: none;
+  }
+  .entry h1 {
+    font-size: 38px;
+    margin-bottom: 10px;
+  }
+  .entry .eyebrow {
+    margin-bottom: 9px;
+  }
+  .entry .edition {
+    margin-bottom: 12px;
   }
 }

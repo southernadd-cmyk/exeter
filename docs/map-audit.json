@@ -185,9 +185,88 @@
       "locationLabel": "Magdalen Road"
     }
   ],
+  "flood": {
+    "depthFeet": 12,
+    "depthMetres": 3.6576000000000004,
+    "terrain": "Uniform depth over the flat game terrain"
+  },
+  "boatLaunchPoints": [
+    {
+      "name": "Exeter College",
+      "coordinate": [
+        -3.538460810108212,
+        50.72786558883483
+      ],
+      "locationLabel": "Hele Road"
+    },
+    {
+      "name": "Cathedral Close",
+      "coordinate": [
+        -3.5307382155852425,
+        50.722894867692865
+      ],
+      "locationLabel": "Cathedral Green"
+    },
+    {
+      "name": "High Street",
+      "coordinate": [
+        -3.5311946048624425,
+        50.723508915381764
+      ],
+      "locationLabel": "High Street"
+    },
+    {
+      "name": "Northernhay Gardens",
+      "coordinate": [
+        -3.53072797777111,
+        50.72654034328036
+      ],
+      "locationLabel": "Northernhay Gardens"
+    },
+    {
+      "name": "St David’s",
+      "coordinate": [
+        -3.5431473,
+        50.7290892
+      ],
+      "locationLabel": "Kingdom Mews"
+    },
+    {
+      "name": "St Sidwell’s",
+      "coordinate": [
+        -3.523579071825079,
+        50.72740153741932
+      ],
+      "locationLabel": "Sidwell Street"
+    },
+    {
+      "name": "The Quayside",
+      "coordinate": [
+        -3.5315822540033133,
+        50.71894851106567
+      ],
+      "locationLabel": "Quay Hill"
+    },
+    {
+      "name": "St Thomas",
+      "coordinate": [
+        -3.5468234,
+        50.7149242
+      ],
+      "locationLabel": "Cowick Street"
+    },
+    {
+      "name": "St Leonard’s",
+      "coordinate": [
+        -3.519602037136547,
+        50.721108853682
+      ],
+      "locationLabel": "Magdalen Road"
+    }
+  ],
   "limits": [
     "Map completeness and positional accuracy have not been certified against a ground survey.",
     "Heights, roof designs, unrecorded widths, surface details and tree crown sizes are estimates.",
-    "Terrain is flat. Building interiors and NPCs are outside v0.1."
+    "Terrain is flat. The uniform twelve-foot flood is a fictional game setting, not a hydrological model."
   ]
 }
