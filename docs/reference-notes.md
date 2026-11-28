@@ -1,0 +1,30 @@
+# Exeter v0.1.1 reference notes
+
+Positions and outlines come from the included OpenStreetMap snapshot. Photographs inform original, stylised details; no aerial tiles, Street View imagery or third-party game artwork are shipped. This pass does not make every building or tree photographically exact.
+
+## College start and named buildings
+
+The default start is on mapped footway `way/1141821339` outside the Hele Building (`way/202550311`) on Hele Road, at approximately **50.727866, −3.538461**. Its position is checked against collisions; it is separate from the road centreline. The pause menu returns here.
+
+[Exeter College’s Hele Road site information](https://exe-coll.ac.uk/about/sites/hele-road/) identifies the Hele and Tower buildings. The [University of Exeter campus map](https://www.exeter.ac.uk/v8media/aboutus/visitus/streatham-campus-map.pdf) and [campus tour](https://www.exeter.ac.uk/our-campuses/streatham-campus/self-guided-tour/) inform classification of named university buildings. The 209 searchable locations retain OSM IDs and geometry. School/campus boundaries and individual buildings are separate entries where separately mapped; this is not a count of institutions or proof a business remains open.
+
+## Cathedral
+
+The detail layer includes 20 parts from building `relation/12567366`, plus 17 mapped building parts inside Cathedral outline `way/28230540`. Association is recorded for each component. Heights, minimum heights, roof shapes and recorded roof rises are retained. The renderer constructs roof planes from these tags; ridges, textures and small surface details remain visual interpretations.
+
+The [Cathedral’s own history](https://www.exeter-cathedral.org.uk/interpretation/pulpitum-01/) confirms its two Norman transept towers and absence of a central tower. This pass retains that distinctive arrangement. The original ground footprint still defines collision.
+
+## Parks, gates and statues
+
+Grass, woodland, paths, riverbanks and individual trees retain their mapped positions. Woodland canopy texture represents a mapped wooded area, without claiming surveyed positions for extra individual trees. Mapped gates have open leaves and solid posts. Two Northernhay entrances have distinct profiles based on these photographs:
+
+| Entrance                                | Reference photograph                                                                                                                                                      | Photographer / licence     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Northernhay Place, gate `node/34920980` | [Gates to Northernhay Gardens (9241)](<https://commons.wikimedia.org/wiki/File:Gates_to_Northernhay_Gardens_(9241).jpg>)                                                  | Nilfanion / CC BY-SA 4.0   |
+| Queen Street, gate `node/34920973`      | [Lodge and gates off Queen Street](https://commons.wikimedia.org/wiki/File:Northernhay_Gardens,_lodge_and_gates_off_Queen_Street,_Exeter_-_geograph.org.uk_-_4113480.jpg) | Robin Stott / CC BY-SA 2.0 |
+
+The former has an arched iron span and lamp; the latter has masonry piers without that span. Model dimensions and materials are approximate. Photographs are reference material, not distributed game assets.
+
+Seven named statues/memorials have stylised plinths and figures at their mapped points: Exeter War Memorial, Redvers Buller, John Dinham, The Deerstalker, Stafford Northcote, Sir Thomas Dyke Acland and the 11th Earl of Devon. Their silhouettes differ, but pose, orientation and dimensions are not surveyed reconstructions. Other mapped artworks appear as named locations without speculative statue models.
+
+[Historic England’s Northernhay listing](https://historicengland.org.uk/listing/the-list/list-entry/1001631), [entrance listing](https://historicengland.org.uk/listing/the-list/list-entry/1222755) and [War Memorial listing](https://historicengland.org.uk/listing/the-list/list-entry/1420669) provide further site references.

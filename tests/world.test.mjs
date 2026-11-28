@@ -57,10 +57,10 @@ test("building courtyards remain open while footprint edges stop a character", (
 });
 
 test("all district starts are clear and their selected streets match the source data", () => {
-  assert.equal(world.places.length, 8);
+  assert.equal(world.places.length, 9);
   for (const place of world.places) {
     assert.equal(world.blocked(...place.position, 0.6), false, place.name);
-    if (place.street)
+    if (place.street && !place.pavement)
       assert.ok(
         world.roads.some(
           (r) =>

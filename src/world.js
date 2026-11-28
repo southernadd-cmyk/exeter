@@ -11,6 +11,14 @@ import {
 
 export const PLACES = [
   {
+    name: "Exeter College",
+    subtitle: "Hele Road · outside the college",
+    coordinate: [-3.53842, 50.72811],
+    landmark: "Hele Building",
+    street: "Hele Road",
+    pavement: true,
+  },
+  {
     name: "Cathedral Close",
     subtitle: "The heart of the city",
     coordinate: [-3.53075, 50.72295],
@@ -142,7 +150,12 @@ export class World {
         !this.blocked(...target, 0.6)
       )
         return { ...p, position: target };
-      return { ...p, position: this.findSpawn(target, p.street) };
+      return {
+        ...p,
+        position: p.pavement
+          ? this.findPavementSpawn(target, p.street)
+          : this.findSpawn(target, p.street),
+      };
     });
   }
   nearby(x, z, radius = 64) {
@@ -170,6 +183,12 @@ export class World {
       );
     };
     for (const f of nearby) {
+      if (
+        ["statue", "post"].includes(f.kind) &&
+        (x - f.points[0]) ** 2 + (z - f.points[1]) ** 2 <
+          ((f.radius || 0.8) + radius) ** 2
+      )
+        return true;
       if (
         f.kind === "building" &&
         circleTouchesPolygon(x, z, radius, f.points) &&
@@ -257,6 +276,43 @@ export class World {
     throw new Error(
       "No clear, mapped walking route found for this starting point.",
     );
+  }
+  findPavementSpawn(target, street) {
+    const road = this.findSpawn(target, street),
+      towards = [target[0] - road[0], target[1] - road[1]],
+      candidates = [];
+    for (const f of this.nearby(...road, 18).filter(
+      (f) =>
+        f.kind === "road" &&
+        ["footway", "path", "pedestrian"].includes(f.tags.highway) &&
+        !["no", "private"].includes(f.tags.access),
+    )) {
+      for (let i = 1; i < f.points.length; i++) {
+        const a = f.points[i - 1],
+          b = f.points[i],
+          dx = b[0] - a[0],
+          dz = b[1] - a[1];
+        const t = Math.max(
+          0,
+          Math.min(
+            1,
+            ((road[0] - a[0]) * dx + (road[1] - a[1]) * dz) /
+              (dx * dx + dz * dz || 1),
+          ),
+        );
+        const p = [a[0] + t * dx, a[1] + t * dz],
+          d = Math.hypot(p[0] - road[0], p[1] - road[1]);
+        if (
+          d < 12 &&
+          (p[0] - road[0]) * towards[0] + (p[1] - road[1]) * towards[1] > 0 &&
+          !this.blocked(...p, 0.6)
+        )
+          candidates.push({ p, d });
+      }
+    }
+    candidates.sort((a, b) => a.d - b.d);
+    if (candidates.length) return candidates[0].p;
+    throw new Error(`No mapped, clear pavement found outside ${street}.`);
   }
   streetAt(x, z) {
     const nearby = this.nearby(x, z, 70);

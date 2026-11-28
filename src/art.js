@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { hash } from "./geo.js";
+import { PLAYER } from "./motion.js";
 
 export function canvas(size = 64, height = size) {
   const c = document.createElement("canvas");
@@ -54,6 +55,31 @@ function surface(kind) {
     );
   }
   ctx.globalAlpha = 1;
+  if (kind === "wood") {
+    // Canopy texture stays inside surveyed woodland areas; it adds no tree points.
+    for (let i = 0; i < 5; i++) {
+      const x = Math.floor(r() * 64),
+        y = Math.floor(r() * 64),
+        radius = 15 + Math.floor(r() * 12);
+      for (const dx of [-64, 0, 64])
+        for (const dy of [-64, 0, 64]) {
+          ctx.fillStyle = ["#304c32", "#405a35", "#50683b"][i % 3];
+          ctx.beginPath();
+          ctx.arc(x + dx, y + dy, radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#7d8b4944";
+          ctx.beginPath();
+          ctx.arc(
+            x + dx - radius * 0.25,
+            y + dy - radius * 0.25,
+            radius * 0.63,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+        }
+    }
+  }
   return c;
 }
 const surfaces = new Map();
@@ -177,40 +203,188 @@ export function treeTexture(variant = 0) {
   return textureFrom(c);
 }
 export function playerAtlas() {
-  const c = canvas(24 * 8, 32),
-    ctx = c.getContext("2d");
-  for (let frame = 0; frame < 8; frame++) {
-    const x = frame * 24,
-      step = Math.round(Math.sin((frame / 8) * Math.PI * 2) * 2);
-    ctx.fillStyle = "#15202b";
-    ctx.fillRect(x + 7, 17 + step, 4, 8);
-    ctx.fillRect(x + 13, 17 - step, 4, 8);
-    ctx.fillStyle = "#b3b5ad";
-    ctx.fillRect(x + 6, 23 + step, 5, 2);
-    ctx.fillRect(x + 13, 23 - step, 5, 2);
-    ctx.fillStyle = "#182e38";
-    ctx.fillRect(x + 6, 10, 12, 10);
-    ctx.fillRect(x + 4, 11, 3, 8);
-    ctx.fillRect(x + 17, 11, 3, 8);
-    ctx.fillStyle = "#527b84";
-    ctx.fillRect(x + 7, 11, 10, 7);
-    ctx.fillRect(x + 6, 11, 2, 5);
-    ctx.fillStyle = "#dfbb8b";
-    ctx.fillRect(x + 4, 18, 3, 3);
-    ctx.fillRect(x + 17, 18, 3, 3);
-    ctx.fillStyle = "#322b26";
-    ctx.fillRect(x + 8, 4, 8, 8);
-    ctx.fillRect(x + 7, 6, 10, 5);
-    ctx.fillStyle = "#92734e";
-    ctx.fillRect(x + 9, 4, 6, 2);
-    ctx.fillStyle = "#e2c299";
-    ctx.fillRect(x + 9, 9, 6, 4);
-    ctx.fillRect(x + 8, 8, 2, 3);
-    ctx.fillRect(x + 14, 8, 2, 3);
+  const c = canvas(
+    PLAYER.width * PLAYER.columns,
+    PLAYER.height * PLAYER.directions,
+  );
+  const ctx = c.getContext("2d");
+  for (let direction = 0; direction < PLAYER.directions; direction++) {
+    const angle = (direction * Math.PI * 2) / PLAYER.directions;
+    const forward = [Math.sin(angle), -Math.cos(angle)],
+      right = [Math.cos(angle), Math.sin(angle)];
+    for (let frame = 0; frame < PLAYER.columns; frame++) {
+      ctx.save();
+      ctx.translate(frame * PLAYER.width, direction * PLAYER.height);
+      ctx.beginPath();
+      ctx.rect(0, 0, PLAYER.width, PLAYER.height);
+      ctx.clip();
+      const phase = ((frame - 1) / PLAYER.frames) * Math.PI * 2;
+      const stride = frame ? Math.sin(phase) : 0;
+      const bob = frame ? Math.cos(phase * 2) * 0.025 : 0;
+      const P = (side, front, height) => [
+        Math.round(16 + (right[0] * side + forward[0] * front) * 24),
+        Math.round(
+          30 + (right[1] * side + forward[1] * front) * 14 - height * 14,
+        ),
+      ];
+      const line = (a, b, color, width) => {
+        ctx.beginPath();
+        ctx.moveTo(...a);
+        ctx.lineTo(...b);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = "round";
+        ctx.stroke();
+      };
+      const polygon = (points, color) => {
+        ctx.beginPath();
+        points.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p)));
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+      };
+      const limbs = [-1, 1].map((side) => {
+        const swing = stride * side;
+        return {
+          side,
+          hip: P(side * 0.17, 0, 0.76 + bob),
+          knee: P(side * 0.18, swing * 0.15, 0.39),
+          foot: P(side * 0.18, swing * 0.34, 0.04 + Math.max(0, -swing) * 0.08),
+          shoulder: P(side * 0.34, 0, 1.25 + bob),
+          elbow: P(side * 0.42, -swing * 0.12, 1.02 + bob),
+          hand: P(side * 0.45, -swing * 0.27, 0.8 + bob),
+        };
+      });
+      // Screen-depth ordering changes with facing, rather than rotating a front view.
+      limbs.sort((a, b) => a.foot[1] - b.foot[1]);
+      for (const l of limbs) {
+        line(l.hip, l.knee, "#14242d", 5);
+        line(l.knee, l.foot, "#14242d", 5);
+        line(l.hip, l.knee, "#3e5362", 3);
+        line(l.knee, l.foot, "#354c5c", 3);
+        line(
+          [l.foot[0] - 1, l.foot[1]],
+          [l.foot[0] + 1, l.foot[1]],
+          "#c7c8b8",
+          4,
+        );
+      }
+      const arm = (l) => {
+        line(l.shoulder, l.elbow, "#1d3740", 5);
+        line(l.elbow, l.hand, "#446f79", 4);
+        ctx.fillStyle = "#d6b58b";
+        ctx.fillRect(l.hand[0] - 1, l.hand[1] - 1, 3, 3);
+      };
+      const frontArms = limbs.filter((l) => l.hand[1] > P(0, 0, 0.98)[1]);
+      for (const l of limbs.filter((l) => !frontArms.includes(l))) arm(l);
+      // Give the jacket depth so side-on views retain a proper body silhouette.
+      const front = forward[1] > 0 ? 0.16 : -0.16;
+      const side = right[1] > 0 ? 1 : -1;
+      polygon(
+        [
+          P(-0.34, front, 1.3 + bob),
+          P(0.34, front, 1.3 + bob),
+          P(0.24, front, 0.74 + bob),
+          P(-0.24, front, 0.74 + bob),
+        ],
+        forward[1] > 0 ? "#58838c" : "#416d79",
+      );
+      polygon(
+        [
+          P(side * 0.34, -0.16, 1.3 + bob),
+          P(side * 0.34, 0.16, 1.3 + bob),
+          P(side * 0.24, 0.16, 0.74 + bob),
+          P(side * 0.24, -0.16, 0.74 + bob),
+        ],
+        "#355b68",
+      );
+      polygon(
+        [
+          P(-0.34, -0.16, 1.3 + bob),
+          P(0.34, -0.16, 1.3 + bob),
+          P(0.34, 0.16, 1.3 + bob),
+          P(-0.34, 0.16, 1.3 + bob),
+        ],
+        "#72949b",
+      );
+      line(P(-0.3, 0, 1.25 + bob), P(-0.23, 0, 0.82 + bob), "#80a0a2", 2);
+      if (forward[1] > 0.2)
+        line(P(0, 0.02, 1.25 + bob), P(0, 0.02, 0.78 + bob), "#a7b5a8", 1);
+      else line(P(-0.28, 0, 1.13 + bob), P(0.28, 0, 1.13 + bob), "#294f5c", 1);
+      for (const l of frontArms) arm(l);
+      const head = P(0, 0.015, 1.65 + bob);
+      ctx.fillStyle = "#342d27";
+      ctx.beginPath();
+      ctx.arc(head[0], head[1], 5, 0, Math.PI * 2);
+      ctx.fill();
+      const visibleFace = (forward[1] + 1) / 2;
+      const face = [head[0] + forward[0] * 2.7, head[1] + forward[1] * 2.7];
+      if (visibleFace > 0.14) {
+        ctx.fillStyle = "#ddbc90";
+        ctx.beginPath();
+        ctx.ellipse(
+          Math.round(face[0]),
+          Math.round(face[1]),
+          visibleFace > 0.7 ? 3.5 : 2,
+          visibleFace > 0.7 ? 2.5 : 3,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.fillStyle = "#3a342b";
+        const eye = [Math.round(face[0] + forward[0]), Math.round(face[1] - 1)];
+        ctx.fillRect(eye[0], eye[1], 1, 1);
+        if (visibleFace > 0.7) ctx.fillRect(eye[0] - 3, eye[1], 1, 1);
+      }
+      ctx.fillStyle = "#8c7454";
+      ctx.fillRect(head[0] - 3, head[1] - 3, 4, 2);
+      ctx.restore();
+    }
   }
+  const pixels = ctx.getImageData(0, 0, c.width, c.height);
+  for (let i = 3; i < pixels.data.length; i += 4)
+    pixels.data[i] = pixels.data[i] > 100 ? 255 : 0;
+  ctx.putImageData(pixels, 0, 0);
   const t = textureFrom(c);
-  t.repeat.set(1 / 8, 1);
+  t.repeat.set(1 / PLAYER.columns, 1 / PLAYER.directions);
+  t.generateMipmaps = false;
+  t.minFilter = THREE.NearestFilter;
   return t;
+}
+
+export function cathedralTexture(kind) {
+  const c = canvas(128),
+    ctx = c.getContext("2d"),
+    r = random(1205);
+  if (kind === "stone") {
+    ctx.fillStyle = "#b6b09b";
+    ctx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 16)
+      for (let x = -32; x < 128; x += 32) {
+        ctx.fillStyle = ["#ded6bc", "#c8c1a9", "#d4cbb2", "#c0b9a4"][
+          Math.floor(r() * 4)
+        ];
+        ctx.fillRect(x + (y % 32 ? 16 : 0) + 1, y + 1, 31, 15);
+      }
+  } else {
+    ctx.fillStyle = "#566d6c";
+    ctx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 32)
+      for (let x = 0; x < 128; x += 16) {
+        ctx.fillStyle = ["#849c94", "#77918b", "#91a39a", "#6f8982"][
+          Math.floor(r() * 4)
+        ];
+        ctx.fillRect(x + 1, y + 1, 15, 31);
+        ctx.fillStyle = "#b0bb9e";
+        ctx.fillRect(x + 1, y + 1, 1, 30);
+      }
+    for (let i = 0; i < 700; i++) {
+      ctx.fillStyle = r() > 0.5 ? "#e3dfb412" : "#173a3618";
+      ctx.fillRect(Math.floor(r() * 128), Math.floor(r() * 128), 1, 1);
+    }
+  }
+  return textureFrom(c, true);
 }
 
 function path(ctx, rings) {

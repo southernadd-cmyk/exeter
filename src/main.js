@@ -3,6 +3,8 @@ import { World } from "./world.js";
 import { CityRenderer } from "./renderer.js";
 import { Atlas } from "./atlas.js";
 import { unproject } from "./geo.js";
+import { MovementClock, WALK_SPEED, RUN_SPEED } from "./motion.js";
+import { attachPlaces, nearbyPlace, CATEGORY_LABELS } from "./details.js";
 
 const $ = (selector) => document.querySelector(selector);
 const keys = new Set();
@@ -10,6 +12,7 @@ let world,
   city,
   atlas,
   position,
+  previousPosition,
   angle = 0,
   playing = false,
   runTouch = false;
@@ -17,16 +20,18 @@ let stick = { x: 0, z: 0 },
   stickPointer = null,
   animationId,
   lastTime = performance.now(),
-  walkTime = 0,
   lastHud = 0,
   toastTimer;
 const gameCanvas = $("#city");
+const movementClock = new MovementClock();
 const dialogs = [...document.querySelectorAll("dialog")];
 const modalOpen = () => dialogs.some((d) => d.open);
 function clearInput() {
   keys.clear();
   stick = { x: 0, z: 0 };
   runTouch = false;
+  movementClock.reset();
+  if (position) previousPosition = [...position];
   stickPointer = null;
   $("#joystickKnob").style.transform = "translate(0,0)";
 }
@@ -72,6 +77,65 @@ function warp(index) {
   atlas.drawMini(position, angle);
   toast(place.name);
 }
+function visitPlace(place) {
+  position = world.findSpawn(place.point);
+  city.teleport(position);
+  closeDialogs();
+  start();
+  $("#streetName").textContent = world.streetAt(...position);
+  atlas.drawMini(position, angle);
+  toast(place.name);
+}
+function showPlaceList() {
+  if (!world || !atlas) return;
+  const query = $("#placeSearch").value.trim().toLocaleLowerCase("en-GB"),
+    category = $("#placeCategory").value;
+  const districtMode = !query && category === "districts";
+  const rows = districtMode
+    ? world.places.map((p, index) => ({
+        ...p,
+        description: p.subtitle,
+        choose: () => warp(index),
+      }))
+    : world.locations
+        .filter(
+          (p) =>
+            (category === "districts" ||
+              category === "all" ||
+              p.category === category) &&
+            p.name.toLocaleLowerCase("en-GB").includes(query),
+        )
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((p) => ({
+          ...p,
+          description:
+            p.tags.amenity?.replaceAll("_", " ") || CATEGORY_LABELS[p.category],
+          choose: () => visitPlace(p),
+        }));
+  const list = $("#placeList");
+  list.replaceChildren();
+  for (const place of rows) {
+    const button = document.createElement("button");
+    button.className = "place-button";
+    button.setAttribute("aria-label", `Start at ${place.name}`);
+    const strong = document.createElement("strong");
+    strong.append(document.createTextNode(place.name));
+    const arrow = document.createElement("span");
+    arrow.className = "arrow-icon";
+    arrow.setAttribute("aria-hidden", "true");
+    strong.append(arrow);
+    const small = document.createElement("small");
+    small.textContent = place.description;
+    button.append(strong, small);
+    button.addEventListener("click", place.choose);
+    list.append(button);
+  }
+  $("#placeResults").textContent = districtMode
+    ? `${rows.length} starting districts`
+    : `${rows.length} mapped places`;
+  atlas.placeFilter = districtMode ? null : { query, category };
+  atlas.draw(position);
+}
 for (const dialog of dialogs) {
   for (const button of dialog.querySelectorAll("[data-close]"))
     button.addEventListener("click", () => dialog.close());
@@ -101,6 +165,8 @@ $("#pauseHelpButton").addEventListener("click", () =>
 );
 $("#returnButton").addEventListener("click", () => warp(0));
 $("#fitMap").addEventListener("click", () => atlas?.fit());
+$("#placeSearch").addEventListener("input", showPlaceList);
+$("#placeCategory").addEventListener("change", showPlaceList);
 $("#zoomIn").addEventListener("click", () => city?.zoom(-20));
 $("#zoomOut").addEventListener("click", () => city?.zoom(20));
 $("#retryButton").addEventListener("click", () => window.location.reload());
@@ -117,6 +183,11 @@ gameCanvas.addEventListener("pointerdown", () =>
 );
 window.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
+  if (
+    e.target instanceof Element &&
+    e.target.closest('input,textarea,select,[contenteditable="true"]')
+  )
+    return;
   if (modalOpen()) {
     if (k === "m" && !e.repeat && $("#atlasDialog").open) {
       e.preventDefault();
@@ -241,10 +312,12 @@ gameCanvas.addEventListener("webglcontextlost", (event) => {
 });
 
 function tick(now) {
-  const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+  const dt = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
   lastTime = now;
-  let moving = false;
-  if (playing && !modalOpen() && !document.hidden) {
+  let viewPosition = position;
+  const active = playing && !modalOpen() && !document.hidden;
+  const running = keys.has("shift") || runTouch;
+  if (active) {
     let x =
       (keys.has("d") || keys.has("arrowright") ? 1 : 0) -
       (keys.has("a") || keys.has("arrowleft") ? 1 : 0) +
@@ -259,17 +332,25 @@ function tick(now) {
       z /= length;
     }
     if (length > 0.08) {
-      const speed = keys.has("shift") || runTouch ? 7.5 : 3.4;
-      const next = world.move(position, x * speed * dt, z * speed * dt);
-      moving =
-        Math.hypot(next[0] - position[0], next[1] - position[1]) > 0.0001;
-      position = next;
+      const speed = running ? RUN_SPEED : WALK_SPEED;
+      const alpha = movementClock.advance(dt, (step) => {
+        previousPosition = [...position];
+        position = world.move(position, x * speed * step, z * speed * step);
+      });
+      viewPosition = position.map(
+        (v, i) => previousPosition[i] + (v - previousPosition[i]) * alpha,
+      );
       angle = Math.atan2(x, -z);
-      if (moving) walkTime += dt * (speed / 3.4);
+    } else {
+      movementClock.reset();
+      previousPosition = [...position];
     }
+  } else {
+    movementClock.reset();
+    previousPosition = [...position];
   }
   try {
-    city.render(position, angle, moving, walkTime, dt);
+    city.render(viewPosition, angle, running, dt, active);
   } catch (e) {
     fail(e);
     return;
@@ -277,6 +358,11 @@ function tick(now) {
   if (now - lastHud > 150) {
     lastHud = now;
     $("#streetName").textContent = world.streetAt(...position);
+    const place = nearbyPlace(world, ...position);
+    $("#nearbyPlace").textContent =
+      place && place.name !== $("#streetName").textContent
+        ? `Nearby · ${place.name}`
+        : "";
     atlas.drawMini(position, angle);
     const [lon, lat] = unproject(position);
     gameCanvas.dataset.position = `${lon.toFixed(7)},${lat.toFixed(7)}`;
@@ -286,10 +372,20 @@ function tick(now) {
 
 async function init() {
   const compressed = typeof DecompressionStream === "function";
-  const response = await fetch(
-    `${import.meta.env.BASE_URL}data/exeter.geojson${compressed ? ".gz" : ""}`,
-  );
+  const [response, landmarkResponse, placesResponse] = await Promise.all([
+    fetch(
+      `${import.meta.env.BASE_URL}data/exeter.geojson${compressed ? ".gz" : ""}`,
+    ),
+    fetch(`${import.meta.env.BASE_URL}data/landmarks.geojson`),
+    fetch(`${import.meta.env.BASE_URL}data/places.geojson`),
+  ]);
   if (!response.ok) throw new Error(`Map request failed: ${response.status}`);
+  if (!landmarkResponse.ok)
+    throw new Error(`Landmark request failed: ${landmarkResponse.status}`);
+  const landmarkData = await landmarkResponse.json();
+  if (!placesResponse.ok)
+    throw new Error(`Place request failed: ${placesResponse.status}`);
+  const placeData = await placesResponse.json();
   const bytes = await response.arrayBuffer();
   // Some hosts decode gzip automatically; others serve the .gz file as bytes.
   const header = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
@@ -304,34 +400,21 @@ async function init() {
   $("#loadingStatus").textContent = "Placing streets, buildings and the river";
   await new Promise(requestAnimationFrame);
   world = new World(data);
+  attachPlaces(world, placeData);
   position = [...world.places[0].position];
+  previousPosition = [...position];
   $("#loadingStatus").textContent = "Drawing your first view of Exeter";
   await new Promise(requestAnimationFrame);
-  city = new CityRenderer(gameCanvas, world);
+  city = new CityRenderer(gameCanvas, world, landmarkData);
   city.teleport(position);
   atlas = new Atlas(world, $("#atlasMap"), $("#minimap"));
-  world.places.forEach((place, index) => {
-    const button = document.createElement("button");
-    button.className = "place-button";
-    button.setAttribute("aria-label", `Start at ${place.name}`);
-    const strong = document.createElement("strong");
-    strong.append(document.createTextNode(place.name));
-    const arrow = document.createElement("span");
-    arrow.className = "arrow-icon";
-    arrow.setAttribute("aria-hidden", "true");
-    strong.append(arrow);
-    const small = document.createElement("small");
-    small.textContent = place.subtitle;
-    button.append(strong, small);
-    button.addEventListener("click", () => warp(index));
-    $("#placeList").append(button);
-  });
+  showPlaceList();
   const b = world.bounds,
     counts = data.metadata.counts;
   $("#atlasArea").textContent =
     `${((b[2] - b[0]) / 1000).toFixed(1)} × ${((b[3] - b[1]) / 1000).toFixed(1)} km · ${counts.building.toLocaleString("en-GB")} mapped building footprints`;
   $("#dataSummary").textContent =
-    `Map snapshot: ${new Date(data.metadata.retrievedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}. ${counts.building.toLocaleString("en-GB")} building footprints; ${counts.road.toLocaleString("en-GB")} road and path features. No NPCs or missions in v0.1.`;
+    `Map snapshot: ${new Date(data.metadata.retrievedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}. ${counts.building.toLocaleString("en-GB")} building footprints; ${counts.road.toLocaleString("en-GB")} road and path features. No NPCs or missions in this version.`;
   $("#startButton").disabled = false;
   $("#atlasButton").disabled = false;
   $("#startText").textContent = "Walk the city";

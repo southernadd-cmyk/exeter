@@ -24,7 +24,7 @@
       <div class="vignette" aria-hidden="true"></div>
       <header class="hud-header">
         <a class="wordmark" href="./" aria-label="Exeter home"
-          >EXETER<span>ON FOOT <b>v0.1</b></span></a
+          >EXETER<span>ON FOOT <b>v0.1.1</b></span></a
         >
         <div class="header-centre">
           <span class="live-dot"></span><span>50°43′ N &nbsp; 3°32′ W</span
@@ -67,7 +67,7 @@
           built from its real geography.
         </p>
         <div class="entry-rule"></div>
-        <p class="edition">THE WALKABLE MAP <span>VERSION 0.1</span></p>
+        <p class="edition">THE WALKABLE MAP <span>VERSION 0.1.1</span></p>
         <p class="scope-copy">
           Just you and the city. Streets, buildings, gardens and the river —
           with room to wander.
@@ -87,7 +87,8 @@
 
       <div id="locationHud" class="location-hud" hidden>
         <p class="eyebrow"><span class="live-dot"></span> EXPLORING EXETER</p>
-        <p id="streetName">Cathedral Close</p>
+        <p id="streetName">Hele Road</p>
+        <p id="nearbyPlace" class="nearby-place"></p>
         <p class="keyboard-hint">
           <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>walk</span
           ><kbd>SHIFT</kbd><span>run</span>
@@ -142,7 +143,7 @@
       <header class="dialog-header">
         <div>
           <p class="eyebrow">THE CITY AT A GLANCE</p>
-          <h2 id="atlasTitle">Exeter atlas<span>v0.1</span></h2>
+          <h2 id="atlasTitle">Exeter atlas<span>v0.1.1</span></h2>
         </div>
         <button class="close-button" data-close aria-label="Close city map">
           ✕
@@ -163,8 +164,25 @@
         <aside class="atlas-sidebar">
           <p class="eyebrow">PICK A STARTING POINT</p>
           <p class="atlas-description">
-            Jump to a district, then explore on foot.
+            Choose a district or find a real place.
           </p>
+          <label class="place-search-label" for="placeSearch"
+            >Find a place</label
+          ><input
+            id="placeSearch"
+            type="search"
+            placeholder="College, park, pub or landmark…"
+            autocomplete="off"
+          /><label class="sr-only" for="placeCategory">Place category</label
+          ><select id="placeCategory">
+            <option value="districts">Starting districts</option>
+            <option value="all">All mapped places</option>
+            <option value="education">Schools, college &amp; university</option>
+            <option value="parks">Parks &amp; gardens</option>
+            <option value="landmarks">Landmarks &amp; statues</option>
+            <option value="nightlife">Pubs, bars &amp; clubs</option>
+          </select>
+          <p id="placeResults" class="place-results" role="status"></p>
           <div id="placeList"></div>
           <p class="atlas-area" id="atlasArea"></p>
         </aside>
@@ -189,7 +207,7 @@
       ><button id="pauseHelpButton" class="secondary-button">
         Controls &amp; map information</button
       ><button id="returnButton" class="text-button">
-        Return to Cathedral Close
+        Return to Exeter College
       </button>
     </dialog>
 

@@ -6,8 +6,12 @@ import {
   wallTexture,
   treeTexture,
   playerAtlas,
+  cathedralTexture,
 } from "./art.js";
 import { hash, inBounds } from "./geo.js";
+import { PLAYER, PlayerAnimation } from "./motion.js";
+import { landmarkParts, cathedralGeometries } from "./landmarks.js";
+import { propGeometries } from "./details.js";
 
 const SIZE = 128;
 function polygonShape(rings) {
@@ -48,7 +52,7 @@ function combined(attributes) {
 }
 
 export class CityRenderer {
-  constructor(element, world) {
+  constructor(element, world, landmarkData = { features: [] }) {
     this.world = world;
     this.element = element;
     this.renderer = new THREE.WebGLRenderer({
@@ -70,6 +74,11 @@ export class CityRenderer {
     this.follow = [...world.places[0].position];
     this.chunks = new Map();
     this.frame = 0;
+    this.landmarkParts = landmarkParts(landmarkData);
+    this.pendingChunks = [];
+    this.activeChunks = new Set();
+    this.chunkTask = null;
+    this.chunkRange = "";
     this.materials = new Map();
     this.textures = [];
     for (const kind of ["slate", "red", "flat", "lead"])
@@ -86,6 +95,29 @@ export class CityRenderer {
     this.materials.set(
       "wall",
       new THREE.MeshLambertMaterial({ map: walls, color: 0xb0a58d }),
+    );
+    for (const [name, kind, color] of [
+      ["cathedralStone", "stone", 0xc6c2b5],
+      ["cathedralMetal", "metal", 0xbabdb4],
+    ]) {
+      const t = cathedralTexture(kind);
+      this.textures.push(t);
+      this.materials.set(
+        name,
+        new THREE.MeshLambertMaterial({
+          map: t,
+          color,
+          side: THREE.DoubleSide,
+        }),
+      );
+    }
+    this.materials.set(
+      "iron",
+      new THREE.MeshLambertMaterial({ color: 0x293c35 }),
+    );
+    this.materials.set(
+      "bronze",
+      new THREE.MeshLambertMaterial({ color: 0x526b57 }),
     );
     this.edgeMaterial = new THREE.LineBasicMaterial({
       color: "#364237",
@@ -105,7 +137,8 @@ export class CityRenderer {
     });
     this.chunkFeatures = new Map();
     for (const f of world.features) {
-      if (!["building", "tree", "lamp"].includes(f.kind)) continue;
+      if (!["building", "tree", "lamp", "gate", "statue"].includes(f.kind))
+        continue;
       const x = (f.bounds[0] + f.bounds[2]) / 2,
         z = (f.bounds[1] + f.bounds[3]) / 2;
       const key = `${Math.floor(x / SIZE)},${Math.floor(z / SIZE)}`;
@@ -121,7 +154,9 @@ export class CityRenderer {
         depthWrite: false,
       }),
     );
-    this.player.scale.set(3.6, 4.8, 1);
+    this.player.scale.set(4, 5, 1);
+    this.playerAnimation = new PlayerAnimation();
+    this.lastPlayerPosition = [...world.places[0].position];
     this.player.renderOrder = 100;
     this.scene.add(this.player);
     const shadowCanvas = document.createElement("canvas");
@@ -177,12 +212,39 @@ export class CityRenderer {
       edges = [],
       trees = [[], [], []];
     for (const f of this.chunkFeatures.get(key) || []) {
+      if (["gate", "statue"].includes(f.kind)) {
+        for (const { geometry, material } of propGeometries(f)) {
+          appendGeometry(
+            batches,
+            material,
+            geometry,
+            0,
+            geometry.getAttribute("position").count,
+          );
+          geometry.dispose();
+        }
+        continue;
+      }
       if (f.kind === "tree") {
         if (!inBounds(...f.points, this.world.bounds)) continue;
         trees[hash(f.id) % 3].push(f);
         continue;
       }
       if (f.kind !== "building") continue;
+      const parts = this.landmarkParts.get(f.osmId);
+      if (parts?.length) {
+        for (const { material, geometry } of cathedralGeometries(f, parts)) {
+          appendGeometry(
+            batches,
+            material,
+            geometry,
+            0,
+            geometry.getAttribute("position").count,
+          );
+          geometry.dispose();
+        }
+        continue;
+      }
       const seed = hash(f.id),
         t = f.tags;
       const cathedral = t.building === "cathedral";
@@ -205,6 +267,7 @@ export class CityRenderer {
           : /red|brown|terracotta/i.test(t["roof:colour"] || "")
             ? "red"
             : t["roof:shape"] === "flat" ||
+                (!t["roof:shape"] && t.building === "college") ||
                 ["retail", "commercial", "industrial", "supermarket"].includes(
                   t.building,
                 )
@@ -324,6 +387,14 @@ export class CityRenderer {
     const halfH = this.viewHeight * 0.65,
       halfW = halfH * this.camera.aspect;
     const needed = [];
+    const range = [
+      Math.floor((position[0] - halfW) / SIZE),
+      Math.floor((position[0] + halfW) / SIZE),
+      Math.floor((position[1] - halfH) / SIZE),
+      Math.floor((position[1] + halfH) / SIZE),
+    ].join(",");
+    if (!immediate && range === this.chunkRange) return;
+    this.chunkRange = range;
     for (
       let x = Math.floor((position[0] - halfW) / SIZE);
       x <= Math.floor((position[0] + halfW) / SIZE);
@@ -341,24 +412,55 @@ export class CityRenderer {
         needed.push({ key, x, z, distance });
       }
     needed.sort((a, b) => a.distance - b.distance);
-    const active = new Set(needed.map((n) => n.key));
+    const active = (this.activeChunks = new Set(needed.map((n) => n.key)));
     for (const chunk of this.chunks.values())
       chunk.group.visible = active.has(chunk.key);
-    let built = 0;
     for (const n of needed) {
       let chunk = this.chunks.get(n.key);
-      if (!chunk && (immediate || built < 2)) {
+      if (!chunk && immediate) {
         chunk = this.buildChunk(n.x, n.z);
-        built++;
       }
       if (chunk) {
         chunk.group.visible = true;
         chunk.lastUsed = this.frame;
       }
     }
+    this.pendingChunks = needed.filter((n) => !this.chunks.has(n.key));
+    this.scheduleChunks();
+    this.trimChunks();
+  }
+  scheduleChunks() {
+    if (
+      this.chunkTask !== null ||
+      !this.pendingChunks.length ||
+      this.disposed ||
+      this.chunkError
+    )
+      return;
+    const work = () => {
+      this.chunkTask = null;
+      const n = this.pendingChunks.shift();
+      if (n && this.activeChunks.has(n.key) && !this.chunks.has(n.key)) {
+        try {
+          this.buildChunk(n.x, n.z);
+        } catch (error) {
+          this.chunkError = error;
+          this.pendingChunks = [];
+          return;
+        }
+      }
+      this.trimChunks();
+      this.scheduleChunks();
+    };
+    this.chunkTask =
+      typeof window.requestIdleCallback === "function"
+        ? window.requestIdleCallback(work, { timeout: 150 })
+        : window.setTimeout(work, 0);
+  }
+  trimChunks() {
     if (this.chunks.size > 40) {
       const old = [...this.chunks.values()]
-        .filter((c) => !active.has(c.key))
+        .filter((c) => !this.activeChunks.has(c.key))
         .sort((a, b) => a.lastUsed - b.lastUsed);
       while (this.chunks.size > 40 && old.length)
         this.disposeChunk(old.shift());
@@ -376,9 +478,12 @@ export class CityRenderer {
   }
   teleport(position) {
     this.follow = [...position];
+    this.lastPlayerPosition = [...position];
+    this.playerAnimation.reset();
     this.updateChunks(position, true);
   }
-  render(position, angle, moving, time, dt) {
+  render(position, angle, running, dt, animate = true) {
+    if (this.chunkError) throw this.chunkError;
     this.frame++;
     const t = 1 - Math.exp(-dt * 8);
     this.follow[0] += (position[0] - this.follow[0]) * t;
@@ -388,13 +493,32 @@ export class CityRenderer {
     this.camera.position.set(this.follow[0], distance, this.follow[1]);
     this.camera.lookAt(this.follow[0], 0, this.follow[1]);
     this.player.position.set(position[0], 1.6, position[1]);
-    this.player.material.rotation = -angle;
-    this.atlas.offset.x = (moving ? Math.floor(time * 10) % 8 : 0) / 8;
+    const travelled = Math.hypot(
+      position[0] - this.lastPlayerPosition[0],
+      position[1] - this.lastPlayerPosition[1],
+    );
+    const pose = this.playerAnimation.update(
+      angle,
+      animate ? travelled : 0,
+      animate ? dt : 0,
+      running,
+    );
+    this.atlas.offset.set(
+      pose.frame / PLAYER.columns,
+      (PLAYER.directions - 1 - pose.direction) / PLAYER.directions,
+    );
+    this.lastPlayerPosition = [...position];
     this.shadow.position.set(position[0] + 0.25, 0.12, position[1] + 0.35);
     this.updateChunks(this.follow);
     this.renderer.render(this.scene, this.camera);
   }
   dispose() {
+    this.disposed = true;
+    if (this.chunkTask !== null) {
+      if (typeof window.cancelIdleCallback === "function")
+        window.cancelIdleCallback(this.chunkTask);
+      else window.clearTimeout(this.chunkTask);
+    }
     for (const chunk of [...this.chunks.values()]) this.disposeChunk(chunk);
     for (const mat of this.materials.values()) mat.dispose();
     for (const mat of this.treeMaterials) mat.dispose();
