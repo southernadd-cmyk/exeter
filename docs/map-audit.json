@@ -1,0 +1,185 @@
+{
+  "snapshot": "2026-11-28T00:09:26.442265+00:00",
+  "bbox": [
+    -3.56,
+    50.707,
+    -3.51,
+    50.738
+  ],
+  "extentMetres": [
+    3520,
+    3447
+  ],
+  "sha256": "36c8a373cbbe269bd660f09d39f05d6e11b1f651e1bd158fa05db7db7ab29321",
+  "features": 26679,
+  "counts": {
+    "building": 16388,
+    "green": 431,
+    "water": 28,
+    "paving": 69,
+    "wood": 73,
+    "parking": 190,
+    "road": 6257,
+    "stream": 64,
+    "barrier": 383,
+    "treeRow": 8,
+    "rail": 131,
+    "gate": 352,
+    "furniture": 409,
+    "tree": 1883,
+    "lamp": 13
+  },
+  "incompleteBuildingsSkipped": 0,
+  "namedFeatures": {
+    "Exeter Cathedral": [
+      "way/28230540"
+    ],
+    "High Street": [
+      "way/4197042",
+      "way/42227867",
+      "way/405981264",
+      "way/477249631",
+      "way/596074182",
+      "way/822211854",
+      "way/971166118",
+      "way/1126819250"
+    ],
+    "Sidwell Street": [
+      "way/4197043",
+      "way/655682119",
+      "way/655682120",
+      "way/26626742",
+      "way/41914685",
+      "way/408884062",
+      "way/655682116",
+      "way/655682117",
+      "way/655682118",
+      "way/5582650",
+      "way/26645460"
+    ],
+    "Fore Street": [
+      "way/5580866",
+      "way/13860520",
+      "way/42267037",
+      "way/477249492",
+      "way/1111143173",
+      "way/1153867596"
+    ],
+    "Magdalen Road": [
+      "way/7723461",
+      "way/15245016",
+      "way/149552259",
+      "way/258434904",
+      "way/258434905",
+      "way/258434906",
+      "way/417352712",
+      "way/417352716",
+      "way/546189777",
+      "way/974811017",
+      "way/974811018",
+      "way/1097045780",
+      "way/1097045781",
+      "way/1153867621",
+      "way/1153867623",
+      "way/1153867624",
+      "way/1177236548"
+    ],
+    "Cowick Street": [
+      "way/37559154",
+      "way/293221417",
+      "way/760575689",
+      "way/760575690",
+      "way/821887476",
+      "way/41802498",
+      "way/4477679",
+      "way/4482175",
+      "way/23984732"
+    ],
+    "Bonhay Road": [
+      "way/5105264",
+      "way/148473023",
+      "way/148473028",
+      "way/304285976",
+      "way/304285977",
+      "way/42230908",
+      "way/706699408"
+    ],
+    "Northernhay Gardens": [
+      "way/5582929"
+    ],
+    "The Custom House": [
+      "way/200071228"
+    ]
+  },
+  "startingPoints": [
+    {
+      "name": "Cathedral Close",
+      "coordinate": [
+        -3.5307382155852425,
+        50.722894867692865
+      ],
+      "locationLabel": "Cathedral Green"
+    },
+    {
+      "name": "High Street",
+      "coordinate": [
+        -3.5311946048624425,
+        50.723508915381764
+      ],
+      "locationLabel": "High Street"
+    },
+    {
+      "name": "Northernhay Gardens",
+      "coordinate": [
+        -3.53072797777111,
+        50.72654034328036
+      ],
+      "locationLabel": "Northernhay Gardens"
+    },
+    {
+      "name": "St David’s",
+      "coordinate": [
+        -3.5431473,
+        50.7290892
+      ],
+      "locationLabel": "Kingdom Mews"
+    },
+    {
+      "name": "St Sidwell’s",
+      "coordinate": [
+        -3.523579071825079,
+        50.72740153741932
+      ],
+      "locationLabel": "Sidwell Street"
+    },
+    {
+      "name": "The Quayside",
+      "coordinate": [
+        -3.5315638004536436,
+        50.71894176616294
+      ],
+      "locationLabel": "Quay Hill"
+    },
+    {
+      "name": "St Thomas",
+      "coordinate": [
+        -3.5468234,
+        50.7149242
+      ],
+      "locationLabel": "Cowick Street"
+    },
+    {
+      "name": "St Leonard’s",
+      "coordinate": [
+        -3.519602037136547,
+        50.721108853682
+      ],
+      "locationLabel": "Magdalen Road"
+    }
+  ],
+  "limits": [
+    "Map completeness and positional accuracy have not been certified against a ground survey.",
+    "Heights, roof designs, unrecorded widths, surface details and tree crown sizes are estimates.",
+    "Terrain is flat. Building interiors and NPCs are outside v0.1."
+  ]
+}

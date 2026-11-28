@@ -1,0 +1,20 @@
+{
+  "environment": "Headless Chromium 158, software WebGL; desktop and touch device emulation, not a physical phone.",
+  "checks": [
+    "Compressed real map loads and desktop entry renders",
+    "Keyboard movement and release",
+    "Map pauses movement, M closes it, and held keys clear",
+    "Pause menu and resume",
+    "Zoom controls",
+    "Atlas pan, zoom and fit",
+    "All eight district buttons lead to clear positions",
+    "Phone layout and real touch joystick",
+    "Phone atlas and district navigation",
+    "Phone landscape controls remain reachable",
+    "Plain GeoJSON fallback without DecompressionStream",
+    "Host-decoded gzip responses load",
+    "Missing real map shows an error, with a working retry",
+    "Production build at /exeter/ loads its real map, responds to movement and omits development diagnostics"
+  ],
+  "pageErrors": []
+}
