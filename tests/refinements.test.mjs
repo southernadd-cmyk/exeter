@@ -1,12 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {
-  MovementClock,
-  PlayerAnimation,
-  WALK_SPEED,
-  PLAYER,
-} from "../src/motion.js";
+import { MovementClock } from "../src/motion.js";
+import { RowingBoat } from "../src/boat.js";
 import { World } from "../src/world.js";
 import { lineDistanceSq } from "../src/geo.js";
 import { landmarkParts, partGeometries } from "../src/landmarks.js";
@@ -16,44 +12,49 @@ const read = (name) =>
     fs.readFileSync(new URL(`../public/data/${name}.geojson`, import.meta.url)),
   );
 
-test("walking covers the same distance at 30, 60 and 144 Hz, including a 90 ms frame", () => {
+const openWater = {
+  blocked: () => false,
+  move: (position, dx, dz) => ({
+    position: [position[0] + dx, position[1] + dz],
+    hitX: false,
+    hitZ: false,
+  }),
+};
+test("rowing covers the same route at 30, 60 and 144 Hz, including a 90 ms frame", () => {
   const cover = (frames) => {
-    const clock = new MovementClock();
-    let distance = 0;
+    const clock = new MovementClock(),
+      boat = new RowingBoat(openWater, [0, 0]);
     for (const dt of frames)
-      clock.advance(dt, (step) => {
-        distance += WALK_SPEED * step;
-      });
-    return distance;
+      clock.advance(dt, (step) => boat.step({ x: 1, z: 0 }, step));
+    return boat.position;
   };
+  const expected = cover(Array(120).fill(1 / 60));
   for (const fps of [30, 60, 144])
     assert.ok(
-      Math.abs(cover(Array(fps * 2).fill(1 / fps)) - WALK_SPEED * 2) < 1e-8,
+      Math.hypot(
+        ...cover(Array(fps * 2).fill(1 / fps)).map((v, i) => v - expected[i]),
+      ) < 1e-8,
     );
-  const frames = [0.09, ...Array(114).fill(1 / 60), 0.01];
-  assert.ok(Math.abs(cover(frames) - WALK_SPEED * 2) < 1e-8);
+  const stutter = cover([0.09, ...Array(114).fill(1 / 60), 0.01]);
+  assert.ok(Math.hypot(...stutter.map((v, i) => v - expected[i])) < 1e-8);
 });
-test("sixteen distinct facing views settle correctly and gait follows distance", () => {
-  const views = new Set();
-  for (let i = 0; i < PLAYER.directions; i++) {
-    const state = new PlayerAnimation();
-    for (let n = 0; n < 30; n++)
-      state.update((i * Math.PI * 2) / PLAYER.directions, 0, 1 / 60);
-    views.add(state.direction);
-    assert.equal(state.direction, i);
-  }
-  assert.equal(views.size, 16);
-  const poses = [];
-  for (const frames of [30, 60, 144]) {
-    const state = new PlayerAnimation();
-    for (let i = 0; i < frames; i++) state.update(0, 8.7 / frames, 1 / frames);
-    poses.push(state.frame);
-    const phase = state.phase;
-    state.update(0, 0, 0.2);
-    assert.equal(state.phase, phase);
-    assert.equal(state.frame, 0);
-  }
-  assert.ok(poses.every((p) => p === poses[0]));
+test("the boat turns smoothly, coasts after release, and brakes with backwater", () => {
+  const boat = new RowingBoat(openWater, [0, 0]);
+  for (let i = 0; i < 120; i++) boat.step({ x: 0, z: -1 }, 1 / 60);
+  assert.ok(boat.speed > 3);
+  const speed = boat.speed,
+    phase = boat.phase,
+    z = boat.position[1];
+  for (let i = 0; i < 30; i++) boat.step({ x: 0, z: 0 }, 1 / 60);
+  assert.ok(boat.speed > 0 && boat.speed < speed);
+  assert.ok(boat.position[1] < z);
+  assert.equal(boat.phase, phase);
+  for (let i = 0; i < 60; i++) boat.step({ x: 0, z: 0 }, 1 / 60, false, true);
+  assert.ok(boat.speed < 0.05);
+  boat.step({ x: 1, z: 0 }, 1 / 60);
+  assert.ok(boat.heading > 0 && boat.heading < Math.PI / 2);
+  boat.halt();
+  assert.equal(boat.speed, 0);
 });
 test("Cathedral roof parts retain their mapped heights and produce finite, upward roof faces", () => {
   const parts = landmarkParts(read("landmarks")).get("way/28230540");

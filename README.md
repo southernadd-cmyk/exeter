@@ -1,50 +1,46 @@
-# EXETER · ON FOOT
+# EXETER · HIGH WATER
 
-**[Play Exeter v0.1.1](https://southernadd-cmyk.github.io/exeter/)**
+**[Play Exeter](https://southernadd-cmyk.github.io/exeter/)**
 
-A retro overhead city walk built with Three.js and the real geography of Exeter. **Version 0.1.1 is an exploration prototype:** one character, streets, buildings, gardens and the river.
+Exeter is covered by **12 feet of water**. You are in a small rowing boat outside Exeter College on Hele Road. Take the oars and explore the familiar streets, parks and landmarks of the flooded city.
 
-## Walk the city
+**Version 0.2 makes the flooded city the game.** It uses the actual mapped streets and building footprints, with a fictional, uniform flood over the existing flat terrain. This first build establishes the boat and flooded world; it has no missions or NPCs.
 
-Choose **Walk the city**, then use **WASD** or the **arrow keys** to walk. Hold **Shift** to run. Scroll, or use **+ / −**, to zoom. **M** opens the atlas; **Escape** pauses. On a touchscreen, drag the left pad to walk and hold **RUN** with another finger to run.
+## Take the oars
 
-You start on the mapped pavement outside Exeter College’s Hele Building on **Hele Road**. The atlas offers nine clear starting points: Exeter College, Cathedral Close, High Street, Northernhay Gardens, St David’s, St Sidwell’s, the Quayside, St Thomas and St Leonard’s. You can walk between districts without changing maps. Buildings, water, tree trunks and mapped barriers have collisions; mapped bridges and gate openings remain traversable.
+Choose **Launch boat**. Use **WASD** or the **arrow keys** to row towards a direction. Hold **Shift** for stronger strokes. Release the keys to coast; hold **Space** to back water and brake. A direction behind the boat rows astern, making it possible to back away from a building.
 
-![The playable overhead view outside Exeter College on Hele Road](docs/exeter-desktop.png)
+On a touchscreen, drag the left pad to row, hold **ROW** for stronger strokes, and hold **STOP** to brake. **M** opens the atlas; **Escape** pauses. Scroll or use **+ / −** to zoom.
 
-<img src="docs/exeter-mobile.png" width="260" alt="The same city map with touchscreen movement controls at a phone viewport" />
+![A rowing boat outside Exeter College in the flooded city](docs/exeter-desktop.png)
 
-## First refinements · v0.1.1
+<img src="docs/exeter-mobile.png" width="260" alt="Flooded Exeter with a touch rowing pad, stronger-stroke button and brake at a phone viewport" />
 
-Walking is faster by default (6 metres per second; Shift runs at 10.5). Fixed movement steps and interpolated drawing keep travel consistent across refresh rates. The original character now has **16 facing views and 12 walking poses per view**, with eased turning and a gait driven by distance travelled.
+The boat has acceleration, turning, coasting, a wake, animated oars and a seated rower. The water surface sits **3.6576 metres** above the original ground. Building walls disappear beneath it, while roofs and taller trees remain visible. You can row over submerged fences, small objects and sufficiently low roofs. The full hull has collisions with buildings, tree trunks and other obstacles that reach the water surface. Pausing or opening the atlas stops movement.
 
-Exeter Cathedral uses **37 mapped building components**, including its two Norman towers, pinnacles and pitched roofs, in place of a single generic roof. The atlas can search **209 named places**: 92 education sites/buildings, 65 pubs/bars/clubs, 23 parks/gardens and 29 landmarks/artworks. Names reflect the included map snapshot, rather than a live business directory. Choosing a place starts on a nearby clear walking route.
+The atlas includes nine launch districts and **209 searchable places**: education buildings/sites, parks, landmarks and nightlife locations. Selecting a place finds nearby water with room for the hull. The pause menu returns you to the college. Place names reflect the map snapshot, rather than a live business directory.
 
-Seven mapped statues/memorials have stylised models. Northernhay’s Queen Street and Northernhay Place entrances have distinct gate treatments checked against reference photographs. Woodland texture follows the existing mapped woodland areas. See [reference notes](docs/reference-notes.md) for sources and the limits of this pass.
+![Exeter Cathedral rising above the flood](docs/exeter-cathedral.png)
 
-![Exeter Cathedral with its mapped roof sections and twin towers](docs/exeter-cathedral.png)
-
-## Real geography
+## The city beneath the water
 
 The playable area is **3,520 × 3,447 metres**, bounded by `50.707–50.738° N` and `3.560–3.510° W`. It includes the city centre and immediate surroundings on both sides of the Exe.
 
-The checked-in OpenStreetMap snapshot contains:
+| Source feature                    |  Count |
+| --------------------------------- | -----: |
+| Building footprints               | 16,388 |
+| Roads and paths                   |  6,257 |
+| Individually mapped trees         |  1,883 |
+| Linear barriers                   |    383 |
+| Gate, entrance and bollard points |    352 |
 
-| Feature                                  | Source features |
-| ---------------------------------------- | --------------: |
-| Building footprints                      |          16,388 |
-| Roads and paths                          |           6,257 |
-| Individually mapped trees                |           1,883 |
-| Fences, walls and other linear barriers  |             383 |
-| Mapped gate, entrance and bollard points |             352 |
+The OpenStreetMap coordinates, street curves, intersections, building outlines and polygon holes are retained. Source IDs, download URLs, retrieval times and hashes are included in the GeoJSON. Large relations crossing the download boundary are fetched in full before conversion. The [map audit](docs/map-audit.json) records the extent, source landmarks, flood depth and clear boat launches.
 
-Coordinates, street curves, intersections, building outlines and polygon holes are preserved. The game converts geographic coordinates to local metres and uses those same shapes for drawing and collisions. Large relations crossing the download boundary are fetched in full before conversion. Source IDs, download URLs, retrieval times and hashes are included in the GeoJSON; [the map audit](docs/map-audit.json) records the extent, landmark IDs and starting locations.
+Exeter Cathedral has **37 mapped building components**, including its two Norman towers, pinnacles and pitched roofs. Seven statues/memorials have original stylised models; most are now submerged. Northernhay’s two main entrances have distinct gate treatments. [Reference notes](docs/reference-notes.md) record the sources and limits of these details.
 
-**Visual estimates:** generic roofs, unrecorded building heights and road widths, pavement widths, markings, surface details, statue proportions and tree crown sizes. Cathedral component heights and roof shapes use mapped tags; their materials and surface artwork are interpreted. Vegetation follows mapped points, areas and tree rows; OSM does not record every tree or fence. The art is original and the terrain is flat in v0.1. The map has not been certified against a ground survey.
+The flood depth is uniform across the flat game map. The scene does not reproduce Exeter’s real hill elevations, water flows, changing flood levels or tunnel interiors. Generic roofs, unrecorded building heights, tree heights, surface details and statue dimensions remain visual estimates. This is a fictional flooded Exeter, with accurate mapped horizontal geography.
 
-There are no NPCs, traffic, missions, combat or building interiors in this version.
-
-![Overview of the actual playable Exeter map](docs/exeter-atlas.png)
+![Atlas of flooded Exeter](docs/exeter-atlas.png)
 
 ## Run locally
 
@@ -55,20 +51,18 @@ npm ci
 npm run dev
 ```
 
-Open the local address printed by Vite, normally `http://127.0.0.1:5173/`. The game includes its map and artwork; no map API key or live mapping service is required.
-
-For the production build:
+Open the local address printed by Vite, normally `http://127.0.0.1:5173/`. The map and artwork are included; no live mapping service or API key is required.
 
 ```sh
 npm run build
 npm run preview
 ```
 
-Vite uses relative asset URLs so the build can be hosted under `/exeter/` on GitHub Pages. The browser normally downloads a **1.23 MB compressed map**. Browsers without `DecompressionStream` use the equivalent plain GeoJSON. Both formats contain the same data.
+Vite uses relative asset URLs so the game can be hosted under `/exeter/`. The browser normally downloads a **1.23 MB compressed base map**; browsers without `DecompressionStream` use the equivalent plain GeoJSON. Landmark and named-place layers are separate, included files.
 
 ## Map pipeline
 
-The snapshot is already included. Only run these commands when intentionally rebuilding the data:
+The snapshot is already included. Run these only when intentionally rebuilding it:
 
 ```sh
 npm run map:fetch
@@ -78,9 +72,7 @@ npm run map:details
 npm run map:audit -- --write
 ```
 
-Fetching also needs Python 3, using only its standard library. The collector makes nine sequential, cached bounding-box requests to the OSM API, plus complete-relation requests where a boundary cuts through a rendered polygon. Requests are made during data preparation, never by the game or CI. Cached source responses live in `.cache`; remove those cached OSM response files to request a fresh snapshot.
-
-`public/data/exeter.geojson` retains the geographic coordinates and provenance. `public/data/exeter.geojson.gz` is the smaller, byte-equivalent delivery format. The two additional importers retain source IDs for Cathedral parts and named places. The audit checks geometry, source IDs, named Exeter landmarks, counts, compression integrity and safe starting locations.
+Fetching requires Python 3, using its standard library. It makes nine sequential, cached bounding-box requests to the OSM API and complete-relation requests where needed. These requests happen during data preparation, never during gameplay or CI. Cached source responses live in `.cache`.
 
 ## Checks and publishing
 
@@ -90,12 +82,12 @@ npm run map:audit
 npm run build
 ```
 
-One short PR job runs these checks for code or map changes. Documentation-only changes skip it. The Pages workflow builds and deploys after changes are merged into `main`; it does not rerun a large regression suite. Before the first deployment, set the repository’s **Settings → Pages → Source** to **GitHub Actions**.
+One short PR job checks code and map changes; documentation-only changes skip it. The existing Pages workflow builds and deploys after changes merge into `main`.
 
-[Browser checks](docs/browser-checks.json) cover keyboard movement, key release, pausing, zooming, atlas navigation, all nine starting points, touch input, place search/category filters, portrait and landscape layouts, compressed and plain loading, and load failure/retry. These checks used software-rendered Chromium with device emulation; they do not establish performance on a physical phone.
+[Browser checks](docs/browser-checks.json) cover the flooded scene, rowing, coasting, braking, pausing, district launches, place search, touch controls, small-screen layouts, reduced motion and map loading. They use software WebGL and device emulation, and do not establish performance on a physical phone.
 
 ## Data and credits
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The included derived map data is distributed under that licence. See [DATA-LICENCE.md](DATA-LICENCE.md).
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [DATA-LICENCE.md](DATA-LICENCE.md).
 
-Rendering uses [Three.js](https://threejs.org/). Original roof, ground, tree and character artwork is generated by the project’s rendering code. Dependency acknowledgements are in [THIRD-PARTY.md](THIRD-PARTY.md).
+Rendering uses [Three.js](https://threejs.org/). The boat, rower, animated water and surface artwork are original project code. Dependency acknowledgements are in [THIRD-PARTY.md](THIRD-PARTY.md).

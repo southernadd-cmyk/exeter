@@ -36,3 +36,11 @@ The railway alignment was checked against the [National Rail local-area map](htt
 The fault was in drawing order. The original renderer painted every railway over every road, including bridges, and drew tunnel sections on the surface. The game, atlas and minimap now share a transport layer order. Queen Street and New North Road cross above the Central tracks; the railway remains above Bonhay Road and Cowick Street at their mapped bridges. Seven mapped tunnel/covered railway sections are omitted from the visible surface, including St David’s and Blackboy tunnels. Their coordinates remain in the source database.
 
 [Railway checks](railway-checks.json) record the real source IDs, crossing coordinates, rendered ground samples, atlas checks and tunnel comparison. The scene still uses flat terrain: this corrects surface visibility and crossing order, without modelling the depth of cuttings or tunnel interiors.
+
+## High Water · v0.2
+
+The flooded city is the default game. Its water surface is 12 feet (3.6576 metres) above the existing flat game ground. This is a fictional uniform-depth flood: real Exeter terrain elevations and water-flow simulation are not included. All horizontal source geometry is retained.
+
+The rowing boat uses a hull clearance shape along its full length, rather than the old character's point clearance. Open water, submerged fences and low objects are traversable. Building collision heights use the same calculation as the renderer, with a small keel allowance. Tree trunks, the War Memorial's tall central section and the protruding Northernhay arch remain obstacles. The atlas finds clear launch positions for the hull.
+
+The rower, hull and oars are original low-polygon geometry. Water ripples and the wake are animated by the renderer. Tree crowns use estimated heights when source heights are absent. The walking sprite is replaced by a seated rower, and controls, menus and map colours follow the boat setting.

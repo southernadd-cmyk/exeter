@@ -5,11 +5,12 @@ import {
   roofTexture,
   wallTexture,
   treeTexture,
-  playerAtlas,
   cathedralTexture,
 } from "./art.js";
 import { hash, inBounds } from "./geo.js";
-import { PLAYER, PlayerAnimation } from "./motion.js";
+import { FLOOD_DEPTH, buildingHeight } from "./flood.js";
+import { createBoat, poseBoat } from "./boat.js";
+import { FloodWater } from "./water.js";
 import { landmarkParts, cathedralGeometries } from "./landmarks.js";
 import { propGeometries } from "./details.js";
 
@@ -119,6 +120,10 @@ export class CityRenderer {
       "bronze",
       new THREE.MeshLambertMaterial({ color: 0x526b57 }),
     );
+    this.materials.set(
+      "trunk",
+      new THREE.MeshLambertMaterial({ color: 0x695b42 }),
+    );
     this.edgeMaterial = new THREE.LineBasicMaterial({
       color: "#364237",
       transparent: true,
@@ -145,41 +150,13 @@ export class CityRenderer {
       if (!this.chunkFeatures.has(key)) this.chunkFeatures.set(key, []);
       this.chunkFeatures.get(key).push(f);
     }
-    this.atlas = playerAtlas();
-    this.textures.push(this.atlas);
-    this.player = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: this.atlas,
-        depthTest: false,
-        depthWrite: false,
-      }),
-    );
-    this.player.scale.set(4, 5, 1);
-    this.playerAnimation = new PlayerAnimation();
-    this.lastPlayerPosition = [...world.places[0].position];
-    this.player.renderOrder = 100;
-    this.scene.add(this.player);
-    const shadowCanvas = document.createElement("canvas");
-    shadowCanvas.width = 32;
-    shadowCanvas.height = 32;
-    const ctx = shadowCanvas.getContext("2d");
-    ctx.fillStyle = "#101c24aa";
-    ctx.beginPath();
-    ctx.ellipse(16, 16, 10, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    const shadowTexture = textureFrom(shadowCanvas);
-    this.textures.push(shadowTexture);
-    this.shadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(3, 3),
-      new THREE.MeshBasicMaterial({
-        map: shadowTexture,
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
-    this.shadow.rotation.x = -Math.PI / 2;
-    this.shadow.position.y = 0.12;
-    this.scene.add(this.shadow);
+    this.boat = createBoat();
+    this.scene.add(this.boat.group);
+    this.water = new FloodWater(this.scene, world.bounds);
+    this.elapsed = 0;
+    this.reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     this.resize();
   }
   resize() {
@@ -228,6 +205,22 @@ export class CityRenderer {
       if (f.kind === "tree") {
         if (!inBounds(...f.points, this.world.bounds)) continue;
         trees[hash(f.id) % 3].push(f);
+        const height = Math.max(5.5, Number.parseFloat(f.tags.height) || 7);
+        const trunk = new THREE.CylinderGeometry(
+          0.18,
+          0.25,
+          height,
+          5,
+        ).toNonIndexed();
+        trunk.translate(f.points[0], height / 2, f.points[1]);
+        appendGeometry(
+          batches,
+          "trunk",
+          trunk,
+          0,
+          trunk.getAttribute("position").count,
+        );
+        trunk.dispose();
         continue;
       }
       if (f.kind !== "building") continue;
@@ -248,19 +241,7 @@ export class CityRenderer {
       const seed = hash(f.id),
         t = f.tags;
       const cathedral = t.building === "cathedral";
-      const height = Math.min(
-        48,
-        Math.max(
-          3,
-          Number.parseFloat(t.height) ||
-            Number.parseFloat(t["building:levels"]) * 3 + 1 ||
-            (cathedral
-              ? 23
-              : ["garage", "garages", "shed"].includes(t.building)
-                ? 3.2
-                : 7.5 + (seed % 5)),
-        ),
-      );
+      const height = buildingHeight(f);
       const roof =
         t["roof:material"] === "copper" || cathedral
           ? "lead"
@@ -362,7 +343,11 @@ export class CityRenderer {
               2.8 + (hash(f.id) % 12) / 10,
           ),
         );
-        dummy.position.set(f.points[0], 4.2, f.points[1]);
+        dummy.position.set(
+          f.points[0],
+          Math.max(5.5, Number.parseFloat(f.tags.height) || 7),
+          f.points[1],
+        );
         dummy.scale.set(radius * 2.3, 1, radius * 2.3);
         dummy.rotation.set(0, ((hash(f.id) % 4) * Math.PI) / 2, 0);
         dummy.updateMatrix();
@@ -478,11 +463,10 @@ export class CityRenderer {
   }
   teleport(position) {
     this.follow = [...position];
-    this.lastPlayerPosition = [...position];
-    this.playerAnimation.reset();
+    this.water.reset();
     this.updateChunks(position, true);
   }
-  render(position, angle, running, dt, animate = true) {
+  render(position, angle, state, dt, animate = true) {
     if (this.chunkError) throw this.chunkError;
     this.frame++;
     const t = 1 - Math.exp(-dt * 8);
@@ -490,25 +474,32 @@ export class CityRenderer {
     this.follow[1] += (position[1] - this.follow[1]) * t;
     const distance =
       this.viewHeight / (2 * Math.tan(THREE.MathUtils.degToRad(17)));
-    this.camera.position.set(this.follow[0], distance, this.follow[1]);
-    this.camera.lookAt(this.follow[0], 0, this.follow[1]);
-    this.player.position.set(position[0], 1.6, position[1]);
-    const travelled = Math.hypot(
-      position[0] - this.lastPlayerPosition[0],
-      position[1] - this.lastPlayerPosition[1],
+    this.camera.position.set(
+      this.follow[0],
+      distance + FLOOD_DEPTH,
+      this.follow[1],
     );
-    const pose = this.playerAnimation.update(
+    this.camera.lookAt(this.follow[0], FLOOD_DEPTH, this.follow[1]);
+    if (animate) this.elapsed += dt;
+    poseBoat(
+      this.boat,
+      position,
       angle,
-      animate ? travelled : 0,
-      animate ? dt : 0,
-      running,
+      state.phase,
+      state.effort,
+      state.speed,
+      this.elapsed,
+      this.reducedMotion,
     );
-    this.atlas.offset.set(
-      pose.frame / PLAYER.columns,
-      (PLAYER.directions - 1 - pose.direction) / PLAYER.directions,
+    this.water.update(
+      animate && !this.reducedMotion ? dt : 0,
+      position,
+      state.speed > 0.1
+        ? Math.atan2(state.velocity[0], -state.velocity[1])
+        : angle,
+      state.speed,
+      animate && !this.reducedMotion,
     );
-    this.lastPlayerPosition = [...position];
-    this.shadow.position.set(position[0] + 0.25, 0.12, position[1] + 0.35);
     this.updateChunks(this.follow);
     this.renderer.render(this.scene, this.camera);
   }
@@ -524,9 +515,8 @@ export class CityRenderer {
     for (const mat of this.treeMaterials) mat.dispose();
     this.edgeMaterial.dispose();
     this.treeGeometry.dispose();
-    this.shadow.geometry.dispose();
-    this.shadow.material.dispose();
-    this.player.material.dispose();
+    this.boat.dispose();
+    this.water.dispose();
     for (const t of this.textures) t.dispose();
     this.renderer.dispose();
   }

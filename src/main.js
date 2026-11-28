@@ -3,19 +3,25 @@ import { World } from "./world.js";
 import { CityRenderer } from "./renderer.js";
 import { Atlas } from "./atlas.js";
 import { unproject } from "./geo.js";
-import { MovementClock, WALK_SPEED, RUN_SPEED } from "./motion.js";
+import { MovementClock, angleDifference } from "./motion.js";
+import { FloodNavigation } from "./flood.js";
+import { RowingBoat } from "./boat.js";
 import { attachPlaces, nearbyPlace, CATEGORY_LABELS } from "./details.js";
 
 const $ = (selector) => document.querySelector(selector);
 const keys = new Set();
 let world,
+  navigation,
+  boat,
+  previousHeading = 0,
+  brakeTouch = false,
   city,
   atlas,
   position,
   previousPosition,
   angle = 0,
   playing = false,
-  runTouch = false;
+  powerTouch = false;
 let stick = { x: 0, z: 0 },
   stickPointer = null,
   animationId,
@@ -29,7 +35,10 @@ const modalOpen = () => dialogs.some((d) => d.open);
 function clearInput() {
   keys.clear();
   stick = { x: 0, z: 0 };
-  runTouch = false;
+  powerTouch = false;
+  brakeTouch = false;
+  boat?.halt();
+  previousHeading = angle;
   movementClock.reset();
   if (position) previousPosition = [...position];
   stickPointer = null;
@@ -69,7 +78,9 @@ function start() {
 function warp(index) {
   if (!world?.places[index]) return;
   const place = world.places[index];
-  position = [...place.position];
+  position = navigation.findSpawn(place.position);
+  angle = 0;
+  boat.reset(position);
   city.teleport(position);
   closeDialogs();
   start();
@@ -78,7 +89,9 @@ function warp(index) {
   toast(place.name);
 }
 function visitPlace(place) {
-  position = world.findSpawn(place.point);
+  position = navigation.findSpawn(place.point);
+  angle = 0;
+  boat.reset(position);
   city.teleport(position);
   closeDialogs();
   start();
@@ -140,7 +153,6 @@ for (const dialog of dialogs) {
   for (const button of dialog.querySelectorAll("[data-close]"))
     button.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
-    clearInput();
     if (playing && !modalOpen()) gameCanvas.focus({ preventScroll: true });
   });
 }
@@ -228,6 +240,7 @@ window.addEventListener("keydown", (e) => {
       "arrowleft",
       "arrowright",
       "shift",
+      " ",
     ].includes(k)
   ) {
     e.preventDefault();
@@ -277,15 +290,26 @@ function releaseStick(e) {
 }
 for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
   joystick.addEventListener(event, releaseStick);
-const runButton = $("#runButton");
-runButton.addEventListener("pointerdown", (e) => {
+const powerButton = $("#powerButton");
+powerButton.addEventListener("pointerdown", (e) => {
   e.preventDefault();
-  runTouch = true;
-  runButton.setPointerCapture(e.pointerId);
+  powerTouch = true;
+  powerButton.setPointerCapture(e.pointerId);
 });
 for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
-  runButton.addEventListener(event, () => {
-    runTouch = false;
+  powerButton.addEventListener(event, () => {
+    powerTouch = false;
+  });
+
+const brakeButton = $("#brakeButton");
+brakeButton.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  brakeTouch = true;
+  brakeButton.setPointerCapture(e.pointerId);
+});
+for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
+  brakeButton.addEventListener(event, () => {
+    brakeTouch = false;
   });
 
 function fail(error) {
@@ -314,43 +338,46 @@ gameCanvas.addEventListener("webglcontextlost", (event) => {
 function tick(now) {
   const dt = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
   lastTime = now;
-  let viewPosition = position;
+  let viewPosition = position,
+    viewAngle = angle;
   const active = playing && !modalOpen() && !document.hidden;
-  const running = keys.has("shift") || runTouch;
+  const strong = keys.has("shift") || powerTouch;
   if (active) {
-    let x =
-      (keys.has("d") || keys.has("arrowright") ? 1 : 0) -
-      (keys.has("a") || keys.has("arrowleft") ? 1 : 0) +
-      stick.x;
-    let z =
-      (keys.has("s") || keys.has("arrowdown") ? 1 : 0) -
-      (keys.has("w") || keys.has("arrowup") ? 1 : 0) +
-      stick.z;
-    const length = Math.hypot(x, z);
-    if (length > 1) {
-      x /= length;
-      z /= length;
-    }
-    if (length > 0.08) {
-      const speed = running ? RUN_SPEED : WALK_SPEED;
-      const alpha = movementClock.advance(dt, (step) => {
-        previousPosition = [...position];
-        position = world.move(position, x * speed * step, z * speed * step);
-      });
-      viewPosition = position.map(
-        (v, i) => previousPosition[i] + (v - previousPosition[i]) * alpha,
-      );
-      angle = Math.atan2(x, -z);
-    } else {
-      movementClock.reset();
-      previousPosition = [...position];
-    }
+    const input = {
+      x:
+        (keys.has("d") || keys.has("arrowright") ? 1 : 0) -
+        (keys.has("a") || keys.has("arrowleft") ? 1 : 0) +
+        stick.x,
+      z:
+        (keys.has("s") || keys.has("arrowdown") ? 1 : 0) -
+        (keys.has("w") || keys.has("arrowup") ? 1 : 0) +
+        stick.z,
+    };
+    const alpha = movementClock.advance(dt, (step) => {
+      previousPosition = [...boat.position];
+      previousHeading = boat.heading;
+      boat.step(input, step, strong, keys.has(" ") || brakeTouch);
+    });
+    position = boat.position;
+    angle = boat.heading;
+    viewPosition = position.map(
+      (v, i) => previousPosition[i] + (v - previousPosition[i]) * alpha,
+    );
+    viewAngle =
+      previousHeading + angleDifference(angle, previousHeading) * alpha;
   } else {
     movementClock.reset();
     previousPosition = [...position];
+    previousHeading = angle;
   }
   try {
-    city.render(viewPosition, angle, running, dt, active);
+    city.render(
+      viewPosition,
+      viewAngle,
+      boat,
+      dt,
+      active || (!playing && !modalOpen() && !document.hidden),
+    );
   } catch (e) {
     fail(e);
     return;
@@ -363,6 +390,15 @@ function tick(now) {
       place && place.name !== $("#streetName").textContent
         ? `Nearby · ${place.name}`
         : "";
+    $("#rowingState").textContent = boat.effort
+      ? boat.reversing
+        ? "Rowing astern"
+        : strong
+          ? "Strong strokes"
+          : "Steady strokes"
+      : boat.speed > 0.1
+        ? "Drifting"
+        : "Oars rested";
     atlas.drawMini(position, angle);
     const [lon, lat] = unproject(position);
     gameCanvas.dataset.position = `${lon.toFixed(7)},${lat.toFixed(7)}`;
@@ -397,13 +433,15 @@ async function init() {
             .pipeThrough(new DecompressionStream("gzip")),
         ).json()
       : JSON.parse(new TextDecoder().decode(bytes));
-  $("#loadingStatus").textContent = "Placing streets, buildings and the river";
+  $("#loadingStatus").textContent = "Finding Exeter beneath the water";
   await new Promise(requestAnimationFrame);
   world = new World(data);
   attachPlaces(world, placeData);
-  position = [...world.places[0].position];
+  navigation = new FloodNavigation(world);
+  position = navigation.findSpawn(world.places[0].position);
+  boat = new RowingBoat(navigation, position);
   previousPosition = [...position];
-  $("#loadingStatus").textContent = "Drawing your first view of Exeter";
+  $("#loadingStatus").textContent = "Launching your rowing boat";
   await new Promise(requestAnimationFrame);
   city = new CityRenderer(gameCanvas, world, landmarkData);
   city.teleport(position);
@@ -415,16 +453,21 @@ async function init() {
     `${((b[2] - b[0]) / 1000).toFixed(1)} × ${((b[3] - b[1]) / 1000).toFixed(1)} km · ${counts.building.toLocaleString("en-GB")} mapped building footprints`;
   $("#dataSummary").textContent =
     `Map snapshot: ${new Date(data.metadata.retrievedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}. ${counts.building.toLocaleString("en-GB")} building footprints; ${counts.road.toLocaleString("en-GB")} road and path features. No NPCs or missions in this version.`;
+  // Prepare the first water/boat frame before accepting movement input.
+  city.render(position, angle, boat, 0, false);
+  await new Promise(requestAnimationFrame);
   $("#startButton").disabled = false;
   $("#atlasButton").disabled = false;
-  $("#startText").textContent = "Walk the city";
-  $("#loadingStatus").textContent = "Real geography. Ready to explore.";
+  $("#startText").textContent = "Launch boat";
+  $("#loadingStatus").textContent = "Twelve feet of water. Your boat is ready.";
   $("#app").dataset.ready = "true";
   lastTime = performance.now();
   animationId = requestAnimationFrame(tick);
   if (import.meta.env.DEV)
     window.__exeter = {
       world,
+      navigation,
+      boat,
       city,
       atlas,
       get position() {
