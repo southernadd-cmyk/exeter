@@ -1,6 +1,19 @@
 {
-  "version": "0.2.0",
-  "environment": "Headless Chromium 158, software WebGL; desktop and touch device emulation, not a physical phone.",
+  "version": "0.3.0",
+  "buildingGeometryAudit": {
+    "buildings": 16397,
+    "courtyardHoles": 17,
+    "roofTriangles": 168537,
+    "maximumAreaErrorMetresSquared": 0.008363097615074366,
+    "shapes": {
+      "gabled": 14019,
+      "flat": 970,
+      "hipped": 1350,
+      "skillion": 44,
+      "pyramidal": 14
+    }
+  },
+  "environment": "158.0.8127.0, headless software WebGL; desktop and touch device emulation, not a physical phone.",
   "checks": [
     "Compressed real map loads and desktop entry renders",
     "Default start is the Hele Road college pavement",
@@ -12,14 +25,19 @@
     "All nine district buttons lead to clear positions",
     "Named-place search and education/nightlife categories",
     "Water depth, rowing animation and paused physics",
+    "Time and weather menus update the scene without rowing the boat",
+    "Rain, wind ripples and cloud uniforms follow public weather settings",
+    "Pausing freezes clock, clouds and rain as well as rowing",
     "Phone layout and touch rowing and brake",
     "Phone atlas and district navigation",
     "Phone place search remains usable",
     "Phone landscape controls remain reachable",
+    "Phone night scene and environment menu remain legible and reachable",
     "Plain GeoJSON fallback without DecompressionStream",
     "Host-decoded gzip responses load",
     "Missing real map shows an error, with a working retry",
-    "Reduced motion keeps the ambient water still",
+    "Reduced motion keeps ambient clouds, rain and water still while rowing remains available",
+    "Production public time and weather controls render night and storm, pause the clock, and fit portrait and landscape touch layouts",
     "Production first-load landscape entry and boat controls remain reachable",
     "Production bundle under /exeter/ launches the boat at Hele Road and renders flooded Cathedral Close without debug globals"
   ],

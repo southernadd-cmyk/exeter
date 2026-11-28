@@ -44,3 +44,9 @@ The flooded city is the default game. Its water surface is 12 feet (3.6576 metre
 The rowing boat uses a hull clearance shape along its full length, rather than the old character's point clearance. Open water, submerged fences and low objects are traversable. Building collision heights use the same calculation as the renderer, with a small keel allowance. Tree trunks, the War Memorial's tall central section and the protruding Northernhay arch remain obstacles. The atlas finds clear launch positions for the hull.
 
 The rower, hull and oars are original low-polygon geometry. Water ripples and the wake are animated by the renderer. Tree crowns use estimated heights when source heights are absent. The walking sprite is replaced by a seated rower, and controls, menus and map colours follow the boat setting.
+
+## Roof appearance in v0.3
+
+Additional roof direction/orientation and building material/colour tags are taken from the existing cached OSM snapshot, joined by source ID in `building-tags.json`. The base geometry and snapshot are unchanged. Compass/numeric roof direction is the downhill slope, perpendicular to the gable ridge; across/along orientation is relative to the longer building edge. References: [OSM roof direction](https://wiki.openstreetmap.org/wiki/Key:roof:direction) and [roof orientation](https://wiki.openstreetmap.org/wiki/Key:roof:orientation). Unknown or unsupported forms use a stylised estimate. Window layouts, chimney/equipment placement and night illumination are original artwork, not surveyed details.
+
+Clouds, weather, the sun/moon lighting and 24-minute clock are fictional game atmosphere. They do not use live weather or astronomical observations. The flood remains uniform over flat terrain.

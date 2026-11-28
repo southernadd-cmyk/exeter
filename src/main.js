@@ -6,6 +6,7 @@ import { unproject } from "./geo.js";
 import { MovementClock, angleDifference } from "./motion.js";
 import { FloodNavigation } from "./flood.js";
 import { RowingBoat } from "./boat.js";
+import { applyBuildingTags } from "./buildings.js";
 import { attachPlaces, nearbyPlace, CATEGORY_LABELS } from "./details.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -176,6 +177,12 @@ $("#pauseHelpButton").addEventListener("click", () =>
   openDialog($("#helpDialog")),
 );
 $("#returnButton").addEventListener("click", () => warp(0));
+$("#timeOfDay").addEventListener("change", (event) =>
+  city?.atmosphere.climate.setTimeMode(event.target.value),
+);
+$("#weatherSelect").addEventListener("change", (event) =>
+  city?.atmosphere.climate.setWeatherMode(event.target.value),
+);
 $("#fitMap").addEventListener("click", () => atlas?.fit());
 $("#placeSearch").addEventListener("input", showPlaceList);
 $("#placeCategory").addEventListener("change", showPlaceList);
@@ -399,6 +406,8 @@ function tick(now) {
       : boat.speed > 0.1
         ? "Drifting"
         : "Oars rested";
+    $("#worldClock").textContent = city.atmosphere.state.time;
+    $("#weatherName").textContent = city.atmosphere.state.label;
     atlas.drawMini(position, angle);
     const [lon, lat] = unproject(position);
     gameCanvas.dataset.position = `${lon.toFixed(7)},${lat.toFixed(7)}`;
@@ -408,13 +417,15 @@ function tick(now) {
 
 async function init() {
   const compressed = typeof DecompressionStream === "function";
-  const [response, landmarkResponse, placesResponse] = await Promise.all([
-    fetch(
-      `${import.meta.env.BASE_URL}data/exeter.geojson${compressed ? ".gz" : ""}`,
-    ),
-    fetch(`${import.meta.env.BASE_URL}data/landmarks.geojson`),
-    fetch(`${import.meta.env.BASE_URL}data/places.geojson`),
-  ]);
+  const [response, landmarkResponse, placesResponse, buildingResponse] =
+    await Promise.all([
+      fetch(
+        `${import.meta.env.BASE_URL}data/exeter.geojson${compressed ? ".gz" : ""}`,
+      ),
+      fetch(`${import.meta.env.BASE_URL}data/landmarks.geojson`),
+      fetch(`${import.meta.env.BASE_URL}data/places.geojson`),
+      fetch(`${import.meta.env.BASE_URL}data/building-tags.json`),
+    ]);
   if (!response.ok) throw new Error(`Map request failed: ${response.status}`);
   if (!landmarkResponse.ok)
     throw new Error(`Landmark request failed: ${landmarkResponse.status}`);
@@ -422,6 +433,11 @@ async function init() {
   if (!placesResponse.ok)
     throw new Error(`Place request failed: ${placesResponse.status}`);
   const placeData = await placesResponse.json();
+  if (!buildingResponse.ok)
+    throw new Error(
+      `Building detail request failed: ${buildingResponse.status}`,
+    );
+  const buildingData = await buildingResponse.json();
   const bytes = await response.arrayBuffer();
   // Some hosts decode gzip automatically; others serve the .gz file as bytes.
   const header = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
@@ -436,6 +452,7 @@ async function init() {
   $("#loadingStatus").textContent = "Finding Exeter beneath the water";
   await new Promise(requestAnimationFrame);
   world = new World(data);
+  applyBuildingTags(world, buildingData);
   attachPlaces(world, placeData);
   navigation = new FloodNavigation(world);
   position = navigation.findSpawn(world.places[0].position);

@@ -24,7 +24,7 @@
       <div class="vignette" aria-hidden="true"></div>
       <header class="hud-header">
         <a class="wordmark" href="./" aria-label="Exeter home"
-          >EXETER<span>HIGH WATER <b>v0.2</b></span></a
+          >EXETER<span>HIGH WATER <b>v0.3</b></span></a
         >
         <div class="header-centre">
           <span class="live-dot"></span><span>50°43′ N &nbsp; 3°32′ W</span
@@ -66,7 +66,7 @@
           know, changed forever.
         </p>
         <div class="entry-rule"></div>
-        <p class="edition">12 FT OF WATER <span>VERSION 0.2</span></p>
+        <p class="edition">12 FT OF WATER <span>VERSION 0.3</span></p>
         <p class="scope-copy">
           Take to the water outside Exeter College on Hele Road. Row between the
           buildings and find your way through the city.
@@ -90,6 +90,10 @@
         <p id="nearbyPlace" class="nearby-place"></p>
         <p class="water-status">
           <strong>12 FT</strong><span id="rowingState">Oars rested</span>
+        </p>
+        <p class="atmosphere-status">
+          <span id="worldClock" aria-label="Game time">13:00</span
+          ><span aria-hidden="true">·</span><span id="weatherName">Cloudy</span>
         </p>
         <p class="keyboard-hint">
           <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>row</span
@@ -205,6 +209,26 @@
       <p class="eyebrow">TAKE A MOMENT</p>
       <h2 id="pauseTitle">City on pause.</h2>
       <p>Your boat is waiting.</p>
+      <fieldset class="environment-controls">
+        <legend>Time &amp; weather</legend>
+        <label for="timeOfDay"
+          >Time of day<select id="timeOfDay">
+            <option value="cycle">Day/night cycle</option>
+            <option value="dawn">Morning</option>
+            <option value="day">Day</option>
+            <option value="sunset">Golden hour</option>
+            <option value="night">Night</option>
+          </select></label
+        ><label for="weatherSelect"
+          >Weather<select id="weatherSelect">
+            <option value="auto">Automatic</option>
+            <option value="clear">Clear</option>
+            <option value="cloudy">Cloudy</option>
+            <option value="rain">Rain</option>
+            <option value="storm">Storm</option>
+          </select></label
+        >
+      </fieldset>
       <button id="resumeButton" class="primary-button">
         Keep rowing <span class="arrow-icon" aria-hidden="true"></span>
       </button>
@@ -263,6 +287,10 @@
           </dd>
         </div>
       </dl>
+      <p class="environment-note">
+        A full day lasts 24 minutes. Weather changes as you explore. Choose the
+        time and weather in the pause menu.
+      </p>
       <div class="info-note">
         <h3>Real Exeter. A fictional flood.</h3>
         <p>

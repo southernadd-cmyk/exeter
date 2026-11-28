@@ -1,42 +1,79 @@
 import * as THREE from "three";
+import { Reflector } from "three/addons/objects/Reflector.js";
 import { FLOOD_DEPTH } from "./flood.js";
+import { CLOUD_GLSL } from "./atmosphere.js";
 
 export class FloodWater {
-  constructor(scene, bounds) {
+  constructor(scene, bounds, { compact = false } = {}) {
     this.scene = scene;
     this.time = 0;
     this.trails = [];
     this.lastTrail = 0;
-    this.material = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
+    const shader = {
       uniforms: {
         uTime: { value: 0 },
         uDeep: { value: new THREE.Color("#315d68") },
         uLight: { value: new THREE.Color("#72999a") },
+        tDiffuse: { value: null },
+        textureMatrix: { value: new THREE.Matrix4() },
+        color: { value: new THREE.Color("#577681") },
+        uDay: { value: 1 },
+        uNight: { value: 0 },
+        uCover: { value: 0.6 },
+        uRain: { value: 0 },
+        uWind: { value: 0.4 },
+        uSunDirection: { value: new THREE.Vector3(0, 1, 0) },
+        uSunColor: { value: new THREE.Color("#fff0d5") },
+        uSky: { value: new THREE.Color("#a4bec5") },
+        uBoat: { value: new THREE.Vector2() },
       },
-      vertexShader: `varying vec2 vWorld;void main(){vec4 p=modelMatrix*vec4(position,1.0);vWorld=p.xz;gl_Position=projectionMatrix*viewMatrix*p;}`,
+      vertexShader: `uniform mat4 textureMatrix;varying vec4 vReflection;varying vec3 vWorld;void main(){vec4 p=modelMatrix*vec4(position,1.0);vWorld=p.xyz;vReflection=textureMatrix*vec4(position,1.0);gl_Position=projectionMatrix*viewMatrix*p;}`,
       fragmentShader: `
-        uniform float uTime;uniform vec3 uDeep;uniform vec3 uLight;varying vec2 vWorld;
+        uniform float uTime,uDay,uNight,uCover,uRain,uWind;uniform vec3 uDeep,uLight,uSunDirection,uSunColor,uSky;uniform vec2 uBoat;uniform sampler2D tDiffuse;varying vec3 vWorld;varying vec4 vReflection;
+        ${CLOUD_GLSL}
         void main(){
-          vec2 p=vWorld;
-          float a=sin(dot(p,vec2(.34,.12))+sin(p.y*.15+uTime*.2)*.6-uTime*.95);
-          float b=sin(dot(p,vec2(-.19,.46))+uTime*.7);
-          float broad=sin(dot(p,vec2(.024,-.017))+uTime*.12);
-          float wave=.5+.25*(a+b);
-          float glint=smoothstep(.97,1.0,a)*smoothstep(-.15,.6,sin(p.x*.18-p.y*.23))*.045;
-          vec3 color=mix(uDeep,uLight,.22+wave*.055+broad*.04)+vec3(glint);
-          gl_FragColor=vec4(color,.87);
+          vec2 p=vWorld.xz;
+          float a=dot(p,vec2(.72,.23))-uTime*(.8+uWind);
+          float b=dot(p,vec2(-.39,.84))+uTime*.72;
+          float amplitude=.04+uWind*.07;
+          vec3 normal=normalize(vec3(-(cos(a)*.72-cos(b)*.39)*amplitude,1.0,-(cos(a)*.23+cos(b)*.84)*amplitude));
+          vec3 view=normalize(cameraPosition-vWorld);
+          float fresnel=.06+pow(1.0-max(dot(view,normal),0.0),3.0);
+          vec4 reflected=vReflection;reflected.xy+=normal.xz*.012*reflected.w;
+          vec3 reflection=texture2DProj(tDiffuse,reflected).rgb;
+          float broad=sin(dot(p,vec2(.025,-.018))+uTime*.13);
+          vec3 color=mix(uDeep,uLight,.16+broad*.025)*(.23+.77*uDay)*(1.0-uCover*.16);
+          color=mix(color,reflection,.12+fresnel*.35);
+          color*=1.0-wxCloud(p,uTime,uCover,uWind)*.18*uDay;
+          float shine=pow(max(dot(reflect(-uSunDirection,normal),view),0.0),55.0);
+          color+=uSunColor*shine*(.15*uDay+.025*uNight);
+          vec2 cell=floor(p/3.2),local=fract(p/3.2)*3.2-vec2(1.6)+(vec2(wxHash(cell),wxHash(cell+7.0))-.5)*.8;
+          float age=fract(uTime*1.25+wxHash(cell+19.0)*7.0);
+          float ring=(1.0-smoothstep(.025,.075,abs(length(local)-age*.68)))*(1.0-age)*step(1.0-uRain*.85,wxHash(cell+4.0));
+          color+=vec3(ring*(.055*uDay+.018));
+          color+=vec3(.55,.28,.095)*exp(-dot(p-uBoat,p-uBoat)/14.0)*uNight*.4;
+          color=mix(color,uSky,(.015+uRain*.04));
+          gl_FragColor=vec4(color,.9);
+          #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
-    });
-    this.mesh = new THREE.Mesh(
+    };
+    this.mesh = new Reflector(
       new THREE.PlaneGeometry(
         bounds[2] - bounds[0] + 512,
         bounds[3] - bounds[1] + 512,
       ),
-      this.material,
+      {
+        textureWidth: compact ? 128 : 256,
+        textureHeight: compact ? 128 : 256,
+        multisample: 0,
+        clipBias: 0.003,
+        shader,
+      },
     );
+    this.material = this.mesh.material;
+    this.material.transparent = true;
+    this.material.depthWrite = false;
     this.mesh.rotation.x = -Math.PI / 2;
     this.mesh.position.set(
       (bounds[0] + bounds[2]) / 2,
@@ -77,6 +114,21 @@ export class FloodWater {
   reset() {
     this.trails = [];
     this.wakeGeometry.setDrawRange(0, 0);
+  }
+  setAtmosphere(state, direction, sunColor, sky, position) {
+    const u = this.material.uniforms;
+    for (const [key, value] of Object.entries({
+      uDay: state.daylight,
+      uNight: state.night,
+      uCover: state.cloud,
+      uRain: state.rain,
+      uWind: state.wind,
+    }))
+      u[key].value = value;
+    u.uSunDirection.value.copy(direction);
+    u.uSunColor.value.copy(sunColor);
+    u.uSky.value.copy(sky);
+    u.uBoat.value.set(...position);
   }
   update(dt, position, heading, speed, moving) {
     this.time += dt;
@@ -124,7 +176,7 @@ export class FloodWater {
   dispose() {
     this.scene.remove(this.mesh, this.wake);
     this.mesh.geometry.dispose();
-    this.material.dispose();
+    this.mesh.dispose();
     this.wakeGeometry.dispose();
     this.wakeMaterial.dispose();
   }

@@ -1236,3 +1236,65 @@ dialog::backdrop {
     margin-bottom: 12px;
   }
 }
+
+.atmosphere-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 10px 0 0;
+  color: #a7c8cd;
+  font: 11px var(--mono);
+  letter-spacing: 0.3px;
+}
+.atmosphere-status #worldClock {
+  color: #e5e9d4;
+}
+.environment-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 15px 0 20px;
+  margin: 0 0 5px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.environment-controls legend {
+  font: 10px var(--mono);
+  color: #b9ceb1;
+  padding: 0 9px 0 0;
+  letter-spacing: 0.6px;
+}
+.environment-controls label {
+  font: 11px Arial;
+  color: #bed0b6;
+  line-height: 1.6;
+}
+.environment-controls select {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  background: #233c3c;
+  border: 1px solid #8aa89c66;
+  color: #e6eadb;
+  padding: 8px;
+  font: 12px Arial;
+  margin-top: 5px;
+  border-radius: 0;
+}
+.environment-note {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #a6bbad;
+}
+.small-dialog > .environment-controls + button {
+  margin-top: 0;
+}
+@media (max-width: 700px) {
+  .atmosphere-status {
+    font-size: 10px;
+    margin-top: 8px;
+  }
+  .environment-controls select {
+    font-size: 16px;
+  }
+}

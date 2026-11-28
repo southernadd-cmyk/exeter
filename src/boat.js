@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { angleDifference } from "./motion.js";
 import { FLOOD_DEPTH } from "./flood.js";
+import { boatWoodTexture } from "./art.js";
 
 export class RowingBoat {
   constructor(navigation, position) {
@@ -64,15 +65,43 @@ export class RowingBoat {
 
 export function createBoat() {
   const group = new THREE.Group();
+  const wood = boatWoodTexture();
   const materials = {
-    hull: new THREE.MeshLambertMaterial({ color: 0xb9673c }),
-    wood: new THREE.MeshLambertMaterial({ color: 0xe3c492 }),
-    inside: new THREE.MeshLambertMaterial({ color: 0x8f633f }),
-    coat: new THREE.MeshLambertMaterial({ color: 0xd8ad4b }),
-    trousers: new THREE.MeshLambertMaterial({ color: 0x273f4d }),
-    skin: new THREE.MeshLambertMaterial({ color: 0xd3ad83 }),
-    hair: new THREE.MeshLambertMaterial({ color: 0x493c2e }),
+    hull: new THREE.MeshStandardMaterial({
+      map: wood,
+      color: 0xc19171,
+      roughness: 0.48,
+    }),
+    wood: new THREE.MeshStandardMaterial({
+      map: wood,
+      color: 0xf1d4a3,
+      roughness: 0.64,
+    }),
+    inside: new THREE.MeshStandardMaterial({
+      map: wood,
+      color: 0xcaa675,
+      roughness: 0.7,
+    }),
+    coat: new THREE.MeshStandardMaterial({ color: 0xd8ad4b }),
+    trousers: new THREE.MeshStandardMaterial({ color: 0x273f4d }),
+    skin: new THREE.MeshStandardMaterial({ color: 0xd3ad83 }),
+    hair: new THREE.MeshStandardMaterial({ color: 0x493c2e }),
   };
+  materials.metal = new THREE.MeshStandardMaterial({
+    color: 0x8d8b6d,
+    metalness: 0.65,
+    roughness: 0.45,
+  });
+  materials.reflective = new THREE.MeshStandardMaterial({
+    color: 0xced4bb,
+    roughness: 0.6,
+  });
+  materials.lamp = new THREE.MeshStandardMaterial({
+    color: 0xbaa076,
+    emissive: 0xffbf70,
+    emissiveIntensity: 0.05,
+  });
+  materials.lamp.userData.lamp = true;
   const mesh = (geometry, material, position, parent = group) => {
     const m = new THREE.Mesh(geometry, materials[material]);
     m.position.set(...position);
@@ -92,7 +121,9 @@ export function createBoat() {
     [-0.82, -0.5],
     [-0.57, -1.65],
   ];
-  const vertices = [];
+  const vertices = [],
+    hullUvs = [];
+  let perimeter = 0;
   for (let i = 0; i < outline.length; i++) {
     const a = outline[i],
       b = outline[(i + 1) % outline.length],
@@ -101,9 +132,26 @@ export function createBoat() {
       highA = [a[0], 0.5, a[1]],
       highB = [b[0], 0.5, b[1]];
     vertices.push(...lowA, ...highB, ...lowB, ...lowA, ...highA, ...highB);
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    hullUvs.push(
+      perimeter / 3,
+      0,
+      (perimeter + length) / 3,
+      0.5,
+      (perimeter + length) / 3,
+      0,
+      perimeter / 3,
+      0,
+      perimeter / 3,
+      0.5,
+      (perimeter + length) / 3,
+      0.5,
+    );
+    perimeter += length;
   }
   const hull = new THREE.BufferGeometry();
   hull.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  hull.setAttribute("uv", new THREE.Float32BufferAttribute(hullUvs, 2));
   hull.computeVertexNormals();
   materials.hull.side = THREE.DoubleSide;
   mesh(hull, "hull", [0, 0, 0]);
@@ -154,6 +202,27 @@ export function createBoat() {
     mesh(new THREE.IcosahedronGeometry(0.1, 0), "skin", [0, -0.05, 0.59], arm);
     arms.push(arm);
   }
+  for (const side of [-1, 1]) {
+    box(0.075, 0.43, 0.035, [side * 0.17, 0.5, 0.19], "reflective", rower);
+    mesh(new THREE.TorusGeometry(0.13, 0.025, 4, 8), "metal", [
+      side * 0.76,
+      0.5,
+      0.8,
+    ]);
+  }
+  mesh(new THREE.IcosahedronGeometry(0.065, 0), "skin", [0, 0.98, 0.2], rower);
+  box(0.23, 0.08, 0.23, [0, 0.61, -1.4], "metal");
+  const lantern = mesh(
+    new THREE.CylinderGeometry(0.1, 0.13, 0.26, 6),
+    "lamp",
+    [0, 0.79, -1.4],
+  );
+  box(0.28, 0.06, 0.28, [0, 0.95, -1.4], "metal");
+  mesh(
+    new THREE.TorusGeometry(0.14, 0.02, 4, 9, Math.PI),
+    "metal",
+    [0, 1.05, -1.4],
+  );
   const oars = [];
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
@@ -166,11 +235,13 @@ export function createBoat() {
   return {
     group,
     rower,
+    lantern,
     arms,
     oars,
     dispose() {
       group.traverse((o) => o.geometry?.dispose());
       Object.values(materials).forEach((m) => m.dispose());
+      wood.dispose();
     },
   };
 }

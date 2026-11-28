@@ -1,6 +1,6 @@
 {
   "name": "exeter",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,7 +12,8 @@
     "test": "node --test tests/*.test.mjs",
     "map:fetch": "python scripts/fetch-map.py",
     "map:landmarks": "node scripts/import-landmarks.mjs",
-    "map:details": "node scripts/import-details.mjs"
+    "map:details": "node scripts/import-details.mjs",
+    "map:building-tags": "node scripts/import-building-tags.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

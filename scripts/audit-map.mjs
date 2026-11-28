@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { World } from "../src/world.js";
 import { attachPlaces } from "../src/details.js";
+import { applyBuildingTags } from "../src/buildings.js";
 import { FLOOD_DEPTH, FloodNavigation } from "../src/flood.js";
 import { unproject, lineDistanceSq } from "../src/geo.js";
 
@@ -77,7 +78,35 @@ const namedFeatures = Object.fromEntries(
     return [name, matches.map((f) => f.id)];
   }),
 );
+const appearance = JSON.parse(
+  fs.readFileSync(
+    new URL("../public/data/building-tags.json", import.meta.url),
+  ),
+);
+assert.equal(appearance.metadata.license, "ODbL-1.0");
+assert.equal(
+  appearance.metadata.parentSha256,
+  createHash("sha256").update(bytes).digest("hex"),
+);
+for (const [id, tags] of Object.entries(appearance.features)) {
+  assert.ok(ids.has(id), `Appearance tags without a mapped building: ${id}`);
+  assert.equal(
+    data.features.find((f) => f.id === id).properties.kind,
+    "building",
+  );
+  assert.ok(
+    Object.keys(tags).every((k) =>
+      [
+        "building:material",
+        "building:colour",
+        "roof:direction",
+        "roof:orientation",
+      ].includes(k),
+    ),
+  );
+}
 const world = new World(data);
+applyBuildingTags(world, appearance);
 const startingPoints = world.places.map((p) => {
   assert.ok(
     !world.blocked(...p.position, 0.6),
@@ -129,6 +158,8 @@ const report = {
   counts,
   incompleteBuildingsSkipped: data.metadata.incompleteBuildingsSkipped,
   namedFeatures,
+  buildingsWithAdditionalAppearanceTags: Object.keys(appearance.features)
+    .length,
   startingPoints,
   flood: {
     depthFeet: 12,
