@@ -1,5 +1,7 @@
 # EXETER · ON FOOT
 
+**[Play Exeter v0.1](https://southernadd-cmyk.github.io/exeter/)**
+
 A retro overhead city walk built with Three.js and the real geography of Exeter. **Version 0.1 is an exploration prototype:** one character, streets, buildings, gardens and the river.
 
 ## Walk the city
