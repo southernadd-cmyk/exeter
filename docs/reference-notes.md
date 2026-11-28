@@ -50,3 +50,7 @@ The rower, hull and oars are original low-polygon geometry. Water ripples and th
 Additional roof direction/orientation and building material/colour tags are taken from the existing cached OSM snapshot, joined by source ID in `building-tags.json`. The base geometry and snapshot are unchanged. Compass/numeric roof direction is the downhill slope, perpendicular to the gable ridge; across/along orientation is relative to the longer building edge. References: [OSM roof direction](https://wiki.openstreetmap.org/wiki/Key:roof:direction) and [roof orientation](https://wiki.openstreetmap.org/wiki/Key:roof:orientation). Unknown or unsupported forms use a stylised estimate. Window layouts, chimney/equipment placement and night illumination are original artwork, not surveyed details.
 
 Clouds, weather, the sun/moon lighting and 24-minute clock are fictional game atmosphere. They do not use live weather or astronomical observations. The flood remains uniform over flat terrain.
+
+## Player-built objects and salvage in v0.4
+
+The college mooring, craftable boat/camp equipment, floating salvage and fish shoals are fictional gameplay objects, kept outside the source city geometry. Their generated locations are checked against the flood navigation geometry. The mooring has its own runtime collision boundary. Public atlas choices mark destinations; they no longer transport the boat between districts. The original mapped geography is unchanged.

@@ -253,6 +253,16 @@ export class Atlas {
         }
       }
     }
+    this.drawGameMarkers(
+      ctx,
+      (p) => [
+        w / 2 + (p[0] - this.pan[0]) * s,
+        h / 2 + (p[1] - this.pan[1]) * s,
+      ],
+      w,
+      h,
+      s > this.fitScale * 2,
+    );
     if (position) {
       const x = w / 2 + (position[0] - this.pan[0]) * s,
         y = h / 2 + (position[1] - this.pan[1]) * s;
@@ -300,6 +310,16 @@ export class Atlas {
       256,
       256,
     );
+    this.drawGameMarkers(
+      ctx,
+      (p) => [
+        128 + ((p[0] - position[0]) / range) * 256,
+        128 + ((p[1] - position[1]) / range) * 256,
+      ],
+      256,
+      256,
+      true,
+    );
     ctx.save();
     ctx.translate(128, 128);
     ctx.beginPath();
@@ -325,5 +345,33 @@ export class Atlas {
     ctx.font = "11px Courier New";
     ctx.fillStyle = "#2c4435";
     ctx.fillText("100 m", 12, 219);
+  }
+  drawGameMarkers(ctx, project, width, height, showSalvage) {
+    for (const marker of this.gameMarkers?.() || []) {
+      if (!showSalvage && !["home", "waypoint"].includes(marker.kind)) continue;
+      const [x, y] = project(marker.point);
+      if (x < 4 || y < 4 || x > width - 4 || y > height - 4) continue;
+      ctx.fillStyle =
+        marker.kind === "fish"
+          ? "#a8d6df"
+          : marker.kind === "salvage"
+            ? "#e1d0a2"
+            : "#f1c770";
+      ctx.strokeStyle = "#284946";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (marker.kind === "salvage") {
+        ctx.rect(x - 3, y - 3, 6, 6);
+      } else {
+        ctx.arc(x, y, marker.kind === "home" ? 5 : 3, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.stroke();
+      if (marker.kind === "home") {
+        ctx.font = "bold 10px Arial";
+        ctx.fillStyle = "#172c29";
+        ctx.fillText("HOME", x + 8, y + 3);
+      }
+    }
   }
 }

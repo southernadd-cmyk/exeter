@@ -2,33 +2,50 @@
 
 **[Play Exeter](https://southernadd-cmyk.github.io/exeter/)**
 
-Exeter is covered by **12 feet of water**. You are in a small rowing boat outside Exeter College on Hele Road. Take the oars and explore the familiar streets, parks and landmarks of the flooded city.
+Twelve feet of water cover Exeter. Your home is a small mooring outside Exeter College on Hele Road. Take a rowing boat into the flooded streets, fish up food and salvage, then bring the haul home to build something that lasts.
 
-**Version 0.3 adds a changing sky and a more detailed city.** Shaped roofs, textured facades, fuller tree crowns, soft shadows and reflective water retain the overhead pixel look. The boat now has wood grain, oarlocks and a bow lantern. Moving clouds cast shadows, rain makes surface ripples, and dawn, daylight, golden hour and moonlight change the scene.
+**Version 0.4 is the first survival roguelite build.** Each expedition has a fresh drift of salvage. Cargo aboard is at risk; materials banked at the college and crafted equipment carry over to the next trip. Construction currently builds permanent boat equipment and the college mooring, using 13 recipes.
 
-The flooded city is the game. It uses the actual mapped streets and building footprints, with a fictional, uniform flood over the existing flat terrain. This first build establishes the boat and flooded world; it has no missions or NPCs.
+![Rowing and salvage outside Exeter College](docs/survival-desktop.png)
 
 ## Take the oars
 
-Choose **Launch boat**. Use **WASD** or the **arrow keys** to row towards a direction. Hold **Shift** for stronger strokes. Release the keys to coast; hold **Space** to back water and brake. A direction behind the boat rows astern, making it possible to back away from a building.
+Choose **Launch expedition**, or **Continue expedition** for a saved trip. Use **WASD / arrow keys** to row, **Shift** for stronger strokes, and **Space** to brake. On a touchscreen, use the rowing pad, **ROW** and **STOP**.
 
-On a touchscreen, drag the left pad to row, hold **ROW** for stronger strokes, and hold **STOP** to brake. **M** opens the atlas; **Escape** pauses. Scroll or use **+ / −** to zoom.
+Choose **Salvage** beside a floating crate, or **Fish** over open water. Press **F** or the cast button. Wait for a tug, then press again and **hold to reel**. Release when tension gets high, then pull again. Reeling constantly snaps the line; missing a tug loses the catch. Rowing stows the line. Each marked patch supports three catches per expedition; open-water fishing remains available.
 
-![A rowing boat outside Exeter College in the flooded city](docs/exeter-desktop.png)
+![A salvage hook with haul progress and line tension](docs/survival-fishing.png)
 
-<img src="docs/exeter-mobile.png" width="260" alt="Flooded Exeter with a touch rowing pad, stronger-stroke button and brake at a phone viewport" />
+Watch **food, drinking water and hull condition**. Cooked fish restores food, filtered water restores thirst, and planks with fabric patch the hull. Strong rowing uses supplies faster. Collisions and drifting debris damage the boat. The mooring is a safe place to prepare. Running out of food, drinking water or hull condition ends the expedition in a rescue: unbanked cargo is lost, and your boat returns to the college.
 
-A full day/night cycle lasts **24 minutes** of active play, starting at 13:00. Automatic weather moves between clear, cloudy, rain and storm with gradual transitions. Open **Pause → Time & weather** to hold a particular time or weather. The clock and atmosphere pause with the game or atlas. Reduced-motion preferences keep ambient clouds, rain and water still.
+**I** opens cargo and crafting. At the college, press **E** or **Dock & bank cargo** to end the expedition and move everything aboard into the permanent stash. Build a **workbench** first: six planks and three scrap metal. Starter drifts along Hele Road provide timber, fabric and metal; further afield, the type of nearby mapped place influences salvage. Education buildings favour metal and machine parts, parks favour timber and rope, and shopfront drifts can contain supplies.
 
-![Moonlit Exeter with warm windows and the boat lantern](docs/exeter-night.png)
+| Build              | What it gives you                          |
+| ------------------ | ------------------------------------------ |
+| Reinforced rod     | Longer bite window; lower line tension     |
+| Cargo rack         | 16 additional cargo spaces                 |
+| Landing net        | An extra fish per catch                    |
+| Water filter       | Craft drinking water while afloat          |
+| Small stove        | Cook fish into two filling meals           |
+| Hull reinforcement | Half the damage from collisions and debris |
+| Salvage magnet     | Recover machine parts from debris          |
+| Mooring shelter    | Finish a sheltered college camp            |
 
-![Wind-driven rain over the flooded college](docs/exeter-weather.png)
+![Crafting with materials earned and banked during the opening expedition](docs/survival-crafting.png)
 
-The boat has acceleration, turning, coasting, a wake, animated oars and a seated rower. The water surface sits **3.6576 metres** above the original ground. Building walls disappear beneath it, while roofs and taller trees remain visible. You can row over submerged fences, small objects and sufficiently low roofs. The full hull has collisions with buildings, tree trunks and other obstacles that reach the water surface. Pausing or opening the atlas stops movement.
+New expeditions pack up to two meals and two bottles from your stash automatically. Cargo space is limited; spend materials on useful equipment, carry supplies for a longer trip, or return early to keep a smaller haul safe. Your banked supplies and built equipment survive a rescue.
 
-The atlas includes nine launch districts and **209 searchable places**: education buildings/sites, parks, landmarks and nightlife locations. Selecting a place finds nearby water with room for the hull. The pause menu returns you to the college. Place names reflect the map snapshot, rather than a live business directory.
+**M** opens the atlas, and **Escape** pauses. Search 209 real mapped places and mark a destination, then row there. The atlas also shows salvage and fish markers when zoomed in, plus a gold college-mooring marker. **E** away from home marks the mooring. Map markers guide exploration; choosing a location keeps your boat where it is.
 
-![Exeter Cathedral rising above the flood](docs/exeter-cathedral.png)
+Progress saves automatically **in this browser**, including the active expedition, cargo, depleted patches, banked materials and equipment. A partly reeled catch is stowed on reload without awarding its contents. Menus and background tabs pause survival, fishing and the day/night clock.
+
+<img src="docs/survival-mobile.png" width="260" alt="Phone layout with fishing, cargo, survival gauges and touch rowing controls" />
+
+## A changing sky
+
+A complete day/night cycle lasts **24 minutes**. Moving clouds cast shadows; clear, cloudy, rain and storm conditions affect the light, rain and water surface. Moonlight, warm windows and the bow lantern illuminate the city at night. Choose a fixed time or weather in **Pause → Time & weather**. Reduced-motion preferences keep ambient clouds, rain and water still. Expedition drift determines salvage and debris wear independently of the visual weather setting.
+
+The city retains the original overhead pixel style, shaped roofs, textured facades, fuller tree crowns, soft shadows and reflective water. The boat has acceleration, turning, coasting, animated oars, a seated rower and collisions around its full hull. Crafted equipment appears aboard and at the college mooring.
 
 ## The city beneath the water
 
@@ -93,10 +110,10 @@ npm run build
 
 One short PR job checks code and map changes; documentation-only changes skip it. The existing Pages workflow builds and deploys after changes merge into `main`.
 
-[Browser checks](docs/browser-checks.json) cover the flooded scene, rowing, coasting, braking, pausing, district launches, place search, touch controls, small-screen layouts, reduced motion, map loading, time/weather controls, night lighting, reflections and rain. They use software WebGL and device emulation, and do not establish performance on a physical phone.
+[Survival checks](docs/survival-checks.json) cover a played opening expedition, earned crafting, banked and active-save persistence, survival failure, food/water/repair crafting, capacity upgrades, charted destinations and touch controls. A seeded economy simulation checks first-workbench and shelter progression across 100 seeds. Browser checks use software WebGL and device emulation; the simulation assumes successful reeling and estimated travel time. These checks do not establish human difficulty or physical-phone performance. Earlier graphics checks are recorded in [browser-checks.json](docs/browser-checks.json).
 
 ## Data and credits
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [DATA-LICENCE.md](DATA-LICENCE.md).
 
-Rendering uses [Three.js](https://threejs.org/). The boat, rower, weather shaders, tree forms and surface artwork are original project code. Water reflections use Three.js’s Reflector. Dependency acknowledgements are in [THIRD-PARTY.md](THIRD-PARTY.md).
+Rendering uses [Three.js](https://threejs.org/). The boat, rower, salvage, mooring, weather shaders, tree forms and surface artwork are original project code. Water reflections use Three.js’s Reflector. Dependency acknowledgements are in [THIRD-PARTY.md](THIRD-PARTY.md).
