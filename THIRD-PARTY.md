@@ -7,4 +7,4 @@
 | Vite | Development and production build | MIT — https://github.com/vitejs/vite/blob/main/LICENSE |
 | osmtogeojson | OSM data conversion during preparation | MIT — https://github.com/tyrasd/osmtogeojson/blob/gh-pages/LICENSE |
 
-The production build includes the full Three.js licence and map attribution in `third-party-licences.txt`, copied from `public/third-party-licences.txt`. The ground, roof, tree and player textures are original procedural artwork from this project.
+The production build includes the full Three.js licence and map attribution in `third-party-licences.txt`, copied from `public/third-party-licences.txt`. The ground, roof, tree and player textures, interface pixel sprites and High Water Pixel display alphabet are original artwork from this project. The bundled font can be rebuilt with `python scripts/build-ui-font.py` using fontTools; rebuilding the font is not required to run or build the game.

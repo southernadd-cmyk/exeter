@@ -4,21 +4,23 @@
 
 Twelve feet of water cover Exeter. Your home is a small mooring outside Exeter College on Hele Road. Take a rowing boat into the flooded streets, fish up food and salvage, then bring the haul home to build something that lasts.
 
-**Version 0.4 is the first survival roguelite build.** Each expedition has a fresh drift of salvage. Cargo aboard is at risk; materials banked at the college and crafted equipment carry over to the next trip. Construction currently builds permanent boat equipment and the college mooring, using 13 recipes.
+**Version 0.4.1 rebuilds the interface around the game:** a compact HUD, six-slot tool and supply hotbar, item-slot inventories, a focused recipe book and new title, map and pause screens. Pixel item sprites and the bundled display alphabet are original project artwork.
 
-![Rowing and salvage outside Exeter College](docs/survival-desktop.png)
+Each expedition has a fresh drift of salvage. Cargo aboard is at risk; materials banked at the college and crafted equipment carry over to the next trip. Construction currently builds permanent boat equipment and the college mooring, using 13 recipes.
+
+![Compact game HUD and tool hotbar outside Exeter College](docs/ui-game.png)
 
 ## Take the oars
 
 Choose **Launch expedition**, or **Continue expedition** for a saved trip. Use **WASD / arrow keys** to row, **Shift** for stronger strokes, and **Space** to brake. On a touchscreen, use the rowing pad, **ROW** and **STOP**.
 
-Choose **Salvage** beside a floating crate, or **Fish** over open water. Press **F** or the cast button. Wait for a tug, then press again and **hold to reel**. Release when tension gets high, then pull again. Reeling constantly snaps the line; missing a tug loses the catch. Rowing stows the line. Each marked patch supports three catches per expedition; open-water fishing remains available.
+Equip the **hook (1)** beside a floating crate, or the **rod (2)** over open water. Press **F** or the cast button. Wait for a tug, then press again and **hold to reel**. Release when tension gets high, then pull again. Reeling constantly snaps the line; missing a tug loses the catch. Rowing stows the line. Each marked patch supports three catches per expedition; open-water fishing remains available.
 
-![A salvage hook with haul progress and line tension](docs/survival-fishing.png)
+![Fishing with a compact haul and line-tension display](docs/ui-fishing.png)
 
 Watch **food, drinking water and hull condition**. Cooked fish restores food, filtered water restores thirst, and planks with fabric patch the hull. Strong rowing uses supplies faster. Collisions and drifting debris damage the boat. The mooring is a safe place to prepare. Running out of food, drinking water or hull condition ends the expedition in a rescue: unbanked cargo is lost, and your boat returns to the college.
 
-**I** opens cargo and crafting. At the college, press **E** or **Dock & bank cargo** to end the expedition and move everything aboard into the permanent stash. Build a **workbench** first: six planks and three scrap metal. Starter drifts along Hele Road provide timber, fabric and metal; further afield, the type of nearby mapped place influences salvage. Education buildings favour metal and machine parts, parks favour timber and rope, and shopfront drifts can contain supplies.
+**I** or **Tab** from the game view opens inventory; **C** opens crafting directly. Choose an item slot to inspect or use it. **3** eats a cooked fish, **4** drinks water, and **5** patches the hull when supplies are available. Select a recipe in the craft tab to see its ingredients and build action. At the college, press **E** or **Dock & bank cargo** to end the expedition and move everything aboard into the permanent stash. Build a **workbench** first: six planks and three scrap metal. Starter drifts along Hele Road provide timber, fabric and metal; further afield, the type of nearby mapped place influences salvage. Education buildings favour metal and machine parts, parks favour timber and rope, and shopfront drifts can contain supplies.
 
 | Build              | What it gives you                          |
 | ------------------ | ------------------------------------------ |
@@ -31,7 +33,9 @@ Watch **food, drinking water and hull condition**. Cooked fish restores food, fi
 | Salvage magnet     | Recover machine parts from debris          |
 | Mooring shelter    | Finish a sheltered college camp            |
 
-![Crafting with materials earned and banked during the opening expedition](docs/survival-crafting.png)
+![Recipe book showing one build and its ingredient counts](docs/ui-crafting.png)
+
+![Boat cargo and permanent mooring stash shown as item slots](docs/ui-inventory.png)
 
 New expeditions pack up to two meals and two bottles from your stash automatically. Cargo space is limited; spend materials on useful equipment, carry supplies for a longer trip, or return early to keep a smaller haul safe. Your banked supplies and built equipment survive a rescue.
 
@@ -39,7 +43,7 @@ New expeditions pack up to two meals and two bottles from your stash automatical
 
 Progress saves automatically **in this browser**, including the active expedition, cargo, depleted patches, banked materials and equipment. A partly reeled catch is stowed on reload without awarding its contents. Menus and background tabs pause survival, fishing and the day/night clock.
 
-<img src="docs/survival-mobile.png" width="260" alt="Phone layout with fishing, cargo, survival gauges and touch rowing controls" />
+<img src="docs/ui-mobile.png" width="260" alt="Phone layout with fishing, cargo, survival gauges and touch rowing controls" />
 
 ## A changing sky
 
@@ -65,7 +69,7 @@ Exeter Cathedral has **37 mapped building components**, including its two Norman
 
 The flood depth is uniform across the flat game map. The scene does not reproduce Exeter’s real hill elevations, water flows, changing flood levels or tunnel interiors. Recorded roof shape, height, slope direction and material tags guide the new roofs; a separate appearance layer recovers additional tags for 470 existing buildings from the same source snapshot. Roof geometry keeps concave outlines and courtyard holes. Unrecorded roof forms and heights, facade/window layouts, lit windows, chimneys, rooftop equipment, tree heights, surface details and statue dimensions remain visual estimates. This is a fictional flooded Exeter, with accurate mapped horizontal geography.
 
-![Atlas of flooded Exeter](docs/exeter-atlas.png)
+![Exeter chart with searchable places and resource markers](docs/ui-map.png)
 
 ## Run locally
 
@@ -109,6 +113,8 @@ npm run build
 ```
 
 One short PR job checks code and map changes; documentation-only changes skip it. The existing Pages workflow builds and deploys after changes merge into `main`.
+
+[UI checks](docs/ui-checks.json) cover local font loading, keyboard and touch controls, inventory transfers, quick supplies and repairs, focused crafting, save continuity, and small phone/landscape layouts. Populated menu screenshots use controlled stock fixtures; title, HUD and fishing screenshots show fresh play.
 
 [Survival checks](docs/survival-checks.json) cover a played opening expedition, earned crafting, banked and active-save persistence, survival failure, food/water/repair crafting, capacity upgrades, charted destinations and touch controls. A seeded economy simulation checks first-workbench and shelter progression across 100 seeds. Browser checks use software WebGL and device emulation; the simulation assumes successful reeling and estimated travel time. These checks do not establish human difficulty or physical-phone performance. Earlier graphics checks are recorded in [browser-checks.json](docs/browser-checks.json).
 

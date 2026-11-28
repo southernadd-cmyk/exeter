@@ -12,6 +12,9 @@ import { Survival } from "./survival.js";
 import { salvageSites, campLocation, targetAt } from "./salvage-sites.js";
 import { SurvivalView } from "./survival-view.js";
 import { SurvivalUI } from "./survival-ui.js";
+import { decorateSprites } from "./ui-art.js";
+
+decorateSprites();
 
 const $ = (selector) => document.querySelector(selector);
 const keys = new Set();
@@ -308,6 +311,7 @@ gameCanvas.addEventListener("pointerdown", () =>
   gameCanvas.focus({ preventScroll: true }),
 );
 window.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (
     e.target instanceof Element &&
@@ -329,6 +333,21 @@ window.addEventListener("keydown", (e) => {
     else if (Math.hypot(position[0] - home[0], position[1] - home[1]) <= 22)
       dock();
     else markPlace({ name: "College mooring", point: home });
+    return;
+  }
+  if (
+    playing &&
+    survivalUI &&
+    (["1", "2", "3", "4", "5", "c"].includes(k) ||
+      (k === "tab" && e.target === gameCanvas))
+  ) {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (k === "1" || k === "2")
+      survivalUI.selectTool(k === "1" ? "salvage" : "fish");
+    else if (["3", "4", "5"].includes(k))
+      survivalUI.quickAction({ 3: "meal", 4: "water", 5: "patch" }[k]);
+    else openSurvival(k === "c" ? "craft" : "cargo");
     return;
   }
   if (
@@ -631,7 +650,7 @@ async function init() {
             .pipeThrough(new DecompressionStream("gzip")),
         ).json()
       : JSON.parse(new TextDecoder().decode(bytes));
-  $("#loadingStatus").textContent = "Finding Exeter beneath the water";
+  $("#loadingStatus").textContent = "Preparing city map…";
   await new Promise(requestAnimationFrame);
   world = new World(data);
   applyBuildingTags(world, buildingData);
@@ -663,7 +682,7 @@ async function init() {
   }
   boat = new RowingBoat(navigation, position);
   previousPosition = [...position];
-  $("#loadingStatus").textContent = "Launching your rowing boat";
+  $("#loadingStatus").textContent = "Preparing boat…";
   await new Promise(requestAnimationFrame);
   city = new CityRenderer(gameCanvas, world, landmarkData);
   city.viewOffset = innerWidth < 700 ? 0.12 : 0;
@@ -702,20 +721,21 @@ async function init() {
       home: () => markPlace({ name: "College mooring", point: home }),
       dock,
       launch: start,
+      notify: toast,
       craft: (id) => {
         survival.craft(
           id,
           Math.hypot(position[0] - home[0], position[1] - home[1]),
         );
         recordProgress();
-        survivalUI.inventory();
+        if ($("#survivalDialog").open) survivalUI.inventory();
         survivalUI.update();
         toast(survival.message);
       },
       use: (id) => {
         survival.use(id);
         recordProgress();
-        survivalUI.inventory();
+        if ($("#survivalDialog").open) survivalUI.inventory();
         survivalUI.update();
         toast(survival.message);
       },
@@ -725,7 +745,7 @@ async function init() {
           Math.hypot(position[0] - home[0], position[1] - home[1]),
         );
         recordProgress();
-        survivalUI.inventory();
+        if ($("#survivalDialog").open) survivalUI.inventory();
         survivalUI.update();
       },
     },
@@ -769,8 +789,8 @@ async function init() {
       : "Launch expedition";
   $("#loadingStatus").textContent =
     survival.run?.status === "sailing"
-      ? "Your boat and cargo are saved. Casts resume with the line stowed."
-      : "A hook, a rowing boat, and a city full of salvage.";
+      ? "Boat and cargo saved. Ready to resume."
+      : "Your boat is ready at the college mooring.";
   $("#app").dataset.ready = "true";
   lastTime = performance.now();
   animationId = requestAnimationFrame(tick);

@@ -1,0 +1,22 @@
+{
+  "version": "0.4.1",
+  "environment": "Chromium 158.0.8127.0, headless software WebGL; desktop and touch emulation, not a physical phone.",
+  "checks": [
+    "Original pixel font loads locally and title menu fits desktop, small phone and landscape",
+    "Number keys equip tools, Tab opens inventory, and one cast still lands salvage",
+    "Slot inventory inspects items, eats supplies and transfers one banked item at the mooring (stock fixture)",
+    "Single-recipe crafting spends exact ingredients and retains selection/focus after building",
+    "Hotbar supplies and repairs consume once; modified browser shortcuts do not consume",
+    "Map search pins a real place; pause/weather and help work in the rewritten windows",
+    "Bank/debrief, next launch and existing save schema retain stock and upgrades",
+    "Phone and landscape HUD controls remain in view and separated",
+    "Touch tool selection, casting, hooking and release-to-ease recover a catch",
+    "Touch joystick and stop remain usable beside the hotbar",
+    "Production /exeter/ loads the bundled pixel font and resumes an existing v0.4 save without a debug API",
+    "Production hotbar use, repairs and recipe crafting commit exact costs and remain saved after reload",
+    "Production phone and landscape title, inventory and recipe actions remain reachable"
+  ],
+  "pageErrors": [],
+  "screenshots": "Actual rendered game screens. Populated inventory, recipe and mooring views use controlled stock fixtures; title, HUD and fishing use fresh play.",
+  "productionPrefix": "/exeter/"
+}
