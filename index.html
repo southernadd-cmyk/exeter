@@ -6,461 +6,548 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#172522" />
+    <meta name="theme-color" content="#17232d" />
     <meta
       name="description"
       content="Fish, salvage, craft and survive in flooded Exeter. Bank materials at the college and build a better boat between expeditions."
     />
-    <title>Exeter · High Water</title>
+    <title>High Water · Exeter</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link
+      rel="preload"
+      href="./fonts/high-water-pixel.woff"
+      as="font"
+      type="font/woff"
+      crossorigin
+    />
   </head>
   <body>
     <main id="app" aria-label="Exeter High Water">
       <canvas
         id="city"
         tabindex="0"
-        aria-label="Flooded Exeter game view. Use W A S D or the arrow keys to row. Shift for stronger strokes. Space to brake. M opens the map. Escape pauses."
+        aria-label="Flooded Exeter. WASD or arrows to row, Shift for stronger strokes, Space to brake. F casts and reels. I opens inventory, M opens the map, Escape pauses."
       ></canvas>
-      <div class="vignette" aria-hidden="true"></div>
       <header class="hud-header">
-        <a class="wordmark" href="./" aria-label="Exeter home"
-          >EXETER<span>HIGH WATER <b>v0.4</b></span></a
-        >
-        <div class="header-centre">
-          <span class="live-dot"></span><span>50°43′ N &nbsp; 3°32′ W</span
-          ><span class="divider">/</span><span>DEVON, ENGLAND</span>
-        </div>
-        <nav aria-label="Game controls" class="toolbar">
-          <div class="zoom-buttons">
-            <button id="zoomOut" aria-label="Zoom out" title="Zoom out">
-              −</button
-            ><button id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
-          </div>
-          <button id="atlasButton" class="tool-button" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"
-              /></svg
-            ><span>City map</span><kbd>M</kbd>
+        <span class="wordmark">HIGH WATER <small>v0.4.1</small></span>
+        <nav class="hud-menu" aria-label="Game menu">
+          <button
+            id="hudBagButton"
+            class="icon-button desktop-inventory"
+            title="Inventory (I)"
+            aria-label="Open inventory"
+          >
+            <span data-sprite="bag"></span><kbd>I</kbd>
+          </button>
+          <button
+            id="atlasButton"
+            class="icon-button"
+            title="Map (M)"
+            aria-label="Open city map"
+            disabled
+          >
+            <span data-sprite="map"></span><kbd>M</kbd>
           </button>
           <button
             id="pauseButton"
             class="icon-button"
+            title="Pause (Escape)"
             aria-label="Pause and controls"
-            title="Pause and controls"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M8 5v14M16 5v14" />
-            </svg>
+            <span data-sprite="pause"></span><kbd>Esc</kbd>
           </button>
         </nav>
       </header>
 
-      <section id="entry" class="entry" aria-labelledby="entryTitle">
-        <p class="eyebrow">
-          <span class="live-dot"></span> THE CITY BENEATH THE SURFACE
-        </p>
-        <h1 id="entryTitle">HIGH<br /><span>WATER.</span></h1>
-        <p class="entry-copy">
-          Fish the flooded streets.<br />Build something that lasts.<br />Bring
-          it home.
-        </p>
-        <div class="entry-rule"></div>
-        <p class="edition">FISH · SALVAGE · SURVIVE <span>VERSION 0.4</span></p>
-        <p class="scope-copy">
-          Cast your hook beside floating crates. Reel up materials, then dock at
-          Exeter College to bank them and craft better gear. Unbanked cargo is
-          lost if you need rescue; your camp and upgrades stay.
-        </p>
-        <button id="startButton" class="primary-button" disabled>
-          <span id="startText">Loading Exeter…</span
-          ><span class="arrow-icon" aria-hidden="true"></span>
-        </button>
+      <section id="entry" class="title-screen" aria-labelledby="entryTitle">
+        <div class="title-logo">
+          <p>EXETER</p>
+          <h1 id="entryTitle">HIGH<br />WATER</h1>
+          <span class="title-waterline" aria-hidden="true"></span>
+        </div>
+        <p class="title-subtitle">A flooded city. A life on the water.</p>
+        <div class="title-menu">
+          <button id="startButton" class="game-button primary" disabled>
+            <span id="startText">Loading city…</span
+            ><span class="menu-pointer" aria-hidden="true"></span>
+          </button>
+          <button id="helpButton" class="game-button">
+            How to play <kbd>?</kbd>
+          </button>
+        </div>
         <p id="loadingStatus" class="loading-status" role="status">
           Reading the city map
         </p>
-        <button id="helpButton" class="text-button">
-          Controls &amp; map information
-          <span class="arrow-icon" aria-hidden="true"></span>
-        </button>
+        <p class="title-version">
+          v0.4.1 · Your progress saves on this browser
+        </p>
       </section>
 
-      <div id="locationHud" class="location-hud" hidden>
-        <p class="eyebrow">
-          <span class="live-dot"></span>
-          <span id="tripLabel">EXPEDITION 01</span>
-        </p>
-        <p id="streetName">Hele Road</p>
-        <p id="nearbyPlace" class="nearby-place"></p>
-        <p class="water-status">
-          <strong>12 FT</strong><span id="rowingState">Oars rested</span>
-        </p>
-        <p class="atmosphere-status">
-          <span id="worldClock" aria-label="Game time">13:00</span
-          ><span aria-hidden="true">·</span><span id="weatherName">Cloudy</span>
-        </p>
-        <div class="survival-gauges">
-          <div>
-            <span>FOOD <b id="foodValue">100</b></span>
-            <div
-              id="foodGauge"
-              class="vital-track"
-              role="meter"
-              aria-label="Food"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow="100"
-            >
-              <i id="foodFill"></i>
+      <div id="locationHud" class="game-hud" hidden>
+        <div class="vitals" aria-label="Survival status">
+          <div class="vital food">
+            <span data-sprite="meal" title="Food"></span>
+            <div>
+              <span class="vital-name">Food <b id="foodValue">100</b></span>
+              <div
+                id="foodGauge"
+                class="vital-track"
+                role="meter"
+                aria-label="Food"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="100"
+              >
+                <i id="foodFill"></i>
+              </div>
             </div>
           </div>
-          <div>
-            <span>WATER <b id="drinkValue">100</b></span>
-            <div
-              id="drinkGauge"
-              class="vital-track"
-              role="meter"
-              aria-label="Drinking water"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow="100"
-            >
-              <i id="drinkFill"></i>
+          <div class="vital drink">
+            <span data-sprite="water" title="Drinking water"></span>
+            <div>
+              <span class="vital-name">Water <b id="drinkValue">100</b></span>
+              <div
+                id="drinkGauge"
+                class="vital-track"
+                role="meter"
+                aria-label="Drinking water"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="100"
+              >
+                <i id="drinkFill"></i>
+              </div>
             </div>
           </div>
-          <div>
-            <span>HULL <b id="hullValue">100</b></span>
-            <div
-              id="hullGauge"
-              class="vital-track"
-              role="meter"
-              aria-label="Hull condition"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow="100"
-            >
-              <i id="hullFill"></i>
+          <div class="vital hull">
+            <span data-sprite="hull" title="Hull condition"></span>
+            <div>
+              <span class="vital-name">Hull <b id="hullValue">100</b></span>
+              <div
+                id="hullGauge"
+                class="vital-track"
+                role="meter"
+                aria-label="Hull condition"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="100"
+              >
+                <i id="hullFill"></i>
+              </div>
             </div>
           </div>
         </div>
-        <p id="nextStep" class="next-step">
-          Bring home 6 planks + 3 scrap for a workbench.
-        </p>
-        <p id="waypointLabel" class="waypoint-label" hidden></p>
-        <p class="keyboard-hint">
-          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>row</span
-          ><kbd>SHIFT</kbd><span>strong strokes</span><kbd>SPACE</kbd
-          ><span>brake</span>
-        </p>
+        <div class="expedition-clock">
+          <span id="tripLabel">Trip 1</span
+          ><time id="worldClock" aria-label="Game time">13:00</time
+          ><span id="weatherName">Cloudy</span
+          ><span id="tideName" class="tide-name"></span>
+        </div>
+        <div class="location-readout">
+          <p id="streetName">Hele Road</p>
+          <p id="nearbyPlace" class="nearby-place"></p>
+          <p class="rowing-readout">
+            <span id="rowingState">Oars rested</span>
+          </p>
+          <p id="nextStep" class="objective">First build: workbench</p>
+          <p id="waypointLabel" class="waypoint-label" hidden></p>
+        </div>
       </div>
+
       <section
         id="survivalControls"
         class="survival-controls"
-        aria-label="Fishing and supplies"
+        aria-label="Tools and supplies"
         hidden
       >
-        <div class="fishing-modes">
-          <button id="salvageMode" aria-pressed="true">Salvage</button
-          ><button id="fishMode" aria-pressed="false">Fish</button>
+        <div class="cast-control">
+          <p id="fishTarget" class="fish-target">Timber drift</p>
+          <button id="fishButton" class="cast-button">
+            <kbd>F</kbd><span id="fishAction">Cast hook</span>
+          </button>
         </div>
-        <p id="fishTarget" class="fish-target">Timber drift</p>
-        <div id="reelMeters" class="reel-meters" hidden>
-          <div class="reel-label"><span id="haulLabel">LINE OUT</span></div>
+        <div id="reelMeters" class="fishing-meter" hidden>
+          <div class="meter-heading">
+            <span id="haulLabel">Line out</span
+            ><span id="castTip" role="status">Wait for a tug</span>
+          </div>
           <div class="reel-track"><i id="haulFill"></i></div>
           <div id="tensionMeter">
-            <span>LINE TENSION</span>
-            <div class="reel-track"><i id="tensionFill"></i></div>
+            <div class="tension-heading">
+              <span>Line tension</span><span>Release to ease</span>
+            </div>
+            <div class="reel-track tension-track">
+              <i id="tensionFill"></i
+              ><span class="tension-limit" aria-hidden="true"></span>
+            </div>
           </div>
         </div>
-        <button id="fishButton" class="fish-button">
-          <kbd>F</kbd><span id="fishAction">Cast salvage hook</span>
-        </button>
-        <p id="castTip" class="cast-tip" role="status">
-          Cast, wait for a tug, then hold to reel.
-        </p>
-        <div class="supply-actions">
-          <button id="bagButton">
-            <kbd>I</kbd> Cargo &amp; craft
-            <span id="bagCount">0/32</span></button
-          ><button id="dockButton">Dock &amp; bank cargo</button>
+        <div class="quickbar" aria-label="Quick access tools and supplies">
+          <button
+            id="salvageMode"
+            class="quick-slot"
+            aria-pressed="true"
+            aria-label="Equip salvage hook"
+            title="Salvage hook (1)"
+          >
+            <kbd>1</kbd><span data-sprite="salvage"></span
+            ><span class="slot-name">Hook</span>
+          </button>
+          <button
+            id="fishMode"
+            class="quick-slot"
+            aria-pressed="false"
+            aria-label="Equip fishing rod"
+            title="Fishing rod (2)"
+          >
+            <kbd>2</kbd><span data-sprite="rod"></span
+            ><span class="slot-name">Rod</span>
+          </button>
+          <button
+            id="quickMeal"
+            class="quick-slot"
+            aria-label="Eat cooked fish"
+            title="Eat cooked fish: +40 food (3)"
+          >
+            <kbd>3</kbd><span data-sprite="meal"></span
+            ><b id="quickMealCount" class="slot-count">0</b
+            ><span class="slot-name">Eat</span>
+          </button>
+          <button
+            id="quickWater"
+            class="quick-slot"
+            aria-label="Drink water"
+            title="Drink water: +45 water (4)"
+          >
+            <kbd>4</kbd><span data-sprite="water"></span
+            ><b id="quickWaterCount" class="slot-count">0</b
+            ><span class="slot-name">Drink</span>
+          </button>
+          <button
+            id="quickRepair"
+            class="quick-slot"
+            aria-label="Patch the hull"
+            title="Patch hull: 2 planks, 1 fabric (5)"
+          >
+            <kbd>5</kbd><span data-sprite="hull"></span
+            ><b id="quickRepairCount" class="slot-count">0</b
+            ><span class="slot-name">Repair</span>
+          </button>
+          <button
+            id="bagButton"
+            class="quick-slot inventory-slot"
+            aria-label="Open cargo and crafting"
+            title="Inventory and crafting (I)"
+          >
+            <kbd>I</kbd><span data-sprite="bag"></span
+            ><span class="slot-name">Cargo</span>
+          </button>
+          <span class="load-label">Load <b id="bagCount">0/32</b></span>
         </div>
-      </section>
-      <div id="minimapWrap" class="minimap-wrap" hidden>
-        <button id="minimapButton" aria-label="Open city map">
-          <canvas
-            id="minimap"
-            width="256"
-            height="256"
-            aria-hidden="true"
-          ></canvas
-          ><span class="mini-north">N ↑</span
-          ><span class="mini-label"
-            >CITY MAP <span class="arrow-icon" aria-hidden="true"></span
-          ></span>
+        <button id="dockButton" class="dock-button">
+          <kbd>E</kbd><span id="dockAction">Dock &amp; bank cargo</span>
         </button>
+      </section>
+
+      <div id="minimapWrap" class="minimap-wrap" hidden>
+        <div class="minimap-frame">
+          <button id="minimapButton" aria-label="Open city map">
+            <canvas
+              id="minimap"
+              width="256"
+              height="256"
+              aria-hidden="true"
+            ></canvas
+            ><span class="mini-north">N</span>
+          </button>
+          <div class="minimap-footer">
+            <span>EXETER</span>
+            <div>
+              <button id="zoomOut" aria-label="Zoom out" title="Zoom out">
+                −</button
+              ><button id="zoomIn" aria-label="Zoom in" title="Zoom in">
+                +
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="touch-controls" id="touchControls" hidden>
+      <div id="touchControls" class="touch-controls" hidden>
         <div id="joystick" aria-label="Drag to row" role="group">
           <span class="joystick-cross" aria-hidden="true"></span
           ><span id="joystickKnob" aria-hidden="true"></span>
         </div>
         <div class="boat-actions">
-          <button id="brakeButton" aria-label="Hold to brake">
-            STOP<span>hold</span></button
+          <button id="brakeButton" aria-label="Hold to brake">STOP</button
           ><button id="powerButton" aria-label="Hold for stronger strokes">
-            ROW<span>harder</span>
+            ROW
           </button>
         </div>
       </div>
       <footer class="map-credit">
-        Map data ©
+        Map ©
         <a
           href="https://www.openstreetmap.org/copyright"
           target="_blank"
           rel="noopener noreferrer"
           >OpenStreetMap contributors</a
-        ><span class="credit-extra"> · High Water · 12 ft flood</span>
+        >
       </footer>
       <div id="toast" role="status" class="toast" hidden></div>
-      <section id="errorPanel" class="error-panel" hidden role="alert">
-        <p class="eyebrow">EXETER / MAP UNAVAILABLE</p>
-        <h2>The city couldn’t load.</h2>
+      <section
+        id="errorPanel"
+        class="error-panel game-frame"
+        hidden
+        role="alert"
+      >
+        <h2>City unavailable</h2>
         <p id="errorText">Check your connection and try again.</p>
-        <button id="retryButton" class="primary-button">
-          Try again <span class="arrow-icon" aria-hidden="true"></span>
-        </button>
+        <button id="retryButton" class="game-button primary">Try again</button>
       </section>
     </main>
 
-    <dialog id="atlasDialog" class="atlas-dialog" aria-labelledby="atlasTitle">
-      <header class="dialog-header">
-        <div>
-          <p class="eyebrow">THE CITY AT A GLANCE</p>
-          <h2 id="atlasTitle">Flood atlas<span>12 FT</span></h2>
-        </div>
-        <button class="close-button" data-close aria-label="Close city map">
-          ✕
-        </button>
-      </header>
-      <div class="atlas-content">
-        <div class="atlas-map-wrap">
-          <canvas
-            id="atlasMap"
-            aria-label="Map of Exeter. Drag to pan and scroll to zoom. Mark a destination from the list, then row there. Gold marks the mooring, squares mark salvage, blue circles mark fish."
-          ></canvas>
-          <div class="atlas-map-note">
-            N ↑ <span>FLOODED STREETS. FAMILIAR PLACES.</span>
-          </div>
-          <button id="fitMap" class="atlas-fit">Fit city</button>
-          <p id="mapCoordinate" class="map-coordinate"></p>
-        </div>
-        <aside class="atlas-sidebar">
-          <p class="eyebrow">CHART YOUR EXPEDITION</p>
-          <p class="atlas-description">
-            Mark a district or real place, then row there. Gold: college
-            mooring. Squares: salvage. Blue: fish.
-          </p>
-          <label class="place-search-label" for="placeSearch"
-            >Find a place</label
-          ><input
-            id="placeSearch"
-            type="search"
-            placeholder="College, park, pub or landmark…"
-            autocomplete="off"
-          /><label class="sr-only" for="placeCategory">Place category</label
-          ><select id="placeCategory">
-            <option value="districts">City districts</option>
-            <option value="all">All mapped places</option>
-            <option value="education">Schools, college &amp; university</option>
-            <option value="parks">Parks &amp; gardens</option>
-            <option value="landmarks">Landmarks &amp; statues</option>
-            <option value="nightlife">Pubs, bars &amp; clubs</option>
-          </select>
-          <p id="placeResults" class="place-results" role="status"></p>
-          <div id="placeList"></div>
-          <p class="atlas-area" id="atlasArea"></p>
-        </aside>
-      </div>
-      <footer class="atlas-footer">
-        <span>Drag to pan · Scroll to zoom</span
-        ><span>Map data © OpenStreetMap contributors · ODbL</span>
-      </footer>
-    </dialog>
-
-    <dialog id="pauseDialog" class="small-dialog" aria-labelledby="pauseTitle">
-      <button class="close-button" data-close aria-label="Close pause menu">
-        ✕
-      </button>
-      <p class="eyebrow">TAKE A MOMENT</p>
-      <h2 id="pauseTitle">City on pause.</h2>
-      <p>Your boat is waiting.</p>
-      <fieldset class="environment-controls">
-        <legend>Time &amp; weather</legend>
-        <label for="timeOfDay"
-          >Time of day<select id="timeOfDay">
-            <option value="cycle">Day/night cycle</option>
-            <option value="dawn">Morning</option>
-            <option value="day">Day</option>
-            <option value="sunset">Golden hour</option>
-            <option value="night">Night</option>
-          </select></label
-        ><label for="weatherSelect"
-          >Weather<select id="weatherSelect">
-            <option value="auto">Automatic</option>
-            <option value="clear">Clear</option>
-            <option value="cloudy">Cloudy</option>
-            <option value="rain">Rain</option>
-            <option value="storm">Storm</option>
-          </select></label
-        >
-      </fieldset>
-      <button id="resumeButton" class="primary-button">
-        Keep rowing <span class="arrow-icon" aria-hidden="true"></span>
-      </button>
-      <button id="pauseMapButton" class="secondary-button">Open city map</button
-      ><button id="pauseHelpButton" class="secondary-button">
-        Controls &amp; map information</button
-      ><button id="returnButton" class="text-button">
-        Mark college mooring
-      </button>
-    </dialog>
-
     <dialog
       id="survivalDialog"
-      class="survival-dialog"
+      class="inventory-window game-frame"
       aria-labelledby="survivalTitle"
     >
-      <header class="dialog-header">
+      <header class="window-header">
         <div>
-          <p class="eyebrow" id="inventoryContext">COLLEGE MOORING</p>
-          <h2 id="survivalTitle">Make it last.</h2>
+          <h2 id="survivalTitle">Inventory</h2>
+          <p id="inventoryContext">College mooring</p>
         </div>
         <button
           class="close-button"
           data-close
           aria-label="Close cargo and crafting"
         >
-          ✕
+          ×
         </button>
       </header>
-      <nav class="survival-tabs" aria-label="Supplies and camp">
-        <button id="cargoTab" aria-pressed="true">Cargo</button
-        ><button id="craftTab" aria-pressed="false">Craft</button
-        ><button id="campTab" aria-pressed="false">Mooring</button>
-      </nav>
-      <div id="survivalBody" class="survival-body"></div>
-      <footer class="survival-footer">
-        <p id="saveStatus">
-          Progress saved on this browser · menus pause the game
-        </p>
-        <button id="campDock" class="primary-button">
-          Dock &amp; bank all cargo</button
-        ><button id="campLaunch" class="primary-button" hidden>
-          Launch next expedition
+      <nav class="inventory-tabs" aria-label="Supplies and camp">
+        <button id="cargoTab" aria-pressed="true">
+          <span data-sprite="bag"></span>Cargo</button
+        ><button id="craftTab" aria-pressed="false">
+          <span data-sprite="bench"></span>Craft</button
+        ><button id="campTab" aria-pressed="false">
+          <span data-sprite="home"></span>Mooring
         </button>
+      </nav>
+      <div id="survivalBody" class="inventory-body"></div>
+      <footer class="inventory-footer">
+        <span id="saveStatus">Saved on this browser</span>
+        <div>
+          <button id="campDock" class="game-button primary">
+            Dock &amp; bank cargo</button
+          ><button id="campLaunch" class="game-button primary" hidden>
+            Launch next expedition
+          </button>
+        </div>
       </footer>
     </dialog>
 
     <dialog
+      id="atlasDialog"
+      class="atlas-dialog game-frame"
+      aria-labelledby="atlasTitle"
+    >
+      <header class="window-header">
+        <div>
+          <h2 id="atlasTitle">Exeter chart</h2>
+          <p>Mark a destination, then row there.</p>
+        </div>
+        <button class="close-button" data-close aria-label="Close city map">
+          ×
+        </button>
+      </header>
+      <div class="atlas-content">
+        <div class="atlas-map-wrap">
+          <canvas
+            id="atlasMap"
+            aria-label="Map of Exeter. Drag to pan and scroll to zoom. Mark a place from the list, then row there."
+          ></canvas
+          ><span class="atlas-north">N ↑</span
+          ><button id="fitMap" class="game-button atlas-fit">Fit city</button>
+          <p id="mapCoordinate" class="map-coordinate"></p>
+        </div>
+        <aside class="atlas-sidebar">
+          <label for="placeSearch">Find a place</label
+          ><input
+            id="placeSearch"
+            type="search"
+            placeholder="College, pub, park…"
+            autocomplete="off"
+          /><label for="placeCategory" class="sr-only">Place category</label
+          ><select id="placeCategory">
+            <option value="districts">Districts</option>
+            <option value="all">All mapped places</option>
+            <option value="education">Schools &amp; university</option>
+            <option value="parks">Parks &amp; gardens</option>
+            <option value="landmarks">Landmarks &amp; statues</option>
+            <option value="nightlife">Pubs, bars &amp; clubs</option>
+          </select>
+          <p id="placeResults" class="list-count" role="status"></p>
+          <div id="placeList"></div>
+          <p id="atlasArea" class="atlas-area"></p>
+        </aside>
+      </div>
+      <footer class="atlas-footer">
+        <span
+          ><i class="map-key home-key"></i>Mooring
+          <i class="map-key salvage-key"></i>Salvage
+          <i class="map-key fish-key"></i>Fish</span
+        ><span>Drag to pan · Scroll to zoom</span>
+      </footer>
+    </dialog>
+
+    <dialog
+      id="pauseDialog"
+      class="pause-window game-frame"
+      aria-labelledby="pauseTitle"
+    >
+      <header class="window-header">
+        <h2 id="pauseTitle">Paused</h2>
+        <button class="close-button" data-close aria-label="Close pause menu">
+          ×
+        </button>
+      </header>
+      <div class="pause-body">
+        <button id="resumeButton" class="game-button primary">
+          Resume expedition <kbd>Esc</kbd></button
+        ><button id="pauseMapButton" class="game-button">
+          City map <kbd>M</kbd></button
+        ><button id="returnButton" class="game-button">
+          Mark college mooring
+        </button>
+        <fieldset class="environment-controls">
+          <legend>Time &amp; weather</legend>
+          <label for="timeOfDay"
+            >Time<select id="timeOfDay">
+              <option value="cycle">Day/night cycle</option>
+              <option value="dawn">Morning</option>
+              <option value="day">Day</option>
+              <option value="sunset">Golden hour</option>
+              <option value="night">Night</option>
+            </select></label
+          ><label for="weatherSelect"
+            >Weather<select id="weatherSelect">
+              <option value="auto">Automatic</option>
+              <option value="clear">Clear</option>
+              <option value="cloudy">Cloudy</option>
+              <option value="rain">Rain</option>
+              <option value="storm">Storm</option>
+            </select></label
+          >
+        </fieldset>
+        <button id="pauseHelpButton" class="game-button">How to play</button>
+      </div>
+    </dialog>
+
+    <dialog
       id="helpDialog"
-      class="small-dialog help-dialog"
+      class="help-window game-frame"
       aria-labelledby="helpTitle"
     >
-      <button
-        class="close-button"
-        data-close
-        aria-label="Close controls and information"
-      >
-        ✕
-      </button>
-      <p class="eyebrow">A LITTLE LOCAL KNOWLEDGE</p>
-      <h2 id="helpTitle">Take the oars.</h2>
-      <dl class="controls-list">
-        <div>
-          <dt><kbd>W A S D</kbd> / <kbd>↑ ← ↓ →</kbd></dt>
-          <dd>Row towards a direction; release to coast</dd>
-        </div>
-        <div>
-          <dt><kbd>SHIFT</kbd></dt>
-          <dd>Hold for stronger strokes</dd>
-        </div>
-        <div>
-          <dt><kbd>SPACE</kbd></dt>
-          <dd>Back water to brake</dd>
-        </div>
-        <div>
-          <dt>Scroll / <kbd>+</kbd> <kbd>−</kbd></dt>
-          <dd>Zoom the overhead view</dd>
-        </div>
-        <div>
-          <dt><kbd>M</kbd></dt>
-          <dd>Open the city map</dd>
-        </div>
-        <div>
-          <dt><kbd>ESC</kbd></dt>
-          <dd>Pause or close a menu</dd>
-        </div>
-        <div>
-          <dt>Touchscreen</dt>
-          <dd>
-            Drag the left pad to row. Hold ROW for stronger strokes; hold STOP
-            to slow the boat.
-          </dd>
-        </div>
-      </dl>
-      <p class="environment-note">
-        A full day lasts 24 minutes. Weather changes as you explore. Choose the
-        time and weather in the pause menu.
-      </p>
-      <div class="survival-help">
-        <h3>A life on the water</h3>
-        <p>
-          Choose Salvage near floating crates, or Fish over open water. Press
-          <b>F</b> to cast. Wait for a tug, press again, then hold to reel.
-          Release when the line tension rises. Rowing stows the line.
-        </p>
-        <p>
-          <b>I</b> opens cargo and crafting. Cooked fish restores food; drinking
-          water restores water. Planks and fabric patch a damaged hull. At the
-          college, press <b>E</b> to dock and bank everything. Banked materials
-          and built equipment survive a rescue; cargo aboard does not.
-        </p>
-        <p>
-          Start with a workbench, then make a better rod, cargo rack, net, water
-          filter, stove and salvage magnet. Build a sheltered mooring from what
-          the city gives you. The atlas marks destinations; it does not
-          transport your boat.
-        </p>
+      <header class="window-header">
+        <h2 id="helpTitle">How to play</h2>
+        <button class="close-button" data-close aria-label="Close help">
+          ×
+        </button>
+      </header>
+      <div class="help-body">
+        <section>
+          <h3>Take the oars</h3>
+          <dl class="control-list">
+            <div>
+              <dt>WASD / arrows</dt>
+              <dd>Row towards a direction</dd>
+            </div>
+            <div>
+              <dt>Shift / ROW</dt>
+              <dd>Stronger strokes</dd>
+            </div>
+            <div>
+              <dt>Space / STOP</dt>
+              <dd>Brake</dd>
+            </div>
+            <div>
+              <dt>1 / 2</dt>
+              <dd>Equip salvage hook / fishing rod</dd>
+            </div>
+            <div>
+              <dt>F / cast button</dt>
+              <dd>Cast, hook and hold to reel</dd>
+            </div>
+            <div>
+              <dt>3 / 4 / 5</dt>
+              <dd>Eat, drink, patch the hull</dd>
+            </div>
+            <div>
+              <dt>I / Tab</dt>
+              <dd>Inventory and crafting</dd>
+            </div>
+            <div>
+              <dt>M / Escape</dt>
+              <dd>Map / pause</dd>
+            </div>
+            <div>
+              <dt>E</dt>
+              <dd>Dock at college, or mark home</dd>
+            </div>
+          </dl>
+        </section>
+        <section>
+          <h3>Fish. Salvage. Return.</h3>
+          <p>
+            Equip the hook near floating crates, or the rod over open water.
+            Cast and wait for a tug. Hold to reel; release when line tension
+            rises. Rowing stows your line.
+          </p>
+          <p>
+            Dock at the college to bank cargo. Start with a workbench: 6 planks
+            and 3 scrap metal. Craft better equipment and a sheltered mooring.
+            Food, drinking water and hull condition need looking after.
+          </p>
+          <p>
+            A rescue loses cargo aboard. Banked materials and equipment stay.
+            Your expedition saves on this browser. Menus pause the game.
+          </p>
+        </section>
+        <section class="map-notes">
+          <h3>Real city. Fictional flood.</h3>
+          <p>
+            The streets and building outlines follow OpenStreetMap. The flood is
+            a uniform 12 ft over flat game terrain. Unrecorded heights, roofs
+            and surface details are visual estimates; salvage and the mooring
+            are fictional.
+          </p>
+          <p>
+            A full day lasts 24 minutes. Fixed time and weather are available in
+            the pause menu.
+          </p>
+          <p id="dataSummary"></p>
+          <p>
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Map licence</a
+            >
+            ·
+            <a
+              href="https://github.com/southernadd-cmyk/exeter"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Source</a
+            >
+          </p>
+        </section>
       </div>
-      <div class="info-note">
-        <h3>Real Exeter. A fictional flood.</h3>
-        <p>
-          Street layouts and building outlines come from OpenStreetMap. Roof
-          designs, unrecorded heights, road widths and surface details are
-          visual estimates. Trees and barriers follow mapped features; coverage
-          varies. The flood is 12 feet (3.66 m) deep over the flat game terrain.
-          It is a fictional setting, not a prediction of real flooding.
-        </p>
-        <p id="dataSummary"></p>
-        <p>
-          <a
-            href="https://www.openstreetmap.org/copyright"
-            target="_blank"
-            rel="noopener noreferrer"
-            >OpenStreetMap data licence</a
-          >
-          ·
-          <a
-            href="https://github.com/southernadd-cmyk/exeter"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Project &amp; source</a
-          >
-        </p>
-      </div>
-      <button class="primary-button" data-close>
-        Got it <span class="arrow-icon" aria-hidden="true"></span>
-      </button>
+      <footer class="help-footer">
+        <button class="game-button primary" data-close>
+          Back to the water
+        </button>
+      </footer>
     </dialog>
     <script type="module" src="/src/main.js"></script>
   </body>
