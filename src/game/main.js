@@ -65,6 +65,8 @@ const hit = (...codes) => codes.some((c) => pressed.has(c));
 
 // Touch controls: a stick on the left, buttons on the right.
 const touch = { x: 0, z: 0, active: false };
+const isTouch = matchMedia("(pointer: coarse)").matches;
+document.documentElement.classList.toggle("touch", isTouch);
 function setupTouch() {
   const stick = $("#stick"),
     knob = $("#stickKnob");
@@ -250,9 +252,11 @@ function setupEvents() {
     $("#title").hidden = true;
     game.paused = false;
     $("#city").focus();
-    message("Find a car — press F next to one to get in", 4);
+    message(isTouch ? "Find a car — tap IN/OUT next to one to get in" : "Find a car — press F next to one to get in", 4);
   });
   $("#closeMap").addEventListener("click", toggleMap);
+  // Tap the pause screen to carry on.
+  $("#pause").addEventListener("pointerdown", () => pressed.add("Escape"));
 }
 
 function toggleMap() {
@@ -355,7 +359,8 @@ function step(dt) {
   game.signals.update();
   const before = player.vehicle ? [player.vehicle.x, player.vehicle.z] : null;
   player.update(input, dt);
-  if (before) redLight(before, player.vehicle);
+  // Only while still driving: getting out this frame leaves no vehicle.
+  if (before && player.vehicle) redLight(before, player.vehicle);
   const focus = [player.position[0], player.position[2]];
   game.traffic.update(dt, focus);
   game.peds.update(dt, focus);

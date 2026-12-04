@@ -32,7 +32,7 @@
           <div><span id="speed">—</span><small>mph</small></div>
           <div class="bar"><div id="vehicleHealth"></div></div>
         </div>
-        <div id="prompt" hidden>Press <kbd>F</kbd> to get in</div>
+        <div id="prompt" hidden><span class="keys-only">Press <kbd>F</kbd> to get in</span><span class="touch-only">Tap <kbd>IN/OUT</kbd> to get in</span></div>
         <div id="message" hidden></div>
         <div id="pops"></div>
         <div id="touch">
@@ -42,6 +42,7 @@
             <button data-key="Space">BRAKE</button>
             <button data-key="KeyM">MAP</button>
           </div>
+          <button id="pauseButton" data-key="Escape" aria-label="Pause">II</button>
         </div>
       </div>
 
@@ -55,13 +56,20 @@
         </div>
         <button id="startButton" disabled>Loading…</button>
         <p id="loadingStatus" role="status">Starting</p>
-        <dl class="controls">
+        <dl class="controls keys-only">
           <dt>WASD / arrows</dt><dd>Walk · drive</dd>
           <dt>Shift</dt><dd>Run</dd>
           <dt>F / Enter</dt><dd>Get in or steal a car · get out</dd>
           <dt>Space</dt><dd>Handbrake</dd>
           <dt>M</dt><dd>City map</dd>
           <dt>Esc</dt><dd>Pause</dd>
+        </dl>
+        <dl class="controls touch-only">
+          <dt>Stick</dt><dd>Walk · drive (up to go, down to brake)</dd>
+          <dt>IN/OUT</dt><dd>Get in or steal a car · get out</dd>
+          <dt>BRAKE</dt><dd>Handbrake</dd>
+          <dt>MAP</dt><dd>City map</dd>
+          <dt>II</dt><dd>Pause</dd>
         </dl>
         <p class="credits">
           Map © OpenStreetMap contributors (ODbL). Terrain and building heights: Environment Agency LIDAR, Open Government Licence v3.0.
@@ -75,7 +83,7 @@
 
       <section id="pause" hidden>
         <h2>Paused</h2>
-        <p>Press Esc to carry on.</p>
+        <p class="keys-only">Press Esc to carry on.</p><p class="touch-only">Tap to carry on.</p>
       </section>
     </main>
     <script type="module" src="./src/game/main.js"></script>
