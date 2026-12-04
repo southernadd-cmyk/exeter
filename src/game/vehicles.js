@@ -4,10 +4,16 @@ import { pushOut, inWater } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 
 const G = 9.81;
+// Bus route directions (indices into busRoutes) that run along this edge its way.
+const busRels = (edge) =>
+  (edge.tags.bus_rels || "")
+    .split(";")
+    .filter((r) => r && r.endsWith(edge.forward ? "+" : "-"))
+    .map((r) => parseInt(r, 10));
 // Share of each type in ordinary traffic (cars by body style, then vans and taxis).
 const MIX = [
   ["supermini", 24], ["hatch", 20], ["crossover", 17], ["suv", 9], ["estate", 7], ["saloon", 6],
-  ["mpv", 3], ["sports", 1.5], ["pickup", 1], ["smallvan", 4], ["van", 8], ["taxi", 2.5],
+  ["mpv", 3], ["sports", 1.5], ["pickup", 1], ["smallvan", 4], ["van", 8], ["taxi", 1.6], ["taximpv", 0.5], ["hackney", 0.4],
 ];
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -195,26 +201,37 @@ export class Traffic {
   typeFor(edge) {
     const tags = edge.tags,
       r = Math.random();
-    if (tags.bus_routes && r < 0.07) return Math.random() < 0.35 ? "decker" : "bus";
+    if (busRels(edge).length && r < 0.07) return Math.random() < 0.2 ? "decker" : "bus";
     if (tags.highway === "residential" && r < 0.015) return "refuse";
     if (r < 0.004) return "ambulance";
     return pickWeighted(MIX);
   }
-  // Buses keep to their route where it continues; others pick at random.
+  joinRoute(car, index) {
+    const route = this.game.busRoutes?.[index];
+    car.ai.rel = index;
+    car.ai.route = route?.ref;
+    car.route = route;
+  }
+  // Buses follow their route relation in its direction of travel; others
+  // pick a street at random.
   nextEdge(car, edge) {
-    const route = car.ai?.route;
-    if (route) {
-      const on = edge.to.out.filter((e) => e !== edge.twin && (e.tags.bus_routes || "").split(";").includes(route));
+    const rel = car.ai?.rel;
+    if (rel !== undefined) {
+      const out = edge.to.out.filter((e) => e !== edge.twin);
+      const on = out.filter((e) => busRels(e).includes(rel));
       if (on.length) return on[Math.floor(Math.random() * on.length)];
+      // Off the mapped route (it ends or leaves the map): drive on as normal.
+      car.ai.rel = undefined;
     }
     return this.net.next(edge);
   }
   spawn(edge, s, type = this.typeFor(edge)) {
     const car = new Vehicle(this.game, type);
     car.ai = { edge, s, next: null, wait: 0, cruise: 0.85 + Math.random() * 0.25 };
-    if ((type === "bus" || type === "decker") && edge.tags.bus_routes) {
-      const refs = edge.tags.bus_routes.split(";");
-      car.ai.route = refs[Math.floor(Math.random() * refs.length)];
+    if (type === "bus" || type === "decker") {
+      // Join one of the mapped routes that runs this way along the street.
+      const here = busRels(edge);
+      if (here.length) this.joinRoute(car, here[Math.floor(Math.random() * here.length)]);
     }
     car.speed = 0;
     const p = this.pose(car);

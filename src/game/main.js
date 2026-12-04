@@ -156,6 +156,7 @@ async function init() {
   applyBuildingTags(world, buildingTags);
   for (const f of world.features)
     if ((f.kind === "road" || f.kind === "rail") && roadTags.features[f.osmId]) Object.assign(f.tags, roadTags.features[f.osmId]);
+  game.busRoutes = roadTags.busRoutes || [];
   attachPlaces(world, places);
   applyElevation(world, terrain, elevation);
   game.world = world;
@@ -221,7 +222,8 @@ function setupEvents() {
     game.police.crime(0.7);
   });
   ev.on("carjack", ({ vehicle }) => {
-    message(`Stole ${/^([aeiou]|SUV)/i.test(vehicle.spec.name) ? "an" : "a"} ${vehicle.spec.name}`, 2);
+    const route = vehicle.route ? `: route ${vehicle.route.ref}${vehicle.route.to ? ` to ${vehicle.route.to}` : ""}` : "";
+    message(`Stole ${/^([aeiou]|SUV)/i.test(vehicle.spec.name) ? "an" : "a"} ${vehicle.spec.name}${route}`, 3);
     game.police.crime(vehicle.type === "police" ? 2 : 0.25);
   });
   ev.on("explode", ({ vehicle }) => {

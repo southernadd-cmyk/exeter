@@ -41,7 +41,7 @@ Every item that changes the map should say where its data comes from and how it 
 ## Phase 2 – Gameplay (after accuracy)
 
 - [ ] Phone-box mission chains per district; a points target to "finish" the city.
-- [x] Today's traffic: 17 original vehicle types in a UK-like mix; buses keep to the 30 mapped bus routes (OSM route relations).
+- [x] Today's traffic: 17 original vehicle types in a UK-like mix; buses follow the mapped bus route relations in their direction of travel, with route number and destination; private hire taxis.
 - [ ] Ambulances driving to the hospital; buses stopping at mapped stops.
 - [ ] Police roadblocks at higher wanted levels; respray garages to clear the wanted level.
 - [ ] Save cash, progress and collected cars.
