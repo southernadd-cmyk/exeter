@@ -1,0 +1,497 @@
+import "./game.css";
+import { World } from "../world.js";
+import { applyBuildingTags } from "../buildings.js";
+import { attachPlaces } from "../details.js";
+import { applyElevation } from "../elevation.js";
+import { loadTerrain } from "../terrain.js";
+import { project } from "../geo.js";
+import { CityView } from "./view.js";
+import { Network, canDrive, canWalk } from "./network.js";
+import { Traffic, Vehicle } from "./vehicles.js";
+import { Pedestrians } from "./peds.js";
+import { Railway } from "./trains.js";
+import { Player } from "./player.js";
+import { Police } from "./police.js";
+import { MapImage, drawMinimap } from "./hud.js";
+import { Missions } from "./missions.js";
+import { Effects } from "./effects.js";
+
+const $ = (s) => document.querySelector(s);
+const BASE = import.meta.env.BASE_URL;
+const status = (t) => ($("#loadingStatus").textContent = t);
+
+class Events {
+  constructor() {
+    this.handlers = new Map();
+  }
+  on(name, fn) {
+    if (!this.handlers.has(name)) this.handlers.set(name, []);
+    this.handlers.get(name).push(fn);
+  }
+  emit(name, data) {
+    for (const fn of this.handlers.get(name) || []) fn(data);
+  }
+}
+
+async function gunzipJson(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  const bytes = await res.arrayBuffer();
+  const head = new Uint8Array(bytes, 0, 2);
+  if (head[0] === 0x1f && head[1] === 0x8b)
+    return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+const json = async (url) => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
+};
+
+const keys = new Set();
+const pressed = new Set();
+addEventListener("keydown", (e) => {
+  if (e.target instanceof HTMLInputElement) return;
+  if (!keys.has(e.code)) pressed.add(e.code);
+  keys.add(e.code);
+  if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) e.preventDefault();
+});
+addEventListener("keyup", (e) => keys.delete(e.code));
+addEventListener("blur", () => keys.clear());
+const down = (...codes) => codes.some((c) => keys.has(c));
+const hit = (...codes) => codes.some((c) => pressed.has(c));
+
+// Touch controls: a stick on the left, buttons on the right.
+const touch = { x: 0, z: 0, active: false };
+function setupTouch() {
+  const stick = $("#stick"),
+    knob = $("#stickKnob");
+  if (!stick) return;
+  let id = null,
+    cx = 0,
+    cy = 0;
+  stick.addEventListener("pointerdown", (e) => {
+    id = e.pointerId;
+    const r = stick.getBoundingClientRect();
+    cx = r.left + r.width / 2;
+    cy = r.top + r.height / 2;
+    stick.setPointerCapture(id);
+    touch.active = true;
+  });
+  stick.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== id) return;
+    const dx = e.clientX - cx,
+      dy = e.clientY - cy,
+      l = Math.min(50, Math.hypot(dx, dy)) / (Math.hypot(dx, dy) || 1);
+    touch.x = (dx * l) / 50;
+    touch.z = (dy * l) / 50;
+    knob.style.transform = `translate(${dx * l}px, ${dy * l}px)`;
+  });
+  const end = () => {
+    id = null;
+    touch.x = touch.z = 0;
+    touch.active = false;
+    knob.style.transform = "";
+  };
+  stick.addEventListener("pointerup", end);
+  stick.addEventListener("pointercancel", end);
+  for (const b of document.querySelectorAll("[data-key]")) {
+    b.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      pressed.add(b.dataset.key);
+      keys.add(b.dataset.key);
+    });
+    const up = () => keys.delete(b.dataset.key);
+    b.addEventListener("pointerup", up);
+    b.addEventListener("pointerleave", up);
+  }
+}
+
+const game = { events: new Events(), vehicles: [], cash: Number(localStorage.getItem("exeter-cash") || 0), paused: true };
+window.exeterGame = game;
+// Test hook: drive frames manually when the page is in the background.
+game.frame = (ms = 16) => {
+  last -= ms;
+  loop(performance.now(), true);
+};
+
+function message(text, seconds = 3) {
+  const el = $("#message");
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(message.timer);
+  message.timer = setTimeout(() => (el.hidden = true), seconds * 1000);
+}
+function addCash(n, why) {
+  game.cash = Math.max(0, game.cash + n);
+  localStorage.setItem("exeter-cash", String(game.cash));
+  if (why) {
+    const el = document.createElement("div");
+    el.className = "cash-pop";
+    el.textContent = `${n >= 0 ? "+" : "−"}$${Math.abs(n)} ${why}`;
+    $("#pops").append(el);
+    setTimeout(() => el.remove(), 1800);
+  }
+}
+
+game.addCash = addCash;
+
+async function init() {
+  status("Reading the city map…");
+  const [data, landmarks, places, buildingTags, roadTags, elevation, terrain] = await Promise.all([
+    gunzipJson(`${BASE}data/exeter.geojson.gz`),
+    json(`${BASE}data/landmarks.geojson`),
+    json(`${BASE}data/places.geojson`),
+    json(`${BASE}data/building-tags.json`),
+    json(`${BASE}data/road-tags.json`),
+    json(`${BASE}data/elevation.json`),
+    loadTerrain(`${BASE}data/terrain.bin.gz`),
+  ]);
+  status("Surveying the hills…");
+  await new Promise((r) => setTimeout(r, 0));
+  const world = new World(data);
+  applyBuildingTags(world, buildingTags);
+  for (const f of world.features)
+    if ((f.kind === "road" || f.kind === "rail") && roadTags.features[f.osmId]) Object.assign(f.tags, roadTags.features[f.osmId]);
+  attachPlaces(world, places);
+  applyElevation(world, terrain, elevation);
+  game.world = world;
+  status("Laying out the roads…");
+  await new Promise((r) => setTimeout(r, 0));
+  const roads = world.roads;
+  game.drive = new Network(roads.filter((f) => canDrive(f.tags)));
+  game.chaseNet = new Network(roads.filter((f) => canDrive(f.tags)), { oneways: false });
+  game.walk = new Network(roads.filter((f) => canWalk(f.tags)), { oneways: false });
+  game.rail = new Network(
+    world.features.filter(
+      (f) => f.kind === "rail" && !["siding", "yard", "spur"].includes(f.tags.service) && !/Freight|Depot|Waggoners/.test(f.tags.name || ""),
+    ),
+    { oneways: false },
+  );
+  status("Building Exeter…");
+  await new Promise((r) => setTimeout(r, 0));
+  game.view = new CityView($("#city"), world, landmarks);
+  game.map = new MapImage(world);
+  game.traffic = new Traffic(game, game.drive);
+  game.peds = new Pedestrians(game, game.walk);
+  game.railway = new Railway(game, game.rail);
+  game.police = new Police(game, game.chaseNet);
+  game.effects = new Effects(game);
+  game.home = world.places[0].position;
+  game.player = new Player(game, ...game.home);
+  game.missions = new Missions(game);
+  // A car waiting outside the college.
+  const parked = game.drive.closest(game.home[0], game.home[1], 60);
+  if (parked) {
+    const p = game.drive.at(parked.edge, parked.s);
+    const car = new Vehicle(game, "hatch", 0xd8a02a);
+    const off = parked.edge.width / 2 - 0.9;
+    car.place(p.x - p.dz * off, p.z + p.dx * off, Math.atan2(p.dx, -p.dz));
+    car.driver = null;
+    game.vehicles.push(car);
+    // Start on the pavement beside it, facing the college.
+    const dx = game.home[0] - car.x,
+      dz = game.home[1] - car.z,
+      l = Math.hypot(dx, dz) || 1;
+    game.player.x = car.x + (dx / l) * 3;
+    game.player.z = car.z + (dz / l) * 3;
+  }
+  game.view.snap(game.player.position);
+  setupEvents();
+  setupTouch();
+  addEventListener("resize", () => game.view.resize());
+  $("#startButton").disabled = false;
+  $("#startButton").textContent = "Play";
+  status(
+    `${world.surveyedBuildings.toLocaleString()} buildings at LIDAR-measured heights · terrain ${terrain.min.toFixed(0)}–${terrain.max.toFixed(0)} m above sea level`,
+  );
+  requestAnimationFrame(loop);
+}
+
+function setupEvents() {
+  const ev = game.events;
+  ev.on("pedKilled", () => {
+    addCash(10, "");
+    game.police.crime(0.7);
+  });
+  ev.on("carjack", ({ vehicle }) => {
+    message(`Stole a ${vehicle.type === "hatch" ? "hatchback" : vehicle.type}`, 2);
+    game.police.crime(vehicle.type === "police" ? 2 : 0.25);
+  });
+  ev.on("explode", ({ vehicle }) => {
+    game.effects.explosion(vehicle.x, vehicle.y, vehicle.z);
+    if (vehicle !== game.player.vehicle) addCash(50, "wreck");
+    game.police.crime(vehicle.type === "police" ? 1.5 : 0.6);
+    for (const p of [...game.peds.near(vehicle.x, vehicle.z, 6)]) game.peds.kill(p);
+    for (const v of game.vehicles) if (v !== vehicle && Math.hypot(v.x - vehicle.x, v.z - vehicle.z) < 6) v.damage(40);
+    const pl = game.player;
+    if (!pl.vehicle && Math.hypot(pl.x - vehicle.x, pl.z - vehicle.z) < 6) pl.hurt(70);
+  });
+  ev.on("splash", ({ vehicle }) => {
+    game.effects.splash(vehicle.x, vehicle.y, vehicle.z);
+    if (vehicle === game.player.vehicle) message("Into the Exe!", 2);
+  });
+  ev.on("crash", ({ vehicle, impact }) => {
+    if (vehicle === game.player.vehicle && impact > 10) game.effects.shake = Math.min(1, impact / 25);
+  });
+  ev.on("trainStop", ({ station }) => {
+    const [px, , pz] = game.player.position;
+    if (Math.hypot(px - station.at[0], pz - station.at[1]) < 150) message(`Train calling at ${station.name}`, 2.5);
+  });
+  $("#startButton").addEventListener("click", () => {
+    $("#title").hidden = true;
+    game.paused = false;
+    $("#city").focus();
+    message("Find a car — press F next to one to get in", 4);
+  });
+  $("#closeMap").addEventListener("click", toggleMap);
+}
+
+function toggleMap() {
+  const el = $("#mapOverlay");
+  el.hidden = !el.hidden;
+  game.paused = !el.hidden || !$("#title").hidden;
+  if (!el.hidden) drawFullMap();
+}
+function drawFullMap() {
+  const c = $("#fullMap"),
+    m = game.map;
+  c.width = m.canvas.width;
+  c.height = m.canvas.height;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(m.canvas, 0, 0);
+  const dot = ([x, z], color, r = 6) => {
+    ctx.fillStyle = color;
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc((x - m.x0) * m.scale, (z - m.z0) * m.scale, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  };
+  ctx.font = "bold 13px system-ui, sans-serif";
+  for (const p of game.world.places) {
+    const sx = (p.position[0] - m.x0) * m.scale,
+      sz = (p.position[1] - m.z0) * m.scale;
+    ctx.fillStyle = "#000a";
+    ctx.fillText(p.name, sx + 1, sz + 1);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(p.name, sx, sz);
+  }
+  if (game.missions.target) dot(game.missions.target, "#ffdd33", 8);
+  const [px, , pz] = game.player.position;
+  dot([px, pz], "#ff4040", 7);
+}
+
+const DISTRICTS = () => game.world.places;
+let last = performance.now(),
+  hudTimer = 0,
+  street = "",
+  area = "";
+function loop(now, manual = false) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (hit("KeyM")) toggleMap();
+  if (hit("Escape", "KeyP") && $("#title").hidden) {
+    $("#pause").hidden = !$("#pause").hidden;
+    game.paused = !$("#pause").hidden || !$("#mapOverlay").hidden;
+  }
+  if (!game.paused) step(dt);
+  pressed.clear();
+  const pos = game.player.position;
+  const v = game.player.vehicle;
+  const speed = v ? Math.abs(v.speed) : 0;
+  const lead = v ? [v.vx * 0.9, v.vz * 0.9] : [0, 0];
+  const shake = game.effects.shake;
+  game.effects.shake = Math.max(0, shake - dt * 2);
+  game.view.render(
+    [pos[0] + (Math.random() - 0.5) * shake * 2, pos[1], pos[2] + (Math.random() - 0.5) * shake * 2],
+    dt,
+    { height: v ? Math.min(190, 85 + speed * 2.6) : 65, lead },
+  );
+  hudTimer -= dt;
+  if (hudTimer <= 0) {
+    hudTimer = 0.25;
+    updateHud();
+  }
+  const mm = $("#minimap");
+  drawMinimap(mm.getContext("2d"), game.map, pos, mm.width, {
+    target: game.missions.target,
+    heading: v ? v.heading : game.player.heading,
+    trains: game.railway.trains,
+    police: game.police.cars,
+  });
+  if (!manual) requestAnimationFrame(loop);
+}
+
+function step(dt) {
+  const player = game.player;
+  if (hit("KeyF", "Enter")) {
+    if (player.vehicle) player.exit();
+    else if (!player.enterNearest()) message("No car close enough", 1.2);
+  }
+  const steer = (down("KeyD", "ArrowRight") ? 1 : 0) - (down("KeyA", "ArrowLeft") ? 1 : 0);
+  const throttle = (down("KeyW", "ArrowUp") ? 1 : 0) - (down("KeyS", "ArrowDown") ? 1 : 0);
+  let input;
+  if (player.vehicle) {
+    input = touch.active
+      ? { steer: Math.max(-1, Math.min(1, touch.x * 1.4)), throttle: -touch.z > 0.25 ? 1 : -touch.z < -0.35 ? -1 : 0, handbrake: down("Space") }
+      : { steer, throttle, handbrake: down("Space") };
+  } else {
+    input = touch.active
+      ? { x: touch.x, z: touch.z, run: Math.hypot(touch.x, touch.z) > 0.8 }
+      : { x: steer, z: -throttle, run: down("ShiftLeft", "ShiftRight") };
+  }
+  player.update(input, dt);
+  const focus = [player.position[0], player.position[2]];
+  game.traffic.update(dt, focus);
+  game.peds.update(dt, focus);
+  game.railway.update(dt);
+  game.police.update(dt);
+  // Unattended cars coast to a stop.
+  for (const v of game.vehicles)
+    if (!v.driver && (Math.abs(v.vx) + Math.abs(v.vz) > 0.05 || v.sinking)) v.drive({ throttle: 0, steer: 0, handbrake: true }, dt);
+  collisions(dt);
+  game.missions.update(dt);
+  game.effects.update(dt);
+  if (player.health <= 0) respawn("WASTED", -Math.min(game.cash, 200));
+}
+
+// Vehicle-vehicle, vehicle-pedestrian and train collisions.
+function collisions(dt) {
+  const player = game.player;
+  const physical = game.vehicles.filter((v) => v.driver === "player" || v.driver === "police" || (!v.driver && v.speed));
+  for (const a of physical)
+    for (const b of game.vehicles) {
+      if (a === b || Math.abs(a.x - b.x) > 14 || Math.abs(a.z - b.z) > 14) continue;
+      for (const [ax, az] of a.circles())
+        for (const [bx, bz] of b.circles()) {
+          const dx = ax - bx,
+            dz = az - bz,
+            d = Math.hypot(dx, dz),
+            min = a.radius + b.radius;
+          if (d >= min || d === 0) continue;
+          const nx = dx / d,
+            nz = dz / d,
+            depth = min - d,
+            rel = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
+          const bMovable = b.driver !== "ai";
+          const share = bMovable ? b.spec.mass / (a.spec.mass + b.spec.mass) : 1;
+          a.x += nx * depth * share;
+          a.z += nz * depth * share;
+          if (bMovable) {
+            b.x -= nx * depth * (1 - share);
+            b.z -= nz * depth * (1 - share);
+          }
+          if (rel < 0) {
+            const j = -rel * 1.3;
+            a.vx += nx * j * share;
+            a.vz += nz * j * share;
+            if (bMovable) {
+              b.vx -= nx * j * (1 - share);
+              b.vz -= nz * j * (1 - share);
+            } else b.stunned = 2.5;
+            if (-rel > 5) {
+              a.damage(-rel * 1.2);
+              b.damage(-rel * 1.6);
+              if (b.type === "police" && a.driver === "player") game.police.crime(0.4);
+            }
+          }
+        }
+    }
+  // Running people over.
+  for (const v of physical) {
+    if (Math.abs(v.speed) < 3) continue;
+    for (const p of [...game.peds.near(v.x, v.z, 6)]) {
+      if (v.circles().some(([cx, cz]) => Math.hypot(p.x - cx, p.z - cz) < v.radius + 0.35)) {
+        if (v.driver === "player") game.peds.kill(p, v.vx, v.vz);
+        else p.panic = 2;
+      }
+    }
+  }
+  // Trains do not stop for anything.
+  const rail = game.railway;
+  for (const v of game.vehicles) {
+    if (v.wrecked) continue;
+    const h = rail.hit(v.x, v.z, v.radius + 0.4, v.y);
+    if (h) {
+      const sx = -h.fz,
+        sz = h.fx,
+        side = Math.sign(h.side) || 1;
+      v.x += sx * side * 1.5;
+      v.z += sz * side * 1.5;
+      v.vx = sx * side * 8 + h.fx * 6;
+      v.vz = sz * side * 8 + h.fz * 6;
+      v.damage(1000);
+    }
+  }
+  if (!player.vehicle && rail.hit(player.x, player.z, 0.4, player.y)) player.hurt(1000);
+  for (const p of [...game.peds.list]) if (rail.hit(p.x, p.z, 0.4)) game.peds.kill(p);
+  // Busted: police right next to you while you're slow or on foot.
+  if (game.police.stars > 0) {
+    const pos = player.position,
+      slow = !player.vehicle || Math.abs(player.vehicle.speed) < 1.5;
+    const near = game.police.cars.some((c) => Math.hypot(c.x - pos[0], c.z - pos[2]) < (player.vehicle ? 7.5 : 3.5) && Math.abs(c.speed) < 4);
+    game.bustTimer = slow && near ? (game.bustTimer || 0) + dt : 0;
+    if (game.bustTimer > 1.2) respawn("BUSTED", -Math.min(game.cash, 500));
+  }
+}
+
+function respawn(word, penalty) {
+  const el = $("#bigText");
+  el.textContent = word;
+  el.hidden = false;
+  game.paused = true;
+  setTimeout(() => {
+    el.hidden = true;
+    const player = game.player;
+    if (player.vehicle) player.exit();
+    player.vehicle = null;
+    player.mesh.visible = true;
+    player.health = 100;
+    player.x = game.home[0];
+    player.z = game.home[1];
+    player.y = game.world.terrain.heightAt(player.x, player.z);
+    addCash(penalty, word === "BUSTED" ? "fine" : "hospital");
+    game.police.clear();
+    game.missions.fail("");
+    game.view.snap(player.position);
+    game.paused = false;
+  }, 2200);
+}
+
+function updateHud() {
+  const player = game.player,
+    [x, y, z] = player.position,
+    v = player.vehicle;
+  street = game.world.streetAt(x, z);
+  let best = Infinity;
+  for (const p of DISTRICTS()) {
+    const d = Math.hypot(p.position[0] - x, p.position[1] - z);
+    if (d < best) {
+      best = d;
+      area = p.name;
+    }
+  }
+  $("#street").textContent = street;
+  $("#area").textContent = area;
+  $("#elevation").textContent = `${y.toFixed(0)} m above sea level`;
+  $("#cash").textContent = `$${game.cash.toLocaleString()}`;
+  $("#stars").textContent = "★".repeat(game.police.stars) + "☆".repeat(4 - game.police.stars);
+  $("#health").style.width = `${player.health}%`;
+  $("#speed").textContent = v ? `${Math.round(Math.abs(v.speed) * 2.237)}` : "—";
+  $("#vehicleHealth").style.width = v ? `${Math.max(0, (v.health / (v.type === "bus" ? 300 : 100)) * 100)}%` : "0%";
+  $("#speedo").classList.toggle("on-foot", !v);
+  const m = game.missions;
+  $("#mission").hidden = !m.text;
+  $("#missionText").textContent = m.text || "";
+  $("#missionTimer").textContent = m.timeLeft > 0 ? `${Math.floor(m.timeLeft / 60)}:${String(Math.floor(m.timeLeft % 60)).padStart(2, "0")}` : "";
+  const prompt = !v && game.vehicles.some((c) => !c.wrecked && Math.hypot(c.x - player.x, c.z - player.z) < c.spec.length / 2 + 3);
+  $("#prompt").hidden = !prompt;
+}
+
+init().catch((error) => {
+  console.error(error);
+  status(`Could not load Exeter: ${error.message}`);
+});
+export { game, project };

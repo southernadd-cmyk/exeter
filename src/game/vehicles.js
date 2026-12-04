@@ -1,0 +1,296 @@
+import * as THREE from "three";
+import { VEHICLE_TYPES, vehicleMesh, PAINTS } from "./models.js";
+import { pushOut, inWater } from "./collide.js";
+import { surfaceHeight } from "../elevation.js";
+
+const G = 9.81;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+export class Vehicle {
+  constructor(game, type, paint = PAINTS[Math.floor(Math.random() * PAINTS.length)]) {
+    this.game = game;
+    this.type = type;
+    this.spec = VEHICLE_TYPES[type];
+    this.mesh = vehicleMesh(type, paint);
+    this.mesh.rotation.order = "YXZ";
+    game.view.scene.add(this.mesh);
+    this.x = this.z = this.y = 0;
+    this.heading = 0;
+    this.vx = this.vz = 0;
+    this.speed = 0; // signed forward speed
+    this.health = type === "bus" ? 300 : 100;
+    this.driver = "ai";
+    this.ai = null;
+    this.wrecked = false;
+    this.sinking = 0;
+    this.stunned = 0;
+    this.pitch = 0;
+    this.radius = this.spec.width / 2;
+  }
+  get forward() {
+    return [Math.sin(this.heading), -Math.cos(this.heading)];
+  }
+  circles() {
+    const [fx, fz] = this.forward,
+      half = this.spec.length / 2 - this.radius;
+    const n = Math.max(2, Math.ceil((half * 2) / (this.radius * 1.4)) + 1),
+      out = [];
+    for (let i = 0; i < n; i++) {
+      const t = -half + (2 * half * i) / (n - 1);
+      out.push([this.x + fx * t, this.z + fz * t]);
+    }
+    return out;
+  }
+  place(x, z, heading) {
+    this.x = x;
+    this.z = z;
+    this.heading = heading;
+    this.y = surfaceHeight(this.game.world, x, z);
+    this.sync(0);
+  }
+  // Player physics: arcade grip, gravity on hills, collisions that bounce.
+  drive(input, dt) {
+    const world = this.game.world,
+      spec = this.spec;
+    let [fx, fz] = this.forward;
+    const rx = -fz,
+      rz = fx;
+    let vf = this.vx * fx + this.vz * fz,
+      vr = this.vx * rx + this.vz * rz;
+    const top = spec.speed * (this.health < 30 ? 0.6 : 1);
+    if (this.wrecked || this.sinking) input = { throttle: 0, steer: 0, handbrake: true };
+    if (input.throttle > 0) {
+      if (vf < -0.5) vf += 16 * dt;
+      else vf += spec.accel * (1 - Math.max(0, vf) / top) * dt * input.throttle;
+    } else if (input.throttle < 0) {
+      if (vf > 0.5) vf -= 18 * dt;
+      else vf = Math.max(-9, vf - spec.accel * 0.6 * dt);
+    } else vf -= Math.sign(vf) * Math.min(Math.abs(vf), (0.6 + Math.abs(vf) * 0.12) * dt);
+    if (input.handbrake) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 6 * dt);
+    // Exeter is hilly: gravity along the slope.
+    const slope = world.terrain.slope(this.x, this.z, fx, fz);
+    vf -= G * Math.max(-0.3, Math.min(0.3, slope)) * dt * 0.8;
+    const grip = input.handbrake ? 1.2 : 9;
+    vr *= Math.exp(-grip * dt);
+    const steerRate = 2.4 * Math.min(1, Math.abs(vf) / 5) * (1 - Math.min(0.55, Math.abs(vf) / 90));
+    this.heading = wrap(this.heading + input.steer * steerRate * Math.sign(vf || 1) * dt);
+    [fx, fz] = this.forward;
+    const nrx = -fz,
+      nrz = fx;
+    this.vx = fx * vf + nrx * vr;
+    this.vz = fz * vf + nrz * vr;
+    this.integrate(dt);
+  }
+  integrate(dt) {
+    const world = this.game.world;
+    const steps = Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / 0.5));
+    let impact = 0;
+    for (let s = 0; s < steps; s++) {
+      this.x += (this.vx * dt) / steps;
+      this.z += (this.vz * dt) / steps;
+      let px = 0,
+        pz = 0;
+      for (const [cx, cz] of this.circles()) {
+        const r = pushOut(world, cx, cz, this.radius, { y: this.y });
+        if (r.hit) {
+          px += r.px;
+          pz += r.pz;
+        }
+      }
+      if (px || pz) {
+        this.x += px;
+        this.z += pz;
+        const l = Math.hypot(px, pz),
+          nx = px / l,
+          nz = pz / l,
+          vn = this.vx * nx + this.vz * nz;
+        if (vn < 0) {
+          impact = Math.max(impact, -vn);
+          this.vx -= nx * vn * 1.35;
+          this.vz -= nz * vn * 1.35;
+          this.vx *= 0.8;
+          this.vz *= 0.8;
+        }
+      }
+    }
+    if (impact > 4) {
+      this.damage(impact * (impact > 12 ? 3 : 1.4));
+      this.game.events.emit("crash", { vehicle: this, impact });
+    }
+    const ground = surfaceHeight(world, this.x, this.z, this.y);
+    if (!this.sinking && ground < world.terrain.heightAt(this.x, this.z) + 0.3 && inWater(world, this.x, this.z)) {
+      this.sinking = 0.01;
+      this.game.events.emit("splash", { vehicle: this });
+    }
+    if (this.sinking) {
+      this.sinking += dt;
+      this.vx *= Math.exp(-2 * dt);
+      this.vz *= Math.exp(-2 * dt);
+      this.y = ground - Math.min(3.5, this.sinking * 0.9);
+    } else this.y = ground;
+    const [fx, fz] = this.forward;
+    this.speed = this.vx * fx + this.vz * fz;
+    this.sync(dt);
+  }
+  damage(amount) {
+    if (this.wrecked) return;
+    this.health -= amount;
+    if (this.health <= 0) this.explode();
+  }
+  explode() {
+    this.wrecked = true;
+    this.health = 0;
+    this.mesh.material.color.set(0x222222);
+    this.game.events.emit("explode", { vehicle: this });
+  }
+  sync(dt) {
+    const [fx, fz] = this.forward,
+      half = this.spec.length / 2;
+    const world = this.game.world;
+    if (!this.sinking) {
+      const front = surfaceHeight(world, this.x + fx * half, this.z + fz * half, this.y),
+        back = surfaceHeight(world, this.x - fx * half, this.z - fz * half, this.y);
+      const target = Math.atan2(front - back, this.spec.length);
+      this.pitch += (target - this.pitch) * Math.min(1, dt * 10 || 1);
+    }
+    this.mesh.position.set(this.x, this.y, this.z);
+    this.mesh.rotation.set(this.pitch, -this.heading, 0);
+  }
+  dispose() {
+    this.game.view.scene.remove(this.mesh);
+    this.mesh.material.dispose();
+  }
+}
+
+// Traffic follows the mapped road graph on the left (UK), obeys one-way
+// streets and roundabout direction, and brakes for anything ahead.
+export class Traffic {
+  constructor(game, network) {
+    this.game = game;
+    this.net = network;
+    this.cars = [];
+    this.target = 34;
+    this.timer = 0;
+    this.lanes = new Map();
+  }
+  lane(edge) {
+    if (edge.oneway) return 0;
+    return Math.min(edge.width / 4, 1.9);
+  }
+  pose(car) {
+    const { edge, s } = car.ai;
+    const p = this.net.at(edge, s),
+      off = this.lane(edge);
+    // Left of travel direction: (dz, -dx).
+    return { x: p.x + p.dz * off, z: p.z - p.dx * off, y: p.y, heading: Math.atan2(p.dx, -p.dz) };
+  }
+  typeFor(edge) {
+    const r = Math.random(),
+      major = ["primary", "secondary", "trunk", "tertiary"].includes(edge.tags.highway);
+    if (major && r < 0.1) return "bus";
+    if (r < 0.14) return "taxi";
+    if (r < 0.26) return "van";
+    if (r < 0.32) return "sports";
+    if (r < 0.65) return "hatch";
+    return "saloon";
+  }
+  spawn(edge, s, type = this.typeFor(edge)) {
+    const car = new Vehicle(this.game, type);
+    car.ai = { edge, s, next: null, wait: 0, cruise: 0.85 + Math.random() * 0.25 };
+    car.speed = 0;
+    const p = this.pose(car);
+    car.place(p.x, p.z, p.heading);
+    this.cars.push(car);
+    this.game.vehicles.push(car);
+    return car;
+  }
+  remove(car) {
+    car.dispose();
+    this.cars.splice(this.cars.indexOf(car), 1);
+    const i = this.game.vehicles.indexOf(car);
+    if (i >= 0) this.game.vehicles.splice(i, 1);
+  }
+  update(dt, focus) {
+    this.timer -= dt;
+    if (this.timer <= 0) {
+      this.timer = 0.4;
+      for (const car of [...this.cars])
+        if (car.driver !== "player" && Math.hypot(car.x - focus[0], car.z - focus[1]) > 460) this.remove(car);
+      let attempts = 6;
+      while (this.cars.filter((c) => c.driver === "ai").length < this.target && attempts-- > 0) {
+        const a = Math.random() * Math.PI * 2,
+          d = 170 + Math.random() * 230;
+        const hit = this.net.closest(focus[0] + Math.cos(a) * d, focus[1] + Math.sin(a) * d, 60, (e) => e.length > 12);
+        if (!hit) continue;
+        const pos = this.net.at(hit.edge, hit.s);
+        if (Math.hypot(pos.x - focus[0], pos.z - focus[1]) < 140) continue;
+        if (this.cars.some((c) => Math.hypot(c.x - pos.x, c.z - pos.z) < 12)) continue;
+        this.spawn(hit.edge, hit.s);
+      }
+    }
+    for (const car of this.cars) if (car.driver === "ai" && !car.wrecked) this.drive(car, dt);
+  }
+  drive(car, dt) {
+    const ai = car.ai;
+    if (car.stunned > 0) {
+      car.stunned -= dt;
+      car.speed = 0;
+      return;
+    }
+    if (!ai.next) ai.next = this.net.next(ai.edge);
+    const limit = Math.min(ai.edge.speed * ai.cruise, car.spec.speed * 0.5);
+    let target = limit;
+    // Slow for the corner at the end of this edge.
+    const remaining = ai.edge.length - ai.s;
+    if (ai.next && remaining < 25) {
+      const a = this.net.at(ai.edge, ai.edge.length),
+        b = this.net.at(ai.next, Math.min(4, ai.next.length));
+      const dot = a.dx * b.dx + a.dz * b.dz;
+      const corner = dot > 0.9 ? limit : dot > 0.3 ? 7 : dot > -0.5 ? 4.5 : 3;
+      target = Math.min(target, corner + remaining * 0.35);
+    }
+    // Brake for anything ahead in our path.
+    const [fx, fz] = car.forward,
+      rx = -fz,
+      rz = fx;
+    const look = 5 + car.spec.length / 2 + Math.max(0, car.speed) * 1.1;
+    let blocked = Infinity;
+    const check = (x, z, w) => {
+      const dx = x - car.x,
+        dz = z - car.z,
+        along = dx * fx + dz * fz,
+        side = Math.abs(dx * rx + dz * rz);
+      if (along > 0.5 && along < look && side < 1.4 + w) blocked = Math.min(blocked, along);
+    };
+    for (const other of this.game.vehicles)
+      if (other !== car && Math.abs(other.x - car.x) < 30 && Math.abs(other.z - car.z) < 30)
+        check(other.x, other.z, other.spec.width / 2);
+    const player = this.game.player;
+    if (!player.vehicle) check(player.x, player.z, 0.3);
+    for (const ped of this.game.peds.near(car.x, car.z, 20)) check(ped.x, ped.z, 0.3);
+    if (blocked < Infinity) {
+      const gap = blocked - car.spec.length / 2 - 2.5;
+      target = Math.min(target, Math.max(0, gap * 0.8));
+      ai.wait += target < 0.5 ? dt : 0;
+      if (ai.wait > 6 && Math.random() < dt) car.mesh.userData.honk = true;
+    } else ai.wait = 0;
+    const rate = target > car.speed ? car.spec.accel * 0.5 : 9;
+    car.speed += Math.sign(target - car.speed) * Math.min(Math.abs(target - car.speed), rate * dt);
+    ai.s += car.speed * dt;
+    while (ai.s > ai.edge.length) {
+      ai.s -= ai.edge.length;
+      ai.edge = ai.next || ai.edge.twin || ai.edge;
+      ai.next = this.net.next(ai.edge);
+    }
+    const p = this.pose(car);
+    const dh = wrap(p.heading - car.heading);
+    car.heading = wrap(car.heading + dh * Math.min(1, dt * 8));
+    car.x += (p.x - car.x) * Math.min(1, dt * 10);
+    car.z += (p.z - car.z) * Math.min(1, dt * 10);
+    car.y = p.y;
+    car.vx = fx * car.speed;
+    car.vz = fz * car.speed;
+    car.sync(dt);
+  }
+}
+export { wrap };

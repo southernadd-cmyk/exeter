@@ -1,0 +1,159 @@
+import * as THREE from "three";
+import { personGeometry } from "./models.js";
+import { SpatialIndex } from "../geo.js";
+import { pushOut } from "./collide.js";
+
+const SHIRTS = [0xc0392b, 0x2e86c1, 0xf1c40f, 0x27ae60, 0xe67e22, 0x8e44ad, 0xecf0f1, 0x34495e, 0xd35400, 0x16a085];
+const MAX = 140;
+
+// Pedestrians walk the mapped footways and the pavements beside roads.
+export class Pedestrians {
+  constructor(game, network) {
+    this.game = game;
+    this.net = network;
+    this.list = [];
+    this.target = 70;
+    this.timer = 0;
+    this.material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.mesh = new THREE.InstancedMesh(personGeometry(), this.material, MAX);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
+    this.mesh.castShadow = true;
+    this.mesh.frustumCulled = false;
+    game.view.scene.add(this.mesh);
+    this.splats = [];
+    this.splatGeometry = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2);
+    this.splatMaterial = new THREE.MeshBasicMaterial({ color: 0x7a1010, transparent: true, opacity: 0.85, depthWrite: false });
+    this.index = new SpatialIndex(32);
+    this.dummy = new THREE.Object3D();
+  }
+  offset(edge) {
+    const road = !["footway", "path", "pedestrian", "steps", "cycleway"].includes(edge.tags.highway);
+    return road ? edge.width / 2 + 1.5 : 0.5;
+  }
+  pose(p) {
+    const q = this.net.at(p.edge, p.s),
+      off = this.offset(p.edge) * p.side;
+    return { x: q.x + q.dz * off, z: q.z - q.dx * off, heading: Math.atan2(q.dx, -q.dz) };
+  }
+  spawn(edge, s) {
+    const p = {
+      edge,
+      s,
+      side: Math.random() < 0.5 ? -1 : 1,
+      speed: 1.1 + Math.random() * 0.6,
+      color: new THREE.Color(SHIRTS[Math.floor(Math.random() * SHIRTS.length)]),
+      x: 0,
+      z: 0,
+      y: 0,
+      heading: 0,
+      phase: Math.random() * 10,
+      panic: 0,
+      free: null, // when fleeing or knocked off the path: free movement
+      bounds: [0, 0, 0, 0],
+    };
+    Object.assign(p, this.pose(p));
+    this.list.push(p);
+    return p;
+  }
+  spawnFree(x, z) {
+    const hit = this.net.closest(x, z, 40);
+    if (!hit) return null;
+    const p = this.spawn(hit.edge, hit.s);
+    p.x = x;
+    p.z = z;
+    p.free = true;
+    return p;
+  }
+  near(x, z, r) {
+    return this.index.query([x - r, z - r, x + r, z + r]);
+  }
+  kill(p, vx = 0, vz = 0) {
+    this.list.splice(this.list.indexOf(p), 1);
+    const splat = new THREE.Mesh(this.splatGeometry, this.splatMaterial);
+    splat.position.set(p.x + vx * 0.05, this.game.world.terrain.heightAt(p.x, p.z) + 0.06, p.z + vz * 0.05);
+    splat.scale.setScalar(0.8 + Math.random() * 0.6);
+    this.game.view.scene.add(splat);
+    this.splats.push({ mesh: splat, age: 0 });
+    this.game.events.emit("pedKilled", { ped: p });
+  }
+  update(dt, focus) {
+    const world = this.game.world;
+    this.timer -= dt;
+    if (this.timer <= 0) {
+      this.timer = 0.5;
+      this.list = this.list.filter((p) => Math.hypot(p.x - focus[0], p.z - focus[1]) < 260);
+      let attempts = 10;
+      while (this.list.length < this.target && attempts-- > 0) {
+        const a = Math.random() * Math.PI * 2,
+          d = 60 + Math.random() * 170;
+        const hit = this.net.closest(focus[0] + Math.cos(a) * d, focus[1] + Math.sin(a) * d, 40, (e) => e.length > 6);
+        if (hit) this.spawn(hit.edge, hit.s);
+      }
+    }
+    const player = this.game.player;
+    const threat = player.vehicle && Math.abs(player.vehicle.speed) > 6 ? player.vehicle : null;
+    this.index = new SpatialIndex(32);
+    for (const p of this.list) {
+      p.phase += dt * p.speed * 4;
+      if (threat) {
+        const d = Math.hypot(p.x - threat.x, p.z - threat.z);
+        if (d < 14) p.panic = 3;
+      }
+      if (p.panic > 0) {
+        p.panic -= dt;
+        const src = threat || player;
+        let dx = p.x - src.x,
+          dz = p.z - src.z;
+        const l = Math.hypot(dx, dz) || 1;
+        dx /= l;
+        dz /= l;
+        const r = pushOut(world, p.x + dx * 4.5 * dt, p.z + dz * 4.5 * dt, 0.3, { water: true });
+        p.x = r.x;
+        p.z = r.z;
+        p.heading = Math.atan2(dx, -dz);
+        p.free = true;
+        p.phase += dt * 10;
+      } else if (p.free) {
+        // Walk back onto the nearest path.
+        const hit = this.net.closest(p.x, p.z, 30);
+        if (hit) {
+          p.edge = hit.edge;
+          p.s = hit.s;
+          p.free = null;
+        }
+      } else {
+        p.s += p.speed * dt;
+        if (p.s > p.edge.length) {
+          p.s -= p.edge.length;
+          p.edge = this.net.next(p.edge) || p.edge.twin || p.edge;
+          if (Math.random() < 0.15) p.side = -p.side;
+        }
+        const q = this.pose(p);
+        p.x += (q.x - p.x) * Math.min(1, dt * 6);
+        p.z += (q.z - p.z) * Math.min(1, dt * 6);
+        p.heading = q.heading;
+      }
+      p.y = world.terrain.heightAt(p.x, p.z);
+      p.bounds = [p.x, p.z, p.x, p.z];
+      this.index.add(p);
+    }
+    for (const s of this.splats) s.age += dt;
+    while (this.splats.length && (this.splats[0].age > 60 || this.splats.length > 30)) {
+      const s = this.splats.shift();
+      this.game.view.scene.remove(s.mesh);
+    }
+    const d = this.dummy;
+    this.list.forEach((p, i) => {
+      if (i >= MAX) return;
+      d.position.set(p.x, p.y + Math.abs(Math.sin(p.phase)) * 0.08, p.z);
+      d.rotation.set(0, -p.heading, Math.sin(p.phase) * 0.06);
+      d.scale.setScalar(1);
+      d.updateMatrix();
+      this.mesh.setMatrixAt(i, d.matrix);
+      this.mesh.setColorAt(i, p.color);
+    });
+    this.mesh.count = Math.min(MAX, this.list.length);
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}

@@ -186,88 +186,42 @@
       "locationLabel": "Magdalen Road"
     }
   ],
-  "flood": {
-    "depthFeet": 12,
-    "depthMetres": 3.6576000000000004,
-    "terrain": "Uniform depth over the flat game terrain"
+  "elevation": {
+    "source": "Environment Agency LIDAR Composite DTM 1m and Last Return DSM 1m (2022), Open Government Licence v3.0",
+    "terrainMetresAOD": [
+      1.5,
+      114.3
+    ],
+    "gridMetres": 4,
+    "buildingsMeasured": 16160,
+    "treesMeasured": 824,
+    "landmarkLevels": [
+      {
+        "name": "Exeter Cathedral",
+        "groundAOD": 36.25,
+        "roofAboveGround": 38.37
+      },
+      {
+        "name": "Guildhall",
+        "groundAOD": 41.35,
+        "roofAboveGround": 12.88
+      },
+      {
+        "name": "Exeter St Davids Railway Station",
+        "groundAOD": 11.45,
+        "roofAboveGround": 12.35
+      },
+      {
+        "name": "The Custom House",
+        "groundAOD": 7.85,
+        "roofAboveGround": 10.23
+      }
+    ]
   },
-  "boatLaunchPoints": [
-    {
-      "name": "Exeter College",
-      "coordinate": [
-        -3.538460810108212,
-        50.72786558883483
-      ],
-      "locationLabel": "Hele Road"
-    },
-    {
-      "name": "Cathedral Close",
-      "coordinate": [
-        -3.5307382155852425,
-        50.722894867692865
-      ],
-      "locationLabel": "Cathedral Green"
-    },
-    {
-      "name": "High Street",
-      "coordinate": [
-        -3.5311946048624425,
-        50.723508915381764
-      ],
-      "locationLabel": "High Street"
-    },
-    {
-      "name": "Northernhay Gardens",
-      "coordinate": [
-        -3.53072797777111,
-        50.72654034328036
-      ],
-      "locationLabel": "Northernhay Gardens"
-    },
-    {
-      "name": "St David’s",
-      "coordinate": [
-        -3.5431473,
-        50.7290892
-      ],
-      "locationLabel": "Kingdom Mews"
-    },
-    {
-      "name": "St Sidwell’s",
-      "coordinate": [
-        -3.523579071825079,
-        50.72740153741932
-      ],
-      "locationLabel": "Sidwell Street"
-    },
-    {
-      "name": "The Quayside",
-      "coordinate": [
-        -3.5315822540033133,
-        50.71894851106567
-      ],
-      "locationLabel": "Quay Hill"
-    },
-    {
-      "name": "St Thomas",
-      "coordinate": [
-        -3.5468234,
-        50.7149242
-      ],
-      "locationLabel": "Cowick Street"
-    },
-    {
-      "name": "St Leonard’s",
-      "coordinate": [
-        -3.519602037136547,
-        50.721108853682
-      ],
-      "locationLabel": "Magdalen Road"
-    }
-  ],
   "limits": [
     "Map completeness and positional accuracy have not been certified against a ground survey.",
-    "Heights, roof designs, unrecorded widths, surface details and tree crown sizes are estimates.",
-    "Terrain is flat. The uniform twelve-foot flood is a fictional game setting, not a hydrological model."
+    "Building heights are LIDAR roof levels (95th percentile of the surface model inside each footprint); buildings built after the survey, or too small to measure, use tag-based estimates.",
+    "Roof forms, unrecorded widths, surface details and facades are estimates.",
+    "The terrain grid is 4 m; bridge decks and tunnel grades are interpolated between their mapped ends."
   ]
 }

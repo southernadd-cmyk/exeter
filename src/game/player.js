@@ -1,0 +1,111 @@
+import * as THREE from "three";
+import { personGeometry } from "./models.js";
+import { pushOut, inWater } from "./collide.js";
+import { surfaceHeight } from "../elevation.js";
+import { wrap } from "./vehicles.js";
+
+export class Player {
+  constructor(game, x, z) {
+    this.game = game;
+    this.x = x;
+    this.z = z;
+    this.y = game.world.terrain.heightAt(x, z);
+    this.heading = 0;
+    this.vehicle = null;
+    this.health = 100;
+    this.mesh = new THREE.Mesh(personGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffd23f }));
+    this.mesh.castShadow = true;
+    game.view.scene.add(this.mesh);
+    this.phase = 0;
+    this.dead = 0;
+  }
+  get position() {
+    return this.vehicle ? [this.vehicle.x, this.vehicle.y, this.vehicle.z] : [this.x, this.y, this.z];
+  }
+  enterNearest() {
+    let best = null,
+      bestD = 3.5;
+    for (const v of this.game.vehicles) {
+      if (v.wrecked || v.sinking) continue;
+      const d = Math.hypot(v.x - this.x, v.z - this.z) - v.spec.length / 2;
+      if (d < bestD) {
+        bestD = d;
+        best = v;
+      }
+    }
+    if (!best) return false;
+    if (best.driver === "ai" && best.ai) {
+      // Carjacking: the driver gets out and runs.
+      const ped = this.game.peds.spawnFree(best.x - Math.cos(best.heading) * 2, best.z - Math.sin(best.heading) * 2);
+      if (ped) ped.panic = 4;
+      this.game.events.emit("carjack", { vehicle: best });
+    }
+    best.driver = "player";
+    best.ai = null;
+    this.vehicle = best;
+    this.mesh.visible = false;
+    return true;
+  }
+  exit() {
+    const v = this.vehicle;
+    if (!v) return;
+    if (Math.abs(v.speed) > 8) return;
+    const [fx, fz] = v.forward;
+    // Get out on the driver's side (right-hand drive).
+    let x = v.x - fz * (v.spec.width / 2 + 0.7),
+      z = v.z + fx * (v.spec.width / 2 + 0.7);
+    const r = pushOut(this.game.world, x, z, 0.35, { water: true });
+    this.x = r.x;
+    this.z = r.z;
+    this.heading = v.heading;
+    v.driver = null;
+    v.vx *= 0.3;
+    v.vz *= 0.3;
+    this.vehicle = null;
+    this.mesh.visible = true;
+  }
+  update(input, dt) {
+    const world = this.game.world;
+    if (this.vehicle) {
+      const v = this.vehicle;
+      v.drive(input, dt);
+      if (v.sinking > 2.5 || (v.wrecked && v.sinking)) {
+        this.exit();
+        this.x = v.x;
+        this.z = v.z;
+      }
+      if (v.wrecked && !v.sinking) {
+        this.vehicle = null;
+        this.mesh.visible = true;
+        this.x = v.x + 2.5;
+        this.z = v.z;
+        this.hurt(60);
+      }
+      return;
+    }
+    // On foot: screen-relative movement, run with Shift.
+    let mx = input.x,
+      mz = input.z;
+    const l = Math.hypot(mx, mz);
+    if (l > 0) {
+      mx /= l;
+      mz /= l;
+      const speed = input.run ? 7 : 3.2;
+      const slope = world.terrain.slope(this.x, this.z, mx, mz);
+      const s = speed * (1 - Math.max(0, slope) * 1.5);
+      const r = pushOut(world, this.x + mx * s * dt, this.z + mz * s * dt, 0.35, { water: true, y: this.y });
+      this.x = r.x;
+      this.z = r.z;
+      const target = Math.atan2(mx, -mz);
+      this.heading = wrap(this.heading + wrap(target - this.heading) * Math.min(1, dt * 14));
+      this.phase += dt * s * 3;
+    }
+    this.y = surfaceHeight(world, this.x, this.z, this.y);
+    if (inWater(world, this.x, this.z) && this.y < world.terrain.heightAt(this.x, this.z) + 0.5) this.hurt(dt * 20);
+    this.mesh.position.set(this.x, this.y + Math.abs(Math.sin(this.phase)) * 0.1, this.z);
+    this.mesh.rotation.set(0, -this.heading, 0);
+  }
+  hurt(n) {
+    this.health = Math.max(0, this.health - n);
+  }
+}
