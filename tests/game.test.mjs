@@ -63,3 +63,52 @@ test("traffic graph respects one-way streets and is mostly connected", () => {
   const walk = new Network(world.roads.filter((f) => canWalk(f.tags)), { oneways: false });
   assert.ok(walk.edges.length > net.edges.length);
 });
+
+test("junction controls attach to the traffic graph and lights alternate", async () => {
+  const { Junctions } = await import("../src/game/junctions.js");
+  const drive = new Network(world.roads.filter((f) => canDrive(f.tags)));
+  const data = JSON.parse(read("../public/data/junctions.json"));
+  const j = new Junctions({ drive }, data);
+  const kinds = {};
+  for (const s of j.stops) kinds[s.kind] = (kinds[s.kind] || 0) + 1;
+  assert.ok(kinds.signal > 150 && kinds.zebra > 40 && kinds.give > 10 && kinds.rail > 0, JSON.stringify(kinds));
+  // Directional signals only stop traffic travelling the tagged way.
+  for (const s of j.stops) {
+    const dir = s.node.tags["traffic_signals:direction"];
+    if (dir === "forward") assert.ok(s.edge.forward);
+    if (dir === "backward") assert.ok(!s.edge.forward);
+    assert.ok(s.s >= 0 && s.s <= s.edge.length);
+  }
+  // At a two-phase junction the crossing approaches are never green together.
+  const c = j.controllers.find((c) => c.phases.size === 2 && c.cycle.length === 6);
+  const a = c.stops.find((s) => s.phase === 0),
+    b = c.stops.find((s) => s.phase === 1);
+  let sawGreen = [false, false];
+  for (let t = 0; t < 60; t += 0.5) {
+    j.update(0.5);
+    const la = j.light(a),
+      lb = j.light(b);
+    assert.ok(!(la !== "red" && lb !== "red"), `both open at ${t}s`);
+    if (la === "green") sawGreen[0] = true;
+    if (lb === "green") sawGreen[1] = true;
+  }
+  assert.deepEqual(sawGreen, [true, true]);
+});
+
+test("buses run only on mapped bus routes, which form connected corridors", async () => {
+  const { VEHICLE_TYPES, vehicleGeometry, paintFor } = await import("../src/game/models.js");
+  for (const type of Object.keys(VEHICLE_TYPES)) {
+    const g = vehicleGeometry(type, paintFor(type));
+    assert.ok(g.attributes.position.count > 0, type);
+  }
+  const drive = new Network(world.features.filter((f) => f.kind === "road" && canDrive(f.tags)), { oneways: true });
+  const busEdges = drive.edges.filter((e) => e.tags.bus_routes);
+  assert.ok(busEdges.length > 300, `bus route edges: ${busEdges.length}`);
+  // Most bus-route edges lead on to another edge of the same route.
+  let continues = 0;
+  for (const e of busEdges) {
+    const refs = e.tags.bus_routes.split(";");
+    if (e.to.out.some((n) => n !== e.twin && refs.some((r) => (n.tags.bus_routes || "").split(";").includes(r)))) continues++;
+  }
+  assert.ok(continues / busEdges.length > 0.85, `continuing: ${continues}/${busEdges.length}`);
+});

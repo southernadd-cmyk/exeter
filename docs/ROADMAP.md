@@ -6,14 +6,14 @@ Every item that changes the map should say where its data comes from and how it 
 
 ## Phase 0 – Land the current build
 
-- [ ] Commit `feat/gta-exeter`, open the PR, deploy to GitHub Pages.
+- [x] Commit `feat/gta-exeter`, open the PR, deploy to GitHub Pages.
 - [ ] Playtest by hand: car handling, camera height, traffic density, police aggression.
 - [ ] Browser playtest in CI: load, drive, collide, steal a car, get busted.
 
 ## Phase 1 – Accuracy (main focus)
 
 ### Roads and junctions
-- [ ] Traffic signals, pedestrian crossings, give-way and stop lines from OSM nodes (new tags fetch). Traffic obeys them.
+- [x] Traffic signals, pedestrian crossings, give-way and stop lines from OSM nodes (new tags fetch). Traffic obeys them. Level crossings close for trains.
 - [ ] Bus lanes and bus-only gates in the centre; turn restrictions (OSM `restriction` relations).
 - [ ] Per-lane traffic on multi-lane roads (`lanes`, `lanes:forward/backward`), e.g. Western Way and Exe Bridges.
 - [ ] Road markings from real data where mapped (lane arrows, box junctions, zebra crossings).
@@ -41,7 +41,8 @@ Every item that changes the map should say where its data comes from and how it 
 ## Phase 2 – Gameplay (after accuracy)
 
 - [ ] Phone-box mission chains per district; a points target to "finish" the city.
-- [ ] Buses on real routes, taxis, ambulances to the hospital.
+- [x] Today's traffic: 17 original vehicle types in a UK-like mix; buses keep to the 30 mapped bus routes (OSM route relations).
+- [ ] Ambulances driving to the hospital; buses stopping at mapped stops.
 - [ ] Police roadblocks at higher wanted levels; respray garages to clear the wanted level.
 - [ ] Save cash, progress and collected cars.
 

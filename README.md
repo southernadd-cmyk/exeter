@@ -25,6 +25,8 @@ Open `http://127.0.0.1:5173/`.
 Touch screens get a stick and buttons.
 
 - **Traffic** follows the mapped road graph, keeps left, obeys one-way streets and roundabout direction, slows for corners and brakes for anything in front.
+- **Junctions** use the mapped controls: 127 sets of traffic lights phased per junction, signalled and zebra crossings (traffic stops for people on them), give-way and stop signs, mini-roundabouts, and level crossings that close while a train is near. Unmarked junctions give way when joining a bigger road or a roundabout. Run a red in front of the police and they'll come after you.
+- **Vehicles** are today's Exeter: superminis, hatchbacks, SUVs, estates, vans, taxis, bin lorries and ambulances, all original unbranded designs, mixed roughly like UK roads, in the paint colours most common now. Single- and double-decker buses run only on streets with mapped bus routes and keep to their route.
 - **Pedestrians** walk the footways and pavements and run from fast cars.
 - **Trains** run on the mapped track, stop at St David's, Central, St James Park and St Thomas, pass under the hill through St David's and Blackboy tunnels, and reverse at the edge of the map. They don't stop for you.
 - **Pager jobs** send you to one of 209 real named places against the clock; consecutive jobs multiply the pay.
@@ -38,7 +40,8 @@ The map is 3.5 × 3.4 km around the city centre (`50.707–50.738° N`, `3.560�
 | Layer | Source |
 | ----- | ------ |
 | Roads, paths, rail, rivers, parks, building footprints | OpenStreetMap snapshot (16,388 buildings, 6,257 ways) |
-| One-way streets, roundabouts, speed limits, rail service tags | OpenStreetMap tags (`road-tags.json`) |
+| One-way streets, roundabouts, speed limits, bus routes, rail service tags | OpenStreetMap tags and bus route relations (`road-tags.json`) |
+| Traffic lights, crossings, give-way/stop signs, level crossings | OpenStreetMap nodes (`junctions.json`) |
 | Ground elevation, 1–114 m above sea level | Environment Agency LIDAR DTM, 1 m, resampled to 4 m |
 | Building heights | LIDAR surface model minus terrain, measured inside each footprint (16,160 buildings) |
 | Tree heights | LIDAR, for 824 mapped trees |
@@ -49,7 +52,9 @@ The bare-earth model removes bridge decks and runs over the top of tunnels, so m
 
 [docs/map-audit.json](docs/map-audit.json) records the snapshot, counts and landmark levels (the Cathedral stands at 36 m, the Guildhall at 41 m, St David's at 11 m, the Custom House at 8 m).
 
-Not modelled: facades and window layouts, roof detail beyond mapped shape, signals and junction priority, parked-car positions, platform layouts.
+Signal timings are not public, so cycle lengths are typical values, not Exeter's real timings. Stop lines and crossings are drawn where the controls are mapped; other road markings beyond the centre line are not drawn, since OSM doesn't record them.
+
+Not modelled: facades and window layouts, roof detail beyond mapped shape, turn restrictions, bus lanes, parked-car positions, platform layouts.
 
 ## Rebuilding the data
 
@@ -62,6 +67,7 @@ npm run map:landmarks
 npm run map:details
 npm run map:building-tags
 npm run map:roads      # one-way/speed tags via Overpass
+npm run map:junctions  # signals, crossings, give-way via Overpass
 npm run map:elevation  # EA LIDAR via the Defra WCS, ~200 MB cached in .cache/lidar
 npm run map:audit -- --write
 ```

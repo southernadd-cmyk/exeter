@@ -1,13 +1,18 @@
 import * as THREE from "three";
-import { VEHICLE_TYPES, vehicleMesh, PAINTS } from "./models.js";
+import { VEHICLE_TYPES, vehicleMesh, paintFor, pickWeighted } from "./models.js";
 import { pushOut, inWater } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 
 const G = 9.81;
+// Share of each type in ordinary traffic (cars by body style, then vans and taxis).
+const MIX = [
+  ["supermini", 24], ["hatch", 20], ["crossover", 17], ["suv", 9], ["estate", 7], ["saloon", 6],
+  ["mpv", 3], ["sports", 1.5], ["pickup", 1], ["smallvan", 4], ["van", 8], ["taxi", 2.5],
+];
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Vehicle {
-  constructor(game, type, paint = PAINTS[Math.floor(Math.random() * PAINTS.length)]) {
+  constructor(game, type, paint = paintFor(type)) {
     this.game = game;
     this.type = type;
     this.spec = VEHICLE_TYPES[type];
@@ -18,7 +23,8 @@ export class Vehicle {
     this.heading = 0;
     this.vx = this.vz = 0;
     this.speed = 0; // signed forward speed
-    this.health = type === "bus" ? 300 : 100;
+    this.maxHealth = this.spec.health || 100;
+    this.health = this.maxHealth;
     this.driver = "ai";
     this.ai = null;
     this.wrecked = false;
@@ -184,19 +190,32 @@ export class Traffic {
     // Left of travel direction: (dz, -dx).
     return { x: p.x + p.dz * off, z: p.z - p.dx * off, y: p.y, heading: Math.atan2(p.dx, -p.dz) };
   }
+  // Today's mix: buses only on mapped bus routes; otherwise roughly the UK
+  // fleet (DfT licensing statistics: about 1 in 8 vehicles is a van).
   typeFor(edge) {
-    const r = Math.random(),
-      major = ["primary", "secondary", "trunk", "tertiary"].includes(edge.tags.highway);
-    if (major && r < 0.1) return "bus";
-    if (r < 0.14) return "taxi";
-    if (r < 0.26) return "van";
-    if (r < 0.32) return "sports";
-    if (r < 0.65) return "hatch";
-    return "saloon";
+    const tags = edge.tags,
+      r = Math.random();
+    if (tags.bus_routes && r < 0.07) return Math.random() < 0.35 ? "decker" : "bus";
+    if (tags.highway === "residential" && r < 0.015) return "refuse";
+    if (r < 0.004) return "ambulance";
+    return pickWeighted(MIX);
+  }
+  // Buses keep to their route where it continues; others pick at random.
+  nextEdge(car, edge) {
+    const route = car.ai?.route;
+    if (route) {
+      const on = edge.to.out.filter((e) => e !== edge.twin && (e.tags.bus_routes || "").split(";").includes(route));
+      if (on.length) return on[Math.floor(Math.random() * on.length)];
+    }
+    return this.net.next(edge);
   }
   spawn(edge, s, type = this.typeFor(edge)) {
     const car = new Vehicle(this.game, type);
     car.ai = { edge, s, next: null, wait: 0, cruise: 0.85 + Math.random() * 0.25 };
+    if ((type === "bus" || type === "decker") && edge.tags.bus_routes) {
+      const refs = edge.tags.bus_routes.split(";");
+      car.ai.route = refs[Math.floor(Math.random() * refs.length)];
+    }
     car.speed = 0;
     const p = this.pose(car);
     car.place(p.x, p.z, p.heading);
@@ -237,7 +256,7 @@ export class Traffic {
       car.speed = 0;
       return;
     }
-    if (!ai.next) ai.next = this.net.next(ai.edge);
+    if (!ai.next) ai.next = this.nextEdge(car, ai.edge);
     const limit = Math.min(ai.edge.speed * ai.cruise, car.spec.speed * 0.5);
     let target = limit;
     // Slow for the corner at the end of this edge.
@@ -248,6 +267,37 @@ export class Traffic {
       const dot = a.dx * b.dx + a.dz * b.dz;
       const corner = dot > 0.9 ? limit : dot > 0.3 ? 7 : dot > -0.5 ? 4.5 : 3;
       target = Math.min(target, corner + remaining * 0.35);
+    }
+    // Junction controls: lights, give-way, zebra crossings, level crossings.
+    const junctions = this.game.junctions;
+    const stopFor = (distance) => {
+      // Ease to a halt ~1 m before the line.
+      target = Math.min(target, Math.sqrt(2 * 4 * Math.max(0, distance - 1)));
+    };
+    const control = junctions?.ahead(ai.edge, ai.s, ai.next);
+    if (control) {
+      const { stop, distance } = control;
+      if (stop.kind === "give") target = Math.min(target, 3.5 + distance * 0.4);
+      if (stop.kind === "zebra") target = Math.min(target, 6 + distance * 0.5);
+      if (junctions.mustStop(stop, distance, car.speed, car)) {
+        ai.held = (ai.held || 0) + (car.speed < 0.5 ? dt : 0);
+        // A give-way never waits forever: edge out after a while.
+        if (!(stop.kind === "give" && ai.held > 7)) stopFor(distance);
+      } else ai.held = 0;
+    } else if (junctions && ai.next && remaining < 14) {
+      // Unmarked junction: give way when joining a bigger road or a roundabout.
+      const { rank } = junctions;
+      const joiningBigger = rank(ai.next.tags) > rank(ai.edge.tags) + 1;
+      const enteringRoundabout = ai.next.tags.junction === "roundabout" && ai.edge.tags.junction !== "roundabout";
+      const out = ai.edge.to.out.length + ai.edge.to.in.length;
+      if ((joiningBigger || enteringRoundabout) && out > 2) {
+        target = Math.min(target, 3 + remaining * 0.4);
+        const [nx, nz] = ai.edge.points.at(-1);
+        if (remaining < 5 && junctions.traffic(nx, nz, car, 22)) {
+          ai.held = (ai.held || 0) + (car.speed < 0.5 ? dt : 0);
+          if (ai.held < 7) stopFor(remaining - 1.5);
+        } else ai.held = 0;
+      }
     }
     // Brake for anything ahead in our path.
     const [fx, fz] = car.forward,
@@ -264,7 +314,8 @@ export class Traffic {
     };
     for (const other of this.game.vehicles)
       if (other !== car && Math.abs(other.x - car.x) < 30 && Math.abs(other.z - car.z) < 30)
-        check(other.x, other.z, other.spec.width / 2);
+        // Oncoming traffic in the other lane is not in our way.
+        check(other.x, other.z, Math.cos(other.heading - car.heading) < -0.5 ? other.spec.width / 2 - 1.3 : other.spec.width / 2);
     const player = this.game.player;
     if (!player.vehicle) check(player.x, player.z, 0.3);
     for (const ped of this.game.peds.near(car.x, car.z, 20)) check(ped.x, ped.z, 0.3);
@@ -280,7 +331,7 @@ export class Traffic {
     while (ai.s > ai.edge.length) {
       ai.s -= ai.edge.length;
       ai.edge = ai.next || ai.edge.twin || ai.edge;
-      ai.next = this.net.next(ai.edge);
+      ai.next = this.nextEdge(car, ai.edge);
     }
     const p = this.pose(car);
     const dh = wrap(p.heading - car.heading);

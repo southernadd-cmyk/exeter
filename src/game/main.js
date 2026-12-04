@@ -15,6 +15,8 @@ import { Police } from "./police.js";
 import { MapImage, drawMinimap } from "./hud.js";
 import { Missions } from "./missions.js";
 import { Effects } from "./effects.js";
+import { Junctions } from "./junctions.js";
+import { SignalView } from "./signals.js";
 
 const $ = (s) => document.querySelector(s);
 const BASE = import.meta.env.BASE_URL;
@@ -138,7 +140,7 @@ game.addCash = addCash;
 
 async function init() {
   status("Reading the city map…");
-  const [data, landmarks, places, buildingTags, roadTags, elevation, terrain] = await Promise.all([
+  const [data, landmarks, places, buildingTags, roadTags, elevation, terrain, junctionData] = await Promise.all([
     gunzipJson(`${BASE}data/exeter.geojson.gz`),
     json(`${BASE}data/landmarks.geojson`),
     json(`${BASE}data/places.geojson`),
@@ -146,6 +148,7 @@ async function init() {
     json(`${BASE}data/road-tags.json`),
     json(`${BASE}data/elevation.json`),
     loadTerrain(`${BASE}data/terrain.bin.gz`),
+    json(`${BASE}data/junctions.json`),
   ]);
   status("Surveying the hills…");
   await new Promise((r) => setTimeout(r, 0));
@@ -168,6 +171,8 @@ async function init() {
     ),
     { oneways: false },
   );
+  game.junctions = new Junctions(game, junctionData);
+  world.junctionStops = game.junctions.stops;
   status("Building Exeter…");
   await new Promise((r) => setTimeout(r, 0));
   game.view = new CityView($("#city"), world, landmarks);
@@ -177,6 +182,7 @@ async function init() {
   game.railway = new Railway(game, game.rail);
   game.police = new Police(game, game.chaseNet);
   game.effects = new Effects(game);
+  game.signals = new SignalView(game);
   game.home = world.places[0].position;
   game.player = new Player(game, ...game.home);
   game.missions = new Missions(game);
@@ -215,7 +221,7 @@ function setupEvents() {
     game.police.crime(0.7);
   });
   ev.on("carjack", ({ vehicle }) => {
-    message(`Stole a ${vehicle.type === "hatch" ? "hatchback" : vehicle.type}`, 2);
+    message(`Stole ${/^([aeiou]|SUV)/i.test(vehicle.spec.name) ? "an" : "a"} ${vehicle.spec.name}`, 2);
     game.police.crime(vehicle.type === "police" ? 2 : 0.25);
   });
   ev.on("explode", ({ vehicle }) => {
@@ -289,7 +295,8 @@ let last = performance.now(),
   street = "",
   area = "";
 function loop(now, manual = false) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  // Never negative: manual test frames and rAF timestamps can interleave.
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   if (hit("KeyM")) toggleMap();
   if (hit("Escape", "KeyP") && $("#title").hidden) {
@@ -342,7 +349,11 @@ function step(dt) {
       ? { x: touch.x, z: touch.z, run: Math.hypot(touch.x, touch.z) > 0.8 }
       : { x: steer, z: -throttle, run: down("ShiftLeft", "ShiftRight") };
   }
+  game.junctions.update(dt);
+  game.signals.update();
+  const before = player.vehicle ? [player.vehicle.x, player.vehicle.z] : null;
   player.update(input, dt);
+  if (before) redLight(before, player.vehicle);
   const focus = [player.position[0], player.position[2]];
   game.traffic.update(dt, focus);
   game.peds.update(dt, focus);
@@ -355,6 +366,21 @@ function step(dt) {
   game.missions.update(dt);
   game.effects.update(dt);
   if (player.health <= 0) respawn("WASTED", -Math.min(game.cash, 200));
+}
+
+// Driving through a red light in view of the police is a (small) crime.
+function redLight([x0, z0], v) {
+  for (const stop of game.junctions.stops) {
+    if (stop.kind !== "signal" || Math.abs(stop.x - v.x) > 30 || Math.abs(stop.z - v.z) > 30) continue;
+    const a = (x0 - stop.x) * stop.dx + (z0 - stop.z) * stop.dz,
+      b = (v.x - stop.x) * stop.dx + (v.z - stop.z) * stop.dz,
+      side = Math.abs((v.x - stop.x) * stop.dz - (v.z - stop.z) * stop.dx);
+    if (a < 0 && b >= 0 && side < stop.width / 2 + 1.5 && game.junctions.light(stop) === "red") {
+      const seen = game.police.cars.some((c) => Math.hypot(c.x - v.x, c.z - v.z) < 60);
+      message(seen ? "Ran a red light — in front of the police!" : "Ran a red light", 1.5);
+      if (seen) game.police.crime(1);
+    }
+  }
 }
 
 // Vehicle-vehicle, vehicle-pedestrian and train collisions.
@@ -480,7 +506,7 @@ function updateHud() {
   $("#stars").textContent = "★".repeat(game.police.stars) + "☆".repeat(4 - game.police.stars);
   $("#health").style.width = `${player.health}%`;
   $("#speed").textContent = v ? `${Math.round(Math.abs(v.speed) * 2.237)}` : "—";
-  $("#vehicleHealth").style.width = v ? `${Math.max(0, (v.health / (v.type === "bus" ? 300 : 100)) * 100)}%` : "0%";
+  $("#vehicleHealth").style.width = v ? `${Math.max(0, (v.health / v.maxHealth) * 100)}%` : "0%";
   $("#speedo").classList.toggle("on-foot", !v);
   const m = game.missions;
   $("#mission").hidden = !m.text;

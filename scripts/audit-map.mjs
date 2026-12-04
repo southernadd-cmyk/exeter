@@ -158,7 +158,7 @@ const landmarkLevels = checks.map(([name, lo, hi]) => {
   const f = world.features.find((f) => f.kind === "building" && f.tags.name === name);
   assert.ok(f, `Missing landmark ${name}`);
   const ground = elevation.buildings[f.osmId][0];
-  assert.ok(ground >= lo && ground <= hi, `${name} ground ${ground} m outside ${lo}�${hi} m`);
+  assert.ok(ground >= lo && ground <= hi, `${name} ground ${ground} m outside ${lo}–${hi} m`);
   return { name, groundAOD: ground, roofAboveGround: elevation.buildings[f.osmId][2] };
 });
 assert.ok(terrain.min > -1 && terrain.max < 200, "Terrain range implausible");
@@ -199,5 +199,5 @@ if (process.argv.includes("--write"))
     JSON.stringify(report, null, 2) + "\n",
   );
 console.log(
-  `Map audit passed: ${data.features.length.toLocaleString("en-GB")} features; ${counts.building.toLocaleString("en-GB")} building footprints; ${world.surveyedBuildings.toLocaleString("en-GB")} LIDAR-measured heights; terrain ${terrain.min.toFixed(0)}�${terrain.max.toFixed(0)} m AOD; ${report.extentMetres.join(" × ")} m.`,
+  `Map audit passed: ${data.features.length.toLocaleString("en-GB")} features; ${counts.building.toLocaleString("en-GB")} building footprints; ${world.surveyedBuildings.toLocaleString("en-GB")} LIDAR-measured heights; terrain ${terrain.min.toFixed(0)}–${terrain.max.toFixed(0)} m AOD; ${report.extentMetres.join(" × ")} m.`,
 );

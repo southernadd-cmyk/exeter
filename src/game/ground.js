@@ -119,17 +119,6 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    // Double yellow lines along city-centre streets.
-    if (["primary", "secondary", "tertiary"].includes(f.tags.highway)) {
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.strokeStyle = "#d9b33a";
-        ctx.lineWidth = 0.1;
-        offsetLine(ctx, f.points, side * (f.width / 2 - 0.35));
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
   };
   for (const { roads, rails } of transportLayers(visible)) {
     for (const f of roads.filter((f) => !foot(f))) casing(f);
@@ -138,6 +127,7 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     for (const f of roads) markings(f);
     for (const f of rails) drawRail(ctx, f);
   }
+  junctionMarkings(ctx, world, tx * size - 10, tz * size - 10, (tx + 1) * size + 10, (tz + 1) * size + 10);
   for (const f of features.filter((f) => f.kind === "barrier" || f.kind === "treeRow")) {
     line(ctx, f.points);
     ctx.strokeStyle =
@@ -201,4 +191,76 @@ function offsetLine(ctx, points, d) {
       z = points[i][1] - (dx / l) * d;
     i ? ctx.lineTo(x, z) : ctx.moveTo(x, z);
   }
+}
+
+// Stop lines, give-way lines and crossings at the mapped junction controls.
+function junctionMarkings(ctx, world, x0, z0, x1, z1) {
+  const drawn = new Set();
+  for (const s of world.junctionStops || []) {
+    if (s.x < x0 || s.x > x1 || s.z < z0 || s.z > z1) continue;
+    const half = s.width / 2,
+      lx = s.dz,
+      lz = -s.dx; // left of travel
+    const across = (cx, cz, from, to) => {
+      ctx.beginPath();
+      ctx.moveTo(cx + lx * from, cz + lz * from);
+      ctx.lineTo(cx + lx * to, cz + lz * to);
+    };
+    // Two-way roads: the line spans our (left) half only.
+    const far = s.oneway ? -half : 0;
+    ctx.lineCap = "butt";
+    if (s.kind === "signal") {
+      across(s.x, s.z, far, half);
+      ctx.strokeStyle = "#f2f0e6";
+      ctx.lineWidth = 0.3;
+      ctx.stroke();
+    } else if (s.kind === "give") {
+      for (const back of [0, 0.6]) {
+        across(s.x - s.dx * back, s.z - s.dz * back, far, half);
+        ctx.strokeStyle = "#f2f0e6";
+        ctx.lineWidth = 0.2;
+        ctx.setLineDash([0.6, 0.3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      // The give-way triangle.
+      const cx = s.x - s.dx * 4 + lx * half * 0.5,
+        cz = s.z - s.dz * 4 + lz * half * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(cx + s.dx * 1.2, cz + s.dz * 1.2);
+      ctx.lineTo(cx - s.dx * 1.2 + lx * 0.6, cz - s.dz * 1.2 + lz * 0.6);
+      ctx.lineTo(cx - s.dx * 1.2 - lx * 0.6, cz - s.dz * 1.2 - lz * 0.6);
+      ctx.closePath();
+      ctx.lineWidth = 0.15;
+      ctx.stroke();
+    }
+    // The crossing itself, drawn once across the full width at the node.
+    const node = s.node;
+    if (drawn.has(node) || !(s.kind === "zebra" || (s.kind === "signal" && node.tags.highway === "crossing") || node.tags.crossing === "traffic_signals"))
+      continue;
+    drawn.add(node);
+    const [nx, nz] = node.p;
+    if (s.kind === "zebra" && node.tags.crossing === "zebra") {
+      // Black-and-white stripes running with the traffic.
+      for (let o = -half + 0.25; o < half; o += 1) {
+        ctx.beginPath();
+        ctx.moveTo(nx + lx * o - s.dx * 1.5, nz + lz * o - s.dz * 1.5);
+        ctx.lineTo(nx + lx * o + s.dx * 1.5, nz + lz * o + s.dz * 1.5);
+        ctx.strokeStyle = "#f4f2ea";
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+    } else {
+      // Signalled or plain marked crossing: two lines of studs.
+      for (const d of [-1.3, 1.3]) {
+        across(nx + s.dx * d, nz + s.dz * d, -half, half);
+        ctx.strokeStyle = "#e8e6dc";
+        ctx.lineWidth = 0.18;
+        ctx.setLineDash([0.25, 0.35]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  }
+  ctx.lineCap = "round";
 }
