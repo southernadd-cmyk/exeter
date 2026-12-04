@@ -201,7 +201,7 @@ kbd {
 }
 .logo h1 {
   margin: 0;
-  font-size: min(22vw, 130px);
+  font-size: min(17vw, 130px);
   line-height: 0.9;
   color: #ff3b3b;
   text-shadow: 6px 6px 0 #000;
@@ -283,6 +283,11 @@ kbd {
 #touch {
   display: none;
 }
+/* Keyboard or touch wording, whichever this device uses. */
+html:not(.touch) .touch-only,
+.touch .keys-only {
+  display: none !important;
+}
 @media (pointer: coarse) {
   #touch {
     display: block;
@@ -297,7 +302,7 @@ kbd {
   #stick {
     position: absolute;
     left: 24px;
-    bottom: 24px;
+    bottom: calc(24px + env(safe-area-inset-bottom));
     width: 130px;
     height: 130px;
     border-radius: 50%;
@@ -314,10 +319,25 @@ kbd {
     border-radius: 50%;
     background: #fff8;
   }
+  #pauseButton {
+    position: absolute;
+    left: 24px;
+    bottom: calc(170px + env(safe-area-inset-bottom));
+    width: 48px;
+    height: 40px;
+    font: inherit;
+    background: #0008;
+    color: #fff;
+    border: 2px solid #fff6;
+    touch-action: none;
+  }
+  #prompt {
+    bottom: calc(330px + env(safe-area-inset-bottom));
+  }
   .touch-buttons {
     position: absolute;
     right: 20px;
-    bottom: 110px;
+    bottom: calc(110px + env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
     gap: 10px;
