@@ -1,6 +1,6 @@
 # Exeter map data
 
-The files `public/data/exeter.geojson`, `public/data/exeter.geojson.gz`, `public/data/landmarks.geojson`, `public/data/places.geojson`, `public/data/building-tags.json` and `public/data/road-tags.json` contain a derived extraction of OpenStreetMap data and are distributed under the **Open Data Commons Open Database License (ODbL) 1.0**.
+The files `public/data/exeter.geojson`, `public/data/exeter.geojson.gz`, `public/data/landmarks.geojson`, `public/data/places.geojson`, `public/data/building-tags.json`, `public/data/road-tags.json` and `public/data/junctions.json` contain a derived extraction of OpenStreetMap data and are distributed under the **Open Data Commons Open Database License (ODbL) 1.0**.
 
 Map data © OpenStreetMap contributors.
 
@@ -14,7 +14,7 @@ The base map and its gzip file represent the same database. The landmark, place 
 
 `public/data/terrain.bin.gz` and `public/data/elevation.json` are derived from the Environment Agency **LIDAR Composite DTM 1m** and **LIDAR Composite Last Return DSM 1m** (2022), used under the **Open Government Licence v3.0**.
 
-Contains Environment Agency information � Environment Agency and/or database right 2022. All rights reserved.
+Contains Environment Agency information © Environment Agency and/or database right 2022. All rights reserved.
 
 - Licence: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
 

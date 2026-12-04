@@ -15,7 +15,8 @@
     "map:details": "node scripts/import-details.mjs",
     "map:building-tags": "node scripts/import-building-tags.mjs",
     "map:elevation": "node scripts/fetch-elevation.mjs",
-    "map:roads": "node scripts/fetch-road-tags.mjs"
+    "map:roads": "node scripts/fetch-road-tags.mjs",
+    "map:junctions": "node scripts/fetch-junctions.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

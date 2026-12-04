@@ -45,6 +45,36 @@ for (const el of raw.elements) {
   for (const k of KEEP) if (el.tags?.[k] !== undefined) tags[k] = el.tags[k];
   if (Object.keys(tags).length) out[`way/${el.id}`] = tags;
 }
+
+// Bus route relations: which streets real buses use, and their route refs.
+const busCache = path.join(root, ".cache/bus-routes-overpass.json");
+if (!fs.existsSync(busCache)) {
+  const query = `[out:json][timeout:90];relation["route"="bus"](${s},${w},${n},${e});out body;`;
+  const res = await fetch("https://overpass-api.de/api/interpreter", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "exeter-map-game/1.0" },
+    body: "data=" + encodeURIComponent(query),
+  });
+  if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
+  fs.writeFileSync(busCache, await res.text());
+}
+const busWays = new Map();
+for (const rel of JSON.parse(fs.readFileSync(busCache, "utf8")).elements) {
+  const ref = rel.tags?.ref;
+  if (!ref) continue;
+  for (const m of rel.members || []) {
+    if (m.type !== "way" || !["", "forward", "backward"].includes(m.role || "")) continue;
+    if (!busWays.has(m.ref)) busWays.set(m.ref, new Set());
+    busWays.get(m.ref).add(ref);
+  }
+}
+const inBox = new Set(raw.elements.map((el) => el.id));
+for (const [id, refs] of busWays) {
+  if (!inBox.has(id)) continue;
+  const key = `way/${id}`;
+  out[key] = { ...(out[key] || {}), bus_routes: [...refs].sort().join(";") };
+}
+console.log(`bus routes on ${busWays.size} ways`);
 fs.writeFileSync(
   path.join(root, "public/data/road-tags.json"),
   JSON.stringify({

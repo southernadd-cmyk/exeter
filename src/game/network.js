@@ -101,7 +101,7 @@ export class Network {
         if (length < 0.5) continue;
         const a = node(points[0]),
           b = node(points.at(-1));
-        const make = (from, to, pts, hs, c) => {
+        const make = (from, to, pts, hs, c, forward) => {
           const e = {
             id: this.edges.length,
             from,
@@ -114,6 +114,7 @@ export class Network {
             tags: f.tags,
             width: f.width,
             oneway: dir !== 0,
+            forward, // runs the same way as the mapped way
             speed: speedLimit(f.tags),
           };
           e.bounds = [Infinity, Infinity, -Infinity, -Infinity];
@@ -133,8 +134,8 @@ export class Network {
         const rc = cum.map((v) => length - v).reverse();
         let fwd = null,
           back = null;
-        if (dir >= 0) fwd = make(a, b, points, heights, cum);
-        if (dir <= 0) back = make(b, a, rev(points), rev(heights), rc);
+        if (dir >= 0) fwd = make(a, b, points, heights, cum, true);
+        if (dir <= 0) back = make(b, a, rev(points), rev(heights), rc, false);
         if (fwd && back) {
           fwd.twin = back;
           back.twin = fwd;
