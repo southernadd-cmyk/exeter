@@ -111,4 +111,16 @@ test("buses run only on mapped bus routes, which form connected corridors", asyn
     if (e.to.out.some((n) => n !== e.twin && refs.some((r) => (n.tags.bus_routes || "").split(";").includes(r)))) continues++;
   }
   assert.ok(continues / busEdges.length > 0.85, `continuing: ${continues}/${busEdges.length}`);
+  // Each route direction carries on along an edge of the same direction.
+  const rels = (e) =>
+    (e.tags.bus_rels || "").split(";").filter((r) => r && r.endsWith(e.forward ? "+" : "-")).map((r) => parseInt(r, 10));
+  const directed = drive.edges.filter((e) => rels(e).length);
+  let follows = 0;
+  for (const e of directed)
+    if (e.to.out.some((n) => n !== e.twin && rels(n).some((r) => rels(e).includes(r)))) follows++;
+  assert.ok(directed.length > 300, `directed bus edges: ${directed.length}`);
+  assert.ok(follows / directed.length > 0.8, `route directions continuing: ${follows}/${directed.length}`);
+  const routes = JSON.parse(read("../public/data/road-tags.json")).busRoutes;
+  assert.ok(routes.some((r) => r.ref === "4A" && r.to === "Exeter Airport"));
+  assert.ok(!routes.some((r) => r.ref === "UK045"), "long-distance coaches are not city buses");
 });

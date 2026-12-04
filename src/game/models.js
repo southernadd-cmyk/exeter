@@ -42,7 +42,11 @@ export const VEHICLE_TYPES = {
   pickup: { name: "pickup", length: 5.35, width: 1.87, height: 1.82, mass: 1.8, accel: 7, speed: 46, cabin: [1.55, 2.35], raised: true },
   smallvan: { name: "small van", length: 4.45, width: 1.82, height: 1.85, mass: 1.4, accel: 6.5, speed: 44, cabin: [1.15, 2.6], box: true },
   van: { name: "panel van", length: 5.5, width: 2.05, height: 2.55, mass: 2.0, accel: 6, speed: 40, cabin: [0.95, 3.95], box: true },
-  taxi: { name: "taxi", length: 4.75, width: 1.83, height: 1.47, mass: 1.3, accel: 8, speed: 50, cabin: [1.4, 0.18] },
+  // Most Exeter taxis are private hire: ordinary cars, often white, with
+  // the firm's sign on the doors and no roof light. Hackney cabs have one.
+  taxi: { name: "private hire taxi", length: 4.85, width: 1.86, height: 1.48, mass: 1.3, accel: 8, speed: 52, cabin: [1.45, 0.95], sign: "door" },
+  taximpv: { name: "private hire people carrier", length: 4.6, width: 1.85, height: 1.75, mass: 1.4, accel: 7, speed: 46, cabin: [0.95, 0.15], sign: "door" },
+  hackney: { name: "hackney cab", length: 4.75, width: 1.83, height: 1.47, mass: 1.3, accel: 8, speed: 50, cabin: [1.4, 0.18], sign: "roof" },
   police: { name: "police car", length: 4.9, width: 1.86, height: 1.5, mass: 1.4, accel: 11, speed: 62, cabin: [1.4, 0.18] },
   ambulance: { name: "ambulance", length: 6.9, width: 2.3, height: 2.95, mass: 3.2, accel: 5.5, speed: 44, health: 220 },
   bus: { name: "single-decker bus", length: 11.8, width: 2.55, height: 3.1, mass: 6, accel: 3.6, speed: 26, health: 300 },
@@ -52,6 +56,7 @@ export const VEHICLE_TYPES = {
 
 const PAINT = 0xffffff; // replaced by the vehicle's paint colour
 const BLUE_LAMP = 0x2f6bff;
+const BUS_UPPER = 0xeeeee8;
 
 // UK retroreflective "Battenburg" chequers along both sides, two rows.
 function chequers(parts, W, y, h, a, b, from, to) {
@@ -83,7 +88,10 @@ function carGeometry(type) {
     parts = [];
   if (type === "bus" || type === "decker") {
     const decks = type === "decker" ? 2 : 1;
-    parts.push(box(W, H - 0.35, L, 0, 0.35 + (H - 0.35) / 2, 0, PAINT));
+    // Two-tone: coloured skirt, pale upper body and roof (original liveries).
+    parts.push(box(W, 1.05, L, 0, 0.35 + 0.525, 0, PAINT));
+    parts.push(box(W, H - 1.4, L, 0, 1.4 + (H - 1.4) / 2, 0, BUS_UPPER));
+    parts.push(box(W + 0.02, 0.18, L - 2.5, 0, 1.42, 0.6, PAINT));
     for (let d = 0; d < decks; d++) parts.push(box(W + 0.02, 0.95, L - 1.4, 0, 1.95 + d * 1.95, 0.35, GLASS));
     parts.push(box(W - 0.2, decks === 2 ? 3.2 : 1.6, 0.05, 0, decks === 2 ? 2.6 : 1.85, -L / 2 - 0.01, GLASS));
     parts.push(box(1.6, 0.25, 0.05, 0, H - 0.3, -L / 2 - 0.02, 0xffa02a)); // destination display
@@ -134,7 +142,9 @@ function carGeometry(type) {
     for (const s of [-1, 1]) parts.push(box(0.16, 0.1, 0.12, s * (W / 2 + 0.06), belt + 0.08, -L / 2 + cf + 0.15, PAINT)); // mirrors
   }
   if (type === "pickup") parts.push(box(W - 0.25, 0.08, cb - 0.25, 0, belt - 0.05, L / 2 - cb / 2, TRIM)); // load bed
-  if (type === "taxi") parts.push(box(0.55, 0.16, 0.24, 0, H + 0.08, cabinZ - 0.2, 0xffe25a));
+  if (t.sign === "roof") parts.push(box(0.55, 0.16, 0.24, 0, H + 0.08, cabinZ - 0.2, 0xffe25a));
+  if (t.sign === "door")
+    for (const s of [-1, 1]) parts.push(box(0.03, 0.26, 1.3, s * (W / 2 + 0.01), (clear + belt) / 2 + 0.06, cabinZ - 0.05, 0xf2b81c));
   if (type === "police") {
     chequers(parts, W, (clear + belt) / 2 + 0.05, belt - clear - 0.1, 0x1c3fc4, 0xf6e600, -L / 2 + 0.5, L / 2 - 0.4);
     lightbar(parts, H, cabinZ - 0.3);
@@ -171,7 +181,8 @@ const CAR_COLOURS = [
   [0xb8bcc0, 12], [0xa8201c, 9], [0x2c4a32, 3], [0xd8692a, 2], [0x7a5a3c, 2], [0xe0cc8a, 1], [0x5a2a5e, 1],
 ];
 const VAN_COLOURS = [[0xf3f3f0, 78], [0xb8bcc0, 8], [0x1f3f7a, 6], [0x111214, 5], [0xa8201c, 3]];
-const TAXI_COLOURS = [[0x111214, 40], [0x4a4f55, 25], [0xb8bcc0, 20], [0xf1f1ee, 15]];
+const PRIVATE_HIRE_COLOURS = [[0xf1f1ee, 80], [0xb8bcc0, 10], [0x111214, 6], [0x4a4f55, 4]];
+const HACKNEY_COLOURS = [[0x111214, 40], [0x4a4f55, 25], [0xb8bcc0, 20], [0xf1f1ee, 15]];
 // Original bus liveries, not any real operator's.
 const BUS_COLOURS = [[0x1f6f78, 1], [0x2a4f9c, 1], [0x7a2244, 1]];
 export function pickWeighted(list, random = Math.random) {
@@ -183,7 +194,8 @@ export function paintFor(type, random = Math.random) {
   if (type === "police" || type === "ambulance") return PAINT;
   if (type === "refuse") return 0xf1f1ee;
   if (type === "van" || type === "smallvan") return pickWeighted(VAN_COLOURS, random);
-  if (type === "taxi") return pickWeighted(TAXI_COLOURS, random);
+  if (type === "taxi" || type === "taximpv") return pickWeighted(PRIVATE_HIRE_COLOURS, random);
+  if (type === "hackney") return pickWeighted(HACKNEY_COLOURS, random);
   if (type === "bus" || type === "decker") return pickWeighted(BUS_COLOURS, random);
   return pickWeighted(CAR_COLOURS, random);
 }
