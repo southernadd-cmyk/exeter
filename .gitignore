@@ -4,3 +4,4 @@ dist/
 test-results/
 __pycache__/
 *.py[cod]
+.cache

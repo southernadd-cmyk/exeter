@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { roofProfile } from "./landmarks.js";
-import { buildingHeight } from "./flood.js";
+import { estimatedHeight as buildingHeight } from "./elevation.js";
 import { hash, pointInPolygon } from "./geo.js";
 
 const open = (ring) =>

@@ -1,0 +1,62 @@
+# Roadmap
+
+**Direction (agreed December 2026):** a driving-and-chases game, no weapons. The map stays the current city-centre box (`50.707–50.738° N`, `3.560–3.510° W`) and the aim is to make that box as accurate as possible. Accuracy comes before new gameplay.
+
+Every item that changes the map should say where its data comes from and how it was checked, and add to `npm run map:audit` or the tests where it can.
+
+## Phase 0 – Land the current build
+
+- [ ] Commit `feat/gta-exeter`, open the PR, deploy to GitHub Pages.
+- [ ] Playtest by hand: car handling, camera height, traffic density, police aggression.
+- [ ] Browser playtest in CI: load, drive, collide, steal a car, get busted.
+
+## Phase 1 – Accuracy (main focus)
+
+### Roads and junctions
+- [ ] Traffic signals, pedestrian crossings, give-way and stop lines from OSM nodes (new tags fetch). Traffic obeys them.
+- [ ] Bus lanes and bus-only gates in the centre; turn restrictions (OSM `restriction` relations).
+- [ ] Per-lane traffic on multi-lane roads (`lanes`, `lanes:forward/backward`), e.g. Western Way and Exe Bridges.
+- [ ] Road markings from real data where mapped (lane arrows, box junctions, zebra crossings).
+
+### Terrain and structures
+- [ ] Bridge deck levels measured from the LIDAR surface model instead of graded between the ends.
+- [ ] Retaining walls, steps and level changes (city wall, Northernhay, the steep streets down to the Quay) checked against LIDAR.
+- [ ] Railway embankments, cuttings and platform levels at St David's, Central, St James Park and St Thomas.
+
+### Buildings
+- [ ] List the ~230 buildings LIDAR could not measure (newer than the survey or too small); review each and fix heights, or fix OSM upstream.
+- [ ] Flag large disagreements between OSM `building:levels` and LIDAR height (e.g. Tower Building: 10 storeys tagged, 7.8 m measured) for review.
+- [ ] Roof shapes derived from the LIDAR surface (ridge direction, flat vs pitched) where OSM has no `roof:shape`.
+- [ ] Hand-built landmarks from photo references: Guildhall, RAMM, Clock Tower, Custom House, Iron Bridge, St David's and Central station buildings, city wall.
+- [ ] Facades driven by real materials: red sandstone, brick, render; shopfronts on retail streets.
+
+### Rail
+- [ ] Platforms, signals and level crossings from OSM.
+- [ ] Trains running real service patterns (main line, Exmouth branch, Waterloo line) with the right stopping stations.
+
+### Verification
+- [ ] Accuracy report in `docs/map-audit.json`: per-layer coverage, measured vs estimated, known gaps.
+- [ ] Spot-check list of known heights and levels (landmarks, bridges, street gradients) asserted in tests.
+
+## Phase 2 – Gameplay (after accuracy)
+
+- [ ] Phone-box mission chains per district; a points target to "finish" the city.
+- [ ] Buses on real routes, taxis, ambulances to the hospital.
+- [ ] Police roadblocks at higher wanted levels; respray garages to clear the wanted level.
+- [ ] Save cash, progress and collected cars.
+
+## Phase 3 – Look and feel
+
+- [ ] Day/night and weather (reuse the old atmosphere code from git history).
+- [ ] Sound: engines, horns, trains, in-car radio.
+- [ ] Visible damage, smoke and fire, skid marks, camera lean in corners.
+
+## Phase 4 – Performance and reach
+
+- [ ] Build map chunks in a web worker to remove stutter at speed.
+- [ ] Phone tuning (shadow quality, texture size) and a real-device test.
+
+## Out of scope
+
+- Weapons.
+- Expanding the map beyond the current box.
