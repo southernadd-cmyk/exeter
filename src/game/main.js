@@ -1,6 +1,7 @@
 import "./game.css";
 import { World } from "../world.js";
 import { mergeRoadTags } from "../lanes.js";
+import { buildPlatforms, stationStops } from "../platforms.js";
 import { applyBuildingTags } from "../buildings.js";
 import { attachPlaces } from "../details.js";
 import { applyElevation } from "../elevation.js";
@@ -10,7 +11,7 @@ import { CityView } from "./view.js";
 import { Network, canDrive, canBus, canWalk } from "./network.js";
 import { Traffic, Vehicle } from "./vehicles.js";
 import { Pedestrians } from "./peds.js";
-import { Railway } from "./trains.js";
+import { Railway, STATIONS } from "./trains.js";
 import { Player } from "./player.js";
 import { Police } from "./police.js";
 import { MapImage, drawMinimap } from "./hud.js";
@@ -143,7 +144,7 @@ game.addCash = addCash;
 
 async function init() {
   status("Reading the city map…");
-  const [data, landmarks, places, buildingTags, roadTags, elevation, terrain, junctionData, restrictionData, walls] = await Promise.all([
+  const [data, landmarks, places, buildingTags, roadTags, elevation, terrain, junctionData, restrictionData, walls, platformData] = await Promise.all([
     gunzipJson(`${BASE}data/exeter.geojson.gz`),
     json(`${BASE}data/landmarks.geojson`),
     json(`${BASE}data/places.geojson`),
@@ -154,6 +155,7 @@ async function init() {
     json(`${BASE}data/junctions.json`),
     json(`${BASE}data/restrictions.json`),
     json(`${BASE}data/walls.geojson`),
+    json(`${BASE}data/platforms.geojson`),
   ]);
   // Retaining walls are fetched apart from the base map.
   data.features.push(...walls.features);
@@ -165,13 +167,17 @@ async function init() {
   game.busRoutes = roadTags.busRoutes || [];
   attachPlaces(world, places);
   applyElevation(world, terrain, elevation);
+  // Platforms stand on the track levels; trains stop at their middles.
+  const stops = stationStops(platformData, buildPlatforms(world, platformData));
+  if (stops.length) STATIONS.splice(0, STATIONS.length, ...stops);
+  game.stations = STATIONS;
   game.world = world;
   status("Laying out the roads…");
   await new Promise((r) => setTimeout(r, 0));
   const roads = world.roads;
   // Traffic graph: every street a car or bus may use; bus-only streets are
   // marked on their edges, and mapped turn restrictions apply at junctions.
-  game.drive = new Network(roads.filter((f) => canBus(f.tags)));
+  game.drive = new Network(roads.filter((f) => canBus(f.tags)), { buses: true });
   game.drive.addRestrictions(restrictionData.restrictions, project);
   game.chaseNet = new Network(roads.filter((f) => canDrive(f.tags)), { oneways: false });
   game.walk = new Network(roads.filter((f) => canWalk(f.tags)), { oneways: false });

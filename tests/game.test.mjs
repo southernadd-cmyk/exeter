@@ -5,6 +5,7 @@ import { gunzipSync } from "node:zlib";
 import { World } from "../src/world.js";
 import { mergeRoadTags, edgeLanes, turnLanes, turnKind } from "../src/lanes.js";
 import { isWall, wallProfile } from "../src/walls.js";
+import { buildPlatforms, stationStops, nearestRail, PLATFORM_HEIGHT } from "../src/platforms.js";
 import { Terrain } from "../src/terrain.js";
 import { applyElevation, surfaceHeight, isBridge } from "../src/elevation.js";
 import { Network, canDrive, canWalk } from "../src/game/network.js";
@@ -19,6 +20,8 @@ mergeRoadTags(world, roadTags);
 const bytes = gunzipSync(read("../public/data/terrain.bin.gz"));
 const terrain = new Terrain(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
 applyElevation(world, terrain, JSON.parse(read("../public/data/elevation.json")));
+const platformData = JSON.parse(read("../public/data/platforms.geojson"));
+buildPlatforms(world, platformData);
 
 test("terrain follows Exeter's real hills: the river is low, the city ridge high", () => {
   const river = project([-3.5313, 50.7183]); // the Exe at the Quay
@@ -131,7 +134,7 @@ test("buses run only on mapped bus routes, which form connected corridors", asyn
 test("turn restrictions and bus-only streets shape where traffic can go", async () => {
   const { canBus } = await import("../src/game/network.js");
   const { restrictions } = JSON.parse(read("../public/data/restrictions.json"));
-  const drive = new Network(world.features.filter((f) => f.kind === "road" && canBus(f.tags)));
+  const drive = new Network(world.features.filter((f) => f.kind === "road" && canBus(f.tags)), { buses: true });
   const used = drive.addRestrictions(restrictions, project);
   assert.ok(used / restrictions.length > 0.85, `restrictions at graph nodes: ${used}/${restrictions.length}`);
   // Every "no_" turn is refused for a car, every "only_" turn leaves just one way on.
@@ -244,4 +247,46 @@ test("walls stand at their LIDAR-measured heights; the city wall is a real wall"
   const measured = walls.filter((f) => f.wallTops).length;
   // Garden walls under trees or against houses can't be read; they get a typical height.
   assert.ok(measured / walls.length > 0.55, `walls measured: ${measured}/${walls.length}`);
+});
+
+test("platforms stand 915 mm above the rail at the real stations", () => {
+  const platforms = world.platforms;
+  assert.ok(platforms.length >= 12, `platforms in the map: ${platforms.length}`);
+  for (const p of platforms)
+    p.ring.forEach(([x, z], k) => {
+      const r = nearestRail(world, x, z, 20);
+      if (r) assert.ok(Math.abs(p.tops[k] - r.y - PLATFORM_HEIGHT) < 0.01);
+    });
+  // Platform edges keep clear of the trains: nothing inside 1.4 m of a track.
+  for (const p of platforms)
+    for (const [x, z] of p.ring) assert.ok((nearestRail(world, x, z, 3)?.d ?? 9) > 1.35, `${p.id} corner too near a track`);
+  const stops = stationStops(platformData, platforms).map((s) => s.name).sort();
+  assert.deepEqual(stops, ["Exeter Central", "Exeter St Davids", "Exeter St Thomas", "St James' Park"]);
+  const davids = ["way/33901823", "way/33901824", "way/33901825", "way/33901826", "way/33901827", "way/33901828"];
+  assert.deepEqual(platforms.filter((p) => davids.includes(p.id)).map((p) => p.ref).sort(), ["1", "2", "3", "4", "5", "6"], "St Davids platforms 1-6");
+});
+
+test("trains and pedestrians carry on where one mapped way meets the next", () => {
+  const rail = new Network(world.features.filter((f) => f.kind === "rail"), { oneways: false });
+  const walk = new Network(world.roads.filter((f) => canWalk(f.tags)), { oneways: false });
+  for (const [name, net] of [
+    ["rail", rail],
+    ["walk", walk],
+  ]) {
+    // At nodes joining exactly two ways, the way on must be taken, not a U-turn.
+    const through = net.edges.filter((e) => e.to.out.filter((o) => o !== e.twin).length === 1);
+    assert.ok(through.length > 50, `${name}: through nodes ${through.length}`);
+    const turned = through.filter((e) => net.next(e, Math.random) === e.twin).length;
+    assert.equal(turned, 0, `${name}: ${turned} edges turn back where the way continues`);
+  }
+  // A train from St Davids reaches St Thomas over the viaduct.
+  const near = (e, [x, z], r) => e.points.some((p) => Math.hypot(p[0] - x, p[1] - z) < r);
+  let e = rail.edges.find((x) => near(x, [-850, 342], 6) && near(x, [-745, 480], 6));
+  assert.ok(e, "track towards the viaduct");
+  let reached = false;
+  for (let i = 0; i < 20 && !reached; i++) {
+    e = rail.next(e, () => 0, 1);
+    reached = near(e, [-650, 590], 60);
+  }
+  assert.ok(reached, "train runs on from the viaduct to St Thomas");
 });

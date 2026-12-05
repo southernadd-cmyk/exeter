@@ -28,7 +28,8 @@ Every item that changes the map should say where its data comes from and how it 
 - [x] Walls in 3D: 168 mapped walls, the 18 city wall pieces and 5 mapped retaining walls, crests measured from LIDAR every 2 m (city wall: median 3.1 m above the ground beside it). Readings on mapped roofs, under tree canopy (surface high on both sides), isolated readings and sudden blocks are rejected and filled from neighbours; unmeasured garden walls use their mapped or a typical height.
 - [ ] Only 5 retaining walls are mapped in OSM here; Northernhay, the Quay and the steep streets need mapping (or detection from the LIDAR terrain steps). The 4 m terrain grid softens steps at walls into slopes.
 - [ ] Steps and level changes on the steep streets down to the Quay checked against LIDAR.
-- [ ] Railway embankments, cuttings and platform levels at St David's, Central, St James Park and St Thomas.
+- [x] Platform levels at St David's, Central, St James' Park and St Thomas: 915 mm above the rail (Network Rail standard), edges 1.45 m from the track centre.
+- [ ] Railway embankments and cuttings outside the tunnel approaches checked against LIDAR.
 
 ### Buildings
 - [ ] List the ~230 buildings LIDAR could not measure (newer than the survey or too small); review each and fix heights, or fix OSM upstream.
@@ -38,7 +39,9 @@ Every item that changes the map should say where its data comes from and how it 
 - [ ] Facades driven by real materials: red sandstone, brick, render; shopfronts on retail streets.
 
 ### Rail
-- [ ] Platforms, signals and level crossings from OSM.
+- [x] Platforms from OSM (13: St David's 1–6, Central 1–3, St James' Park 1–2, St Thomas 1–2), with coping and yellow line; island platforms mapped as two edge lines run across to meet. Level crossings were already done.
+- [x] Trains stop with their middle at the middle of each station's platforms (all four stations; St James' Park's old stop point was 44 m off the line), reverse where the line leaves the map, and run through every junction (a bus-only flag had made them turn back at the end of each mapped way, and pedestrians at the end of each path).
+- [ ] Railway signals from OSM.
 - [ ] Trains running real service patterns (main line, Exmouth branch, Waterloo line) with the right stopping stations.
 
 ### Verification

@@ -1,5 +1,6 @@
 import { hash, lineDistanceSq, segmentDistanceSq, SpatialIndex } from "./geo.js";
 import { fillGaps, isWall } from "./walls.js";
+import { platformAt } from "./platforms.js";
 
 // Fallback when a building was not measurable in the LIDAR survey.
 export function estimatedHeight(feature) {
@@ -352,6 +353,9 @@ export function surfaceHeight(world, x, z, y = null) {
         best = Math.max(best, h);
     }
   }
+  // Railway platforms: up the 0.9 m step from the track bed or the ground.
+  const platform = platformAt(world, x, z);
+  if (platform != null && (y === null || Math.abs(platform - y) < 1.5)) best = Math.max(best, platform);
   return best;
 }
 

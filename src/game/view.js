@@ -115,7 +115,63 @@ export class CityView {
     this.focus = new THREE.Vector3();
     this.buildBridges();
     this.buildWalls();
+    this.buildPlatforms();
     this.resize();
+  }
+  // Railway platforms: a concrete top at 915 mm above the rail, a white
+  // coping and yellow line along the track edge, and faces down to the ground.
+  buildPlatforms() {
+    const top = [],
+      sides = [],
+      lines = [];
+    const terrain = this.terrain;
+    for (const p of this.world.platforms || []) {
+      const R = p.ring,
+        n = R.length;
+      const tris = THREE.ShapeUtils.triangulateShape(R.map(([x, z]) => new THREE.Vector2(x, z)), []);
+      for (const t of tris) for (const k of t) top.push(R[k][0], p.tops[k], R[k][1]);
+      // Inward direction of each side (towards the middle of the outline).
+      const cx = R.reduce((a, q) => a + q[0], 0) / n,
+        cz = R.reduce((a, q) => a + q[1], 0) / n;
+      for (let k = 0; k < n; k++) {
+        const j = (k + 1) % n,
+          [ax, az] = R[k],
+          [bx, bz] = R[j],
+          ga = Math.min(terrain.heightAt(ax, az), p.tops[k] - 1.2) - 0.3,
+          gb = Math.min(terrain.heightAt(bx, bz), p.tops[j] - 1.2) - 0.3;
+        sides.push(ax, ga, az, bx, gb, bz, bx, p.tops[j], bz, ax, ga, az, bx, p.tops[j], bz, ax, p.tops[k], az);
+        if (!(p.edge[k] && p.edge[j])) continue;
+        // Track edge: coping (0-0.5 m) and the yellow line (0.7-0.8 m in).
+        const l = Math.hypot(bx - ax, bz - az) || 1;
+        let ix = -(bz - az) / l,
+          iz = (bx - ax) / l;
+        if ((cx - ax) * ix + (cz - az) * iz < 0) (ix = -ix), (iz = -iz);
+        for (const [d0, d1, c] of [
+          [0, 0.5, [0.86, 0.85, 0.8]],
+          [0.7, 0.8, [0.93, 0.8, 0.12]],
+        ]) {
+          const P = (x, z, y, d) => [x + ix * d, y + 0.02, z + iz * d];
+          const q = [P(ax, az, p.tops[k], d0), P(bx, bz, p.tops[j], d0), P(bx, bz, p.tops[j], d1), P(ax, az, p.tops[k], d1)];
+          for (const v of [q[0], q[1], q[2], q[0], q[2], q[3]]) lines.push(...v, ...c);
+        }
+      }
+    }
+    const mesh = (pos, material, colours) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      if (colours) g.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, material);
+      m.receiveShadow = true;
+      this.scene.add(m);
+      return m;
+    };
+    mesh(top, new THREE.MeshLambertMaterial({ color: 0xa8a59d, side: THREE.DoubleSide }));
+    mesh(sides, new THREE.MeshLambertMaterial({ color: 0x8e8a82, side: THREE.DoubleSide })).castShadow = true;
+    const pos = [],
+      col = [];
+    for (let i = 0; i < lines.length; i += 6) pos.push(lines[i], lines[i + 1], lines[i + 2]), col.push(lines[i + 3], lines[i + 4], lines[i + 5]);
+    mesh(pos, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), col);
   }
   // Mapped walls, the city wall and retaining walls as solid walls, their
   // crests at the levels measured from LIDAR, their feet below the ground
@@ -393,8 +449,13 @@ export class CityView {
         const dx = x - f.points[next][0],
           dz = z - f.points[next][1],
           l = Math.hypot(dx, dz) || 1;
-        // The hill a few metres inside the tunnel decides whether it has a mouth.
-        if (terrain.heightAt(x - (dx / l) * 8, z - (dz / l) * 8) - track < 2) continue;
+        // A mouth where the ground over the first 40 m of tunnel rises at
+        // least 3 m above the track: a hill (St David's Tunnel rises gently,
+        // only 1 m at 8 m in but 5 m at 40 m), not a road bridge mapped as a
+        // short tunnel over level ground.
+        let cover = -Infinity;
+        for (let d = 4; d <= 40; d += 4) cover = Math.max(cover, terrain.heightAt(x - (dx / l) * d, z - (dz / l) * d) - track);
+        if (cover < 3) continue;
         ends.push({ x, z, track, dx: dx / l, dz: dz / l });
       }
     }
