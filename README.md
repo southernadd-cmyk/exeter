@@ -15,7 +15,7 @@ Open `http://127.0.0.1:5173/`.
 
 | Key            | On foot                | In a car             |
 | -------------- | ---------------------- | -------------------- |
-| WASD / arrows  | Walk (screen-relative) | Accelerate, brake, steer |
+| WASD / arrows  | Walk: left/right turn, up forward, down back | Accelerate, brake, steer |
 | Shift          | Run                    | —                    |
 | Space          | —                      | Handbrake (slides)   |
 | F / Enter      | Get in or steal a car  | Get out (when slow)  |
