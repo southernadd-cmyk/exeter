@@ -44,6 +44,7 @@ The map is 3.5 × 3.4 km around the city centre (`50.707–50.738° N`, `3.560�
 | Traffic lights, crossings, give-way/stop signs, level crossings | OpenStreetMap nodes (`junctions.json`) |
 | Turn restrictions (no right turn, left turn only, ...) | OpenStreetMap restriction relations (`restrictions.json`) |
 | Lanes per direction, lane and centre lines | OpenStreetMap `lanes`, `lanes:forward`, `lanes:backward` (`road-tags.json`) |
+| Lane arrows and which lane traffic uses for each turn | OpenStreetMap `turn:lanes`, `turn:lanes:forward`, `turn:lanes:backward` (`road-tags.json`) |
 | Ground elevation, 1–114 m above sea level | Environment Agency LIDAR DTM, 1 m, resampled to 4 m |
 | Building heights | LIDAR surface model minus terrain, measured inside each footprint (16,160 buildings) |
 | Tree heights | LIDAR, for 824 mapped trees |

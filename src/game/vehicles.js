@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { edgeLanes, laneOffset } from "../lanes.js";
+import { edgeLanes, laneOffset, lanesFor, turnKind, turnLanes } from "../lanes.js";
 import { VEHICLE_TYPES, vehicleMesh, paintFor, pickWeighted } from "./models.js";
 import { pushOut, inWater } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
@@ -275,14 +275,35 @@ export class Traffic {
       { n } = edgeLanes(ai.edge);
     if (n < 2) return;
     let want = ai.lane;
-    const remaining = ai.edge.length - ai.s;
-    if (ai.next && remaining < 80 && ai.edge.tags.junction !== "roundabout") {
-      const a = this.net.at(ai.edge, ai.edge.length),
-        b = this.net.at(ai.next, Math.min(8, ai.next.length));
-      const cross = a.dx * b.dz - a.dz * b.dx,
-        dot = a.dx * b.dx + a.dz * b.dz;
-      // x east, z south: a negative cross product turns left.
-      if (dot < 0.8) want = cross < 0 ? 0 : n - 1;
+    const remaining = ai.edge.length - ai.s,
+      arrows = turnLanes(ai.edge);
+    const kind = () =>
+      turnKind(this.net.at(ai.edge, ai.edge.length), this.net.at(ai.next, Math.min(8, ai.next.length)));
+    // Mapped lane arrows: the nearest lane marked for our turn (an unmarked
+    // lane goes straight on). Arrows on a short piece just ahead count too:
+    // choose the exit after it now and get in lane early.
+    const ahead = ai.next && remaining < 60 && (!arrows || ai.next.length < 10) ? ai.next : null,
+      aheadArrows = ahead && ahead.length < 40 && turnLanes(ahead);
+    if (aheadArrows && !ai.after) ai.after = this.nextEdge(car, ahead);
+    const nearest = (lanes) => lanes.reduce((x, y) => (Math.abs(y - ai.lane) < Math.abs(x - ai.lane) ? y : x));
+    // A piece's arrows only decide where the road actually splits at its end;
+    // otherwise they repeat the arrows of the junction just beyond.
+    const splits = ai.edge.to.out.filter((e) => e !== ai.edge.twin).length > 1;
+    const own = ai.next && arrows && splits ? lanesFor(arrows, this.net.at(ai.edge, ai.edge.length), this.net.at(ai.next, Math.min(8, ai.next.length))) : [];
+    if (aheadArrows && ai.after) {
+      const m = aheadArrows.length,
+        ok = lanesFor(aheadArrows, this.net.at(ahead, ahead.length), this.net.at(ai.after, Math.min(8, ai.after.length)));
+      // Map the lanes ahead onto ours, from the nearer kerb; where this
+      // piece has arrows too, keep to lanes that suit both.
+      const mapped = ok.map((i) => Math.max(0, Math.min(n - 1, i > (m - 1) / 2 ? n - (m - i) : i)));
+      const both = own.length ? mapped.filter((i) => own.includes(i)) : mapped;
+      const pick = both.length ? both : own.length ? own : mapped;
+      if (pick.length) want = nearest(pick);
+    } else if (own.length) {
+      want = nearest(own);
+    } else if (ai.next && remaining < 80 && ai.edge.tags.junction !== "roundabout") {
+      const k = kind();
+      if (k !== "through") want = k === "left" ? 0 : n - 1;
       else if (edgeLanes(ai.next).n < n) want = Math.min(want, edgeLanes(ai.next).n - 1);
     } else if (Math.random() < dt * 0.04) want = Math.floor(Math.random() * n);
     if (want === ai.lane) return;
@@ -397,9 +418,16 @@ export class Traffic {
     ai.s += car.speed * dt;
     while (ai.s > ai.edge.length) {
       ai.s -= ai.edge.length;
+      const was = edgeLanes(ai.edge).n,
+        lane = ai.lane || 0;
       ai.edge = ai.next || ai.edge.twin || ai.edge;
-      ai.next = this.nextEdge(car, ai.edge);
-      ai.lane = Math.min(ai.lane || 0, edgeLanes(ai.edge).n - 1);
+      // The exit already chosen while getting in lane, if any.
+      ai.next = ai.after?.from === ai.edge.to ? ai.after : this.nextEdge(car, ai.edge);
+      ai.after = null;
+      // Lanes line up from the kerb on the side the car is on: a car in the
+      // right-hand lanes stays right where lanes are added or dropped.
+      const now = edgeLanes(ai.edge).n;
+      ai.lane = Math.max(0, Math.min(now - 1, lane > (was - 1) / 2 ? now - (was - lane) : lane));
     }
     this.chooseLane(car, dt);
     const want = laneOffset(ai.edge, ai.lane);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { World } from "../src/world.js";
-import { mergeRoadTags, edgeLanes } from "../src/lanes.js";
+import { mergeRoadTags, edgeLanes, turnLanes, turnKind } from "../src/lanes.js";
 import { Terrain } from "../src/terrain.js";
 import { applyElevation, surfaceHeight, isBridge } from "../src/elevation.js";
 import { Network, canDrive, canWalk } from "../src/game/network.js";
@@ -211,4 +211,16 @@ test("multi-lane roads give traffic their mapped lanes", () => {
   // Topsham Road: two lanes one way, one the other.
   const topsham = net.edges.filter((e) => e.tags.name === "Topsham Road" && e.tags["lanes:forward"] === "2");
   assert.ok(topsham.some((e) => edgeLanes(e).n === 2) && topsham.some((e) => edgeLanes(e).n === 1));
+});
+
+test("mapped lane arrows give each lane its turns", () => {
+  const net = new Network(world.roads.filter((f) => canDrive(f.tags)));
+  const marked = net.edges.filter((e) => turnLanes(e));
+  assert.ok(marked.length > 30, `edges with lane arrows: ${marked.length}`);
+  // Exe Bridges: left | through | through | right.
+  const exe = marked.find((e) => e.tags.name === "Exe Bridges" && e.tags["turn:lanes"] === "left|through|through|right");
+  assert.ok(exe, "Exe Bridges arrows");
+  assert.deepEqual(turnLanes(exe).map((s) => [...s].join(";")), ["left", "through", "through", "right"]);
+  assert.equal(turnKind({ dx: 0, dz: -1 }, { dx: -1, dz: 0 }), "left", "north then west is a left turn");
+  assert.equal(turnKind({ dx: 0, dz: -1 }, { dx: 1, dz: 0 }), "right");
 });

@@ -1,7 +1,7 @@
 import { canvas, pattern } from "../art.js";
 import { transportLayers } from "../transport.js";
 import { isBridge, isTunnel } from "../elevation.js";
-import { edgeLanes, laneLines } from "../lanes.js";
+import { arrowShapes, edgeLanes, laneLines } from "../lanes.js";
 
 function path(ctx, rings) {
   ctx.beginPath();
@@ -121,6 +121,7 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+    laneArrows(ctx, f);
   };
   for (const { roads, rails } of transportLayers(visible)) {
     for (const f of roads.filter((f) => !foot(f))) casing(f);
@@ -199,6 +200,15 @@ export function drawRail(ctx, f) {
     ctx.stroke();
     ctx.restore();
   }
+}
+// Mapped lane arrows, filled from the shapes worked out in lanes.js.
+function laneArrows(ctx, f) {
+  ctx.fillStyle = "#ece8d6d8";
+  for (const { polys } of arrowShapes(f))
+    for (const poly of polys) {
+      path(ctx, [poly]);
+      ctx.fill();
+    }
 }
 function offsetLine(ctx, points, d) {
   ctx.beginPath();
