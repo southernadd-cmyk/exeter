@@ -77,7 +77,10 @@ export function speedLimit(tags) {
 // A directed graph built from mapped ways that share coordinates. Each edge
 // keeps its source polyline, per-vertex heights and tags.
 export class Network {
-  constructor(features, { oneways = true, restrictions = [], project = null } = {}) {
+  // `buses`: the road graph shared by buses and cars, where streets closed
+  // to general traffic are marked bus-only. Paths, railways and the chase
+  // graph have no such streets.
+  constructor(features, { oneways = true, restrictions = [], project = null, buses = false } = {}) {
     this.nodes = new Map();
     this.edges = [];
     this.index = new SpatialIndex(64);
@@ -125,7 +128,7 @@ export class Network {
             oneway: dir !== 0,
             forward, // runs the same way as the mapped way
             speed: speedLimit(f.tags),
-            busOnly: !canDrive(f.tags),
+            busOnly: buses && !canDrive(f.tags),
           };
           e.bounds = [Infinity, Infinity, -Infinity, -Infinity];
           for (const [x, z] of pts) {

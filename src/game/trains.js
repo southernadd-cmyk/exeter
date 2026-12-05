@@ -46,15 +46,51 @@ export class Train {
   total() {
     return this.route.reduce((s, e) => s + e.length, 0);
   }
+  // Where the line ends for this train: the end of the track, or where it
+  // leaves the playable area (the railway runs on beyond the map).
+  end() {
+    return this.endAt ?? this.total();
+  }
+  // The first point ahead where the track leaves the playable area (+120 m)
+  // after being inside it; a train that starts outside still runs in.
+  findEnd() {
+    if (this.endAt != null) return;
+    const b = this.game.world.bounds,
+      M = 120;
+    const isOut = (x, z) => x < b[0] - M || x > b[2] + M || z < b[1] - M || z > b[3] + M;
+    const here = this.at(this.head);
+    let start = 0,
+      inside = !isOut(here.x, here.z);
+    for (const e of this.route) {
+      for (let i = 0; i < e.points.length; i++) {
+        if (start + e.cum[i] <= this.head) continue;
+        const [x, z] = e.points[i];
+        const out = isOut(x, z);
+        if (!out) inside = true;
+        else if (inside) {
+          this.endAt = start + e.cum[i];
+          this.deadEnd = true;
+          return;
+        }
+      }
+      start += e.length;
+    }
+  }
   extend() {
+    this.findEnd();
     while (!this.deadEnd && this.total() - this.head < 600) {
       const last = this.route.at(-1);
       const next = this.net.next(last, Math.random, 0.92);
-      if (!next || next === last.twin) this.deadEnd = true;
-      else this.route.push(next);
+      if (!next || next === last.twin) {
+        this.deadEnd = true;
+        break;
+      }
+      this.route.push(next);
+      this.findEnd();
     }
     while (this.route.length > 1 && this.route[0].length < this.head - this.length - 60) {
       this.head -= this.route[0].length;
+      if (this.endAt != null) this.endAt -= this.route[0].length;
       this.route.shift();
     }
   }
@@ -72,29 +108,38 @@ export class Train {
     this.route = this.route.map((e) => e.twin).reverse();
     this.head = total - (this.head - this.length);
     this.deadEnd = false;
+    this.endAt = null;
+    // Running back the other way, it calls at the stations again.
+    this.lastStation = null;
     this.meshes.reverse();
     for (const m of this.meshes) m.userData.flip = !m.userData.flip;
     this.extend();
   }
   stopDistance() {
     let best = Infinity;
-    if (this.deadEnd) best = this.total() - this.head - 2;
-    for (let d = 0; d < 260; d += 8) {
-      const p = this.at(this.head + d);
-      for (const st of STATIONS) {
-        if (st === this.lastStation) continue;
-        // Stop with the middle of the train at the platform.
-        if (Math.hypot(p.x - st.at[0], p.z - st.at[1]) < 22)
-          best = Math.min(best, d + this.length / 2 - 4);
+    if (this.deadEnd) best = this.end() - this.head - 2;
+    // Stop with the middle of the train at the middle of the platforms: find
+    // the point of the track nearest each station, from the middle of the
+    // train onwards, and how far the head still has to go to bring the
+    // middle there.
+    const half = this.length / 2;
+    for (const st of STATIONS) {
+      if (st === this.lastStation) continue;
+      let near = null;
+      for (let d = -half; d < 260; d += 2) {
+        const p = this.at(this.head + d),
+          dist = Math.hypot(p.x - st.at[0], p.z - st.at[1]);
+        if (dist < 22 && (!near || dist < near.dist)) near = { d, dist };
+        else if (near && dist > near.dist + 4) break;
       }
-      if (best < d) break;
+      if (near) best = Math.min(best, Math.max(0, near.d + half));
     }
     return best;
   }
   update(dt) {
     if (this.wait > 0) {
       this.wait -= dt;
-      if (this.wait <= 0 && this.deadEnd && this.total() - this.head < 6) this.reverse();
+      if (this.wait <= 0 && this.deadEnd && this.end() - this.head < 6) this.reverse();
     } else {
       this.extend();
       const stop = this.stopDistance();
@@ -104,7 +149,7 @@ export class Train {
       this.head += this.speed * dt;
       if (stop < 1.5 && this.speed < 0.3) {
         this.speed = 0;
-        this.wait = this.deadEnd && this.total() - this.head < 6 ? 12 : 20;
+        this.wait = this.deadEnd && this.end() - this.head < 6 ? 12 : 20;
         const mid = this.at(this.head - this.length / 2);
         this.lastStation = STATIONS.reduce(
           (best, st) => {
