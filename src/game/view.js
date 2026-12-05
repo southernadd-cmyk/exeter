@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralTexture, pattern, canvas } from "../art.js";
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
-import { isBridge } from "../elevation.js";
+import { isBridge, isTunnel } from "../elevation.js";
 import { inWater } from "./collide.js";
 import { landmarkParts, cathedralGeometries } from "../landmarks.js";
 import { propGeometries } from "../details.js";
@@ -275,6 +275,47 @@ export class CityView {
         }
       }
     }
+    // Tunnel mouths cut into a hillside: a stone headwall with a dark arch.
+    // Ends of side-by-side tunnels within 6 m share one wider portal.
+    const mouths = [],
+      ends = [];
+    for (const f of world.features) {
+      if (f.kind !== "rail" || !f.heights || !isTunnel(f.tags)) continue;
+      for (const [end, next] of [
+        [0, 1],
+        [f.points.length - 1, f.points.length - 2],
+      ]) {
+        const [x, z] = f.points[end],
+          track = f.heights[end];
+        const dx = x - f.points[next][0],
+          dz = z - f.points[next][1],
+          l = Math.hypot(dx, dz) || 1;
+        // The hill a few metres inside the tunnel decides whether it has a mouth.
+        if (terrain.heightAt(x - (dx / l) * 8, z - (dz / l) * 8) - track < 2) continue;
+        ends.push({ x, z, track, dx: dx / l, dz: dz / l });
+      }
+    }
+    const used = new Set();
+    for (const e of ends) {
+      if (used.has(e)) continue;
+      const group = ends.filter((o) => !used.has(o) && Math.hypot(o.x - e.x, o.z - e.z) < 6);
+      group.forEach((o) => used.add(o));
+      const x = group.reduce((s, o) => s + o.x, 0) / group.length,
+        z = group.reduce((s, o) => s + o.z, 0) / group.length,
+        track = Math.min(...group.map((o) => o.track)),
+        { dx, dz } = e,
+        ux = dz,
+        uz = -dx,
+        spread = Math.max(...group.map((o) => Math.abs((o.x - x) * ux + (o.z - z) * uz))),
+        o = 2.4 + spread, // opening half-width
+        w = o + 2.2,
+        top = Math.max(track + 5.6, terrain.heightAt(x - dx * 8, z - dz * 8) + 0.6);
+      const P = (side, y, out = 0) => [x + ux * side + dx * out, y, z + uz * side + dz * out];
+      quad(out.walls, P(-w, track - 0.5), P(-o, track - 0.5), P(-o, top), P(-w, top));
+      quad(out.walls, P(o, track - 0.5), P(w, track - 0.5), P(w, top), P(o, top));
+      quad(out.walls, P(-o, track + 4.8), P(o, track + 4.8), P(o, top), P(-o, top));
+      quad(mouths, P(-o, track - 0.5, -0.3), P(o, track - 0.5, -0.3), P(o, track + 4.8, -0.3), P(-o, track + 4.8, -0.3));
+    }
     // Road deck: asphalt with a centre line.
     const roadTex = canvas(64);
     let ctx = roadTex.getContext("2d");
@@ -310,6 +351,7 @@ export class CityView {
     mesh(out.sides, null, new THREE.MeshLambertMaterial({ color: 0x8b857a, side: THREE.DoubleSide })).castShadow = true;
     // Railway walls: weathered red sandstone and brick, as Exeter's viaducts.
     mesh(out.walls, null, new THREE.MeshLambertMaterial({ color: 0x8a5442, side: THREE.DoubleSide })).castShadow = true;
+    mesh(mouths, null, new THREE.MeshBasicMaterial({ color: 0x0b0a09, side: THREE.DoubleSide }));
   }
   terrainMesh(tx, tz, texture) {
     const n = CHUNK / GRID + 1,

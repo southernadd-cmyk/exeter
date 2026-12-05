@@ -174,3 +174,24 @@ test("railway bridge decks are measured and tracks keep to railway gradients", (
   const clear = viaduct.heights.map((h, i) => h - world.terrain.heightAt(...viaduct.points[i]));
   assert.ok(Math.max(...clear) > 4.5, `viaduct clearance ${Math.max(...clear).toFixed(1)} m`);
 });
+
+test("tunnel portals sit at track level, not on the hillside above", () => {
+  const rails = world.features.filter((f) => f.kind === "rail" && f.heights);
+  const tunnels = rails.filter((f) => f.tags.tunnel && f.tags.tunnel !== "no");
+  const key = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+  for (const f of tunnels)
+    for (const end of [0, f.points.length - 1])
+      for (const g of rails) {
+        if (g === f || (g.tags.tunnel && g.tags.tunnel !== "no")) continue;
+        const i = g.points.findIndex((q) => key(q) === key(f.points[end]));
+        if (i < 0) continue;
+        // Steepness across the portal into the open track stays railway-like.
+        const j = i === 0 ? Math.min(2, g.points.length - 1) : Math.max(0, i - 2);
+        const d = Math.hypot(g.points[j][0] - g.points[i][0], g.points[j][1] - g.points[i][1]);
+        const grade = Math.abs(g.heights[j] - f.heights[end]) / d;
+        assert.ok(grade < 0.04, `${f.tags.name || f.osmId} portal grade ${grade.toFixed(3)}`);
+      }
+  const blackboy = tunnels.filter((f) => f.tags.name === "Blackboy Tunnel");
+  assert.equal(blackboy.length, 2);
+  for (const f of blackboy) assert.ok(Math.max(...f.heights) < 44, `Blackboy Tunnel tops out at ${Math.max(...f.heights).toFixed(1)} m`);
+});

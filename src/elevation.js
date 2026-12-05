@@ -103,8 +103,10 @@ export function applyElevation(world, terrain, elevation) {
     }
   }
   const rails = world.features.filter((f) => f.kind === "rail" && f.heights);
+  fixPortals(rails);
   levelParallelDecks(rails.filter((f) => isBridge(f.tags)));
   gradeRails(rails);
+  carveCuttings(rails, terrain);
   world.terrain = terrain;
   world.surveyedBuildings = surveyed;
   world.bridges = world.features.filter(
@@ -123,6 +125,97 @@ export function applyElevation(world, terrain, elevation) {
 // track elsewhere keeps the measured ground.
 const RAIL_GRADE = 0.03,
   DECK_GRADE = 0.01; // along a bridge deck itself
+
+// At a tunnel mouth the bare-earth model reads the hillside above the portal,
+// not the track going in (Blackboy Tunnel's east portal read 6 m high). Where
+// the ground at a portal stands more than 1 m above the approach track 15 m or
+// more outside, the portal takes the approach level and the tunnel is graded
+// again between its corrected ends.
+function fixPortals(rails) {
+  const k = (p) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+  const at = new Map();
+  for (const f of rails)
+    f.points.forEach((p, i) => {
+      if (!at.has(k(p))) at.set(k(p), []);
+      at.get(k(p)).push([f, i]);
+    });
+  let fixed = 0;
+  for (const f of rails) {
+    if (!isTunnel(f.tags)) continue;
+    let changed = false;
+    for (const end of [0, f.points.length - 1]) {
+      for (const [g, i] of at.get(k(f.points[end])) || []) {
+        if (g === f || isTunnel(g.tags) || isBridge(g.tags)) continue;
+        const step = i === 0 ? 1 : -1;
+        let d = 0,
+          j = i;
+        while (j + step >= 0 && j + step < g.points.length && d < 15) {
+          j += step;
+          d += Math.hypot(g.points[j][0] - g.points[j - step][0], g.points[j][1] - g.points[j - step][1]);
+        }
+        if (d < 15) continue;
+        const approach = g.heights[j];
+        if (f.heights[end] - approach <= 1) continue;
+        // Portal and the outside track up to the approach point.
+        for (let m = i; m !== j; m += step) g.heights[m] = Math.min(g.heights[m], approach);
+        f.heights[end] = approach;
+        changed = true;
+        fixed++;
+      }
+    }
+    if (changed) {
+      const d = f.cumulative,
+        total = d.at(-1) || 1,
+        a = f.heights[0],
+        b = f.heights.at(-1);
+      f.heights = d.map((s) => a + ((b - a) * s) / total);
+    }
+  }
+  for (const f of rails) f.base = Math.min(...f.heights);
+  return fixed;
+}
+
+// Track running below the ground grid (approaching a tunnel, or a cutting
+// narrower than the 4 m grid can hold) gets its cutting carved into the
+// terrain: flat 2.5 m either side of the track, then 1:1 side slopes.
+function carveCuttings(rails, terrain) {
+  const { data, width, height, x0, z0, step } = terrain;
+  if (!data || width < 3) return 0;
+  let carved = 0;
+  for (const f of rails) {
+    if (isTunnel(f.tags) || isBridge(f.tags)) continue;
+    for (let i = 1; i < f.points.length; i++) {
+      const a = f.points[i - 1],
+        b = f.points[i],
+        ha = f.heights[i - 1],
+        hb = f.heights[i];
+      const deep = Math.max(terrain.heightAt(...a) - ha, terrain.heightAt(...b) - hb);
+      if (deep < 0.5) continue;
+      const reach = 2.5 + deep + step;
+      const gx0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - reach - x0) / step)),
+        gx1 = Math.min(width - 1, Math.ceil((Math.max(a[0], b[0]) + reach - x0) / step)),
+        gz0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - reach - z0) / step)),
+        gz1 = Math.min(height - 1, Math.ceil((Math.max(a[1], b[1]) + reach - z0) / step));
+      const dx = b[0] - a[0],
+        dz = b[1] - a[1],
+        len2 = dx * dx + dz * dz || 1;
+      for (let gz = gz0; gz <= gz1; gz++)
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const x = x0 + gx * step,
+            z = z0 + gz * step,
+            t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / len2)),
+            d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t),
+            target = ha + (hb - ha) * t - 0.1 + Math.max(0, d - 2.5);
+          const k = gz * width + gx;
+          if (target < data[k]) {
+            data[k] = target;
+            carved++;
+          }
+        }
+    }
+  }
+  return carved;
+}
 
 // Tracks side by side on one bridge share a deck: level each vertex with the
 // higher of itself and the neighbouring track beside it (within 6 m).

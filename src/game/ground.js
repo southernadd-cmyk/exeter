@@ -125,7 +125,7 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     for (const f of roads.filter(foot)) road(f);
     for (const f of roads.filter((f) => !foot(f))) road(f);
     for (const f of roads) markings(f);
-    for (const f of rails) drawRail(ctx, f);
+    for (const f of rails) for (const points of onGround(world, f)) drawRail(ctx, { ...f, points });
   }
   junctionMarkings(ctx, world, tx * size - 10, tz * size - 10, (tx + 1) * size + 10, (tz + 1) * size + 10);
   for (const f of features.filter((f) => f.kind === "barrier" || f.kind === "treeRow")) {
@@ -159,6 +159,25 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
   if (left + size > b[2]) ctx.fillRect(b[2], top, left + size - b[2], size);
   if (top + size > b[3]) ctx.fillRect(left, b[3], size, top + size - b[3]);
   return c;
+}
+// Runs of track that lie on the ground. Track in a tunnel, or raised above
+// a dip next to a bridge, is drawn elsewhere (or not at all), not painted
+// over the hillside or the hollow.
+function onGround(world, f) {
+  const t = world.terrain;
+  if (!f.heights || !t) return [f.points];
+  const ok = f.points.map((p, i) => Math.abs(f.heights[i] - t.heightAt(p[0], p[1])) < 1.5);
+  const runs = [];
+  let run = [];
+  for (let i = 0; i < f.points.length; i++) {
+    if (ok[i]) run.push(f.points[i]);
+    else {
+      if (run.length > 1) runs.push(run);
+      run = [];
+    }
+  }
+  if (run.length > 1) runs.push(run);
+  return runs;
 }
 export function drawRail(ctx, f) {
   line(ctx, f.points);

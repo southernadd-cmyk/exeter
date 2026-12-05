@@ -21,7 +21,7 @@ Every item that changes the map should say where its data comes from and how it 
 
 ### Terrain and structures
 - [x] Bridge deck levels measured from the LIDAR surface model (all 216 bridge vertices); railway bridges with walls, shared decks for parallel tracks, 3% gradient limit near railway bridges.
-- [ ] West of England Line between St James Park and Central: the ground model jumps about 6 m in 40 m near game (1030, −1140); check whether that is a cutting or an overbridge.
+- [x] Tunnel mouths: the ground model read the hillside above Blackboy Tunnel's east portal (6 m high); portals now take the approach-track level, cuttings are carved into the terrain where track runs below it, and tunnel mouths get stone portals.
 - [ ] Arches on masonry viaducts (St Thomas) from photo references.
 - [ ] Retaining walls, steps and level changes (city wall, Northernhay, the steep streets down to the Quay) checked against LIDAR.
 - [ ] Railway embankments, cuttings and platform levels at St David's, Central, St James Park and St Thomas.
