@@ -4,13 +4,16 @@ import fs from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { World } from "../src/world.js";
 import { mergeRoadTags, edgeLanes, turnLanes, turnKind } from "../src/lanes.js";
+import { isWall, wallProfile } from "../src/walls.js";
 import { Terrain } from "../src/terrain.js";
 import { applyElevation, surfaceHeight, isBridge } from "../src/elevation.js";
 import { Network, canDrive, canWalk } from "../src/game/network.js";
 import { project } from "../src/geo.js";
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url));
-const world = new World(JSON.parse(read("../public/data/exeter.geojson")));
+const mapData = JSON.parse(read("../public/data/exeter.geojson"));
+mapData.features.push(...JSON.parse(read("../public/data/walls.geojson")).features);
+const world = new World(mapData);
 const roadTags = JSON.parse(read("../public/data/road-tags.json")).features;
 mergeRoadTags(world, roadTags);
 const bytes = gunzipSync(read("../public/data/terrain.bin.gz"));
@@ -223,4 +226,22 @@ test("mapped lane arrows give each lane its turns", () => {
   assert.deepEqual(turnLanes(exe).map((s) => [...s].join(";")), ["left", "through", "through", "right"]);
   assert.equal(turnKind({ dx: 0, dz: -1 }, { dx: -1, dz: 0 }), "left", "north then west is a left turn");
   assert.equal(turnKind({ dx: 0, dz: -1 }, { dx: 1, dz: 0 }), "right");
+});
+
+test("walls stand at their LIDAR-measured heights; the city wall is a real wall", () => {
+  const walls = world.features.filter(isWall);
+  const city = walls.filter((f) => f.tags.barrier === "city_wall");
+  assert.ok(city.length >= 15, `city wall pieces: ${city.length}`);
+  assert.ok(city.every((f) => f.wallTops), "every city wall piece measured");
+  assert.ok(walls.some((f) => f.tags.barrier === "retaining_wall"), "retaining walls added");
+  const above = [];
+  for (const f of city) for (const p of wallProfile(f, terrain).points) above.push(p.top - p.ground);
+  above.sort((a, b) => a - b);
+  const median = above[Math.floor(above.length / 2)];
+  // Exeter's city wall: mostly 2-6 m above the ground beside it, more on the outer face.
+  assert.ok(median > 2 && median < 6, `city wall median height ${median.toFixed(1)} m`);
+  assert.ok(above.at(-1) < 14, `tallest ${above.at(-1).toFixed(1)} m`);
+  const measured = walls.filter((f) => f.wallTops).length;
+  // Garden walls under trees or against houses can't be read; they get a typical height.
+  assert.ok(measured / walls.length > 0.55, `walls measured: ${measured}/${walls.length}`);
 });

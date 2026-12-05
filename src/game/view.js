@@ -3,6 +3,7 @@ import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralText
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
 import { isBridge, isTunnel } from "../elevation.js";
 import { arrowShapes, laneLines } from "../lanes.js";
+import { isWall, wallColour, wallProfile } from "../walls.js";
 import { inWater } from "./collide.js";
 import { landmarkParts, cathedralGeometries } from "../landmarks.js";
 import { propGeometries } from "../details.js";
@@ -113,7 +114,72 @@ export class CityView {
     this.viewHeight = 70;
     this.focus = new THREE.Vector3();
     this.buildBridges();
+    this.buildWalls();
     this.resize();
+  }
+  // Mapped walls, the city wall and retaining walls as solid walls, their
+  // crests at the levels measured from LIDAR, their feet below the ground
+  // either side so they never float on a slope.
+  buildWalls() {
+    const pos = [],
+      col = [],
+      colour = new THREE.Color();
+    const tri = (c, ...ps) => {
+      for (const p of ps) {
+        pos.push(...p);
+        col.push(c.r, c.g, c.b);
+      }
+    };
+    const quad = (c, a, b, d, e) => tri(c, a, b, d, a, d, e);
+    for (const f of this.world.features) {
+      if (!isWall(f)) continue;
+      const profile = wallProfile(f, this.terrain);
+      if (!profile) continue;
+      const { points: S, thick } = profile;
+      colour.setHex(wallColour(f.tags));
+      const side = colour.clone(),
+        top = colour.clone().offsetHSL(0, -0.05, 0.08),
+        end = colour.clone().multiplyScalar(0.85);
+      const half = thick / 2;
+      const rings = S.map((p, k) => {
+        const a = S[Math.max(0, k - 1)],
+          b = S[Math.min(S.length - 1, k + 1)],
+          dx = b.x - a.x,
+          dz = b.z - a.z,
+          l = Math.hypot(dx, dz) || 1,
+          nx = dz / l,
+          nz = -dx / l;
+        const foot =
+          Math.min(
+            p.ground,
+            this.terrain.heightAt(p.x + nx * (half + 0.4), p.z + nz * (half + 0.4)),
+            this.terrain.heightAt(p.x - nx * (half + 0.4), p.z - nz * (half + 0.4)),
+          ) - 0.4;
+        const L = [p.x + nx * half, p.z + nz * half],
+          R = [p.x - nx * half, p.z - nz * half];
+        return {
+          Lb: [L[0], foot, L[1]],
+          Lt: [L[0], p.top, L[1]],
+          Rb: [R[0], foot, R[1]],
+          Rt: [R[0], p.top, R[1]],
+        };
+      });
+      for (let k = 1; k < rings.length; k++) {
+        const a = rings[k - 1],
+          b = rings[k];
+        quad(side, a.Lb, b.Lb, b.Lt, a.Lt);
+        quad(side, a.Rt, b.Rt, b.Rb, a.Rb);
+        quad(top, a.Lt, b.Lt, b.Rt, a.Rt);
+      }
+      for (const r of [rings[0], rings.at(-1)]) quad(end, r.Lb, r.Lt, r.Rt, r.Rb);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    mesh.castShadow = mesh.receiveShadow = true;
+    this.scene.add(mesh);
   }
   resize() {
     const w = this.element.clientWidth,

@@ -1,4 +1,5 @@
 import { hash, lineDistanceSq, segmentDistanceSq, SpatialIndex } from "./geo.js";
+import { fillGaps, isWall } from "./walls.js";
 
 // Fallback when a building was not measurable in the LIDAR survey.
 export function estimatedHeight(feature) {
@@ -46,6 +47,8 @@ export function applyElevation(world, terrain, elevation) {
     trees = elevation?.trees || {},
     decks = elevation?.bridges || {};
   let surveyed = 0;
+  const walls = elevation?.walls || {};
+  for (const f of world.features) if (isWall(f)) f.wallTops = fillGaps(walls[f.osmId]);
   for (const f of world.features) {
     if (f.kind === "building") {
       const m = measured[f.osmId];
