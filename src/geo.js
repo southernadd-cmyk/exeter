@@ -125,26 +125,4 @@ export function hash(value) {
   for (const c of String(value)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return h >>> 0;
 }
-export function roadWidth(tags) {
-  const explicit = Number.parseFloat(tags.width || tags["width:carriageway"]);
-  if (explicit > 0 && explicit < 80) return explicit;
-  return (
-    {
-      motorway: 12,
-      trunk: 10,
-      primary: 8,
-      secondary: 7,
-      tertiary: 6.5,
-      residential: 5.5,
-      unclassified: 5,
-      service: 3.5,
-      living_street: 4,
-      pedestrian: 5,
-      footway: 1.8,
-      path: 1.5,
-      cycleway: 2.5,
-      steps: 2,
-      track: 3,
-    }[tags.highway] || 3
-  );
-}
+export { carriagewayWidth as roadWidth } from "./lanes.js";

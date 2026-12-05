@@ -43,6 +43,7 @@ The map is 3.5 × 3.4 km around the city centre (`50.707–50.738° N`, `3.560�
 | One-way streets, roundabouts, speed limits, bus routes, rail service tags | OpenStreetMap tags and bus route relations (`road-tags.json`) |
 | Traffic lights, crossings, give-way/stop signs, level crossings | OpenStreetMap nodes (`junctions.json`) |
 | Turn restrictions (no right turn, left turn only, ...) | OpenStreetMap restriction relations (`restrictions.json`) |
+| Lanes per direction, lane and centre lines | OpenStreetMap `lanes`, `lanes:forward`, `lanes:backward` (`road-tags.json`) |
 | Ground elevation, 1–114 m above sea level | Environment Agency LIDAR DTM, 1 m, resampled to 4 m |
 | Building heights | LIDAR surface model minus terrain, measured inside each footprint (16,160 buildings) |
 | Tree heights | LIDAR, for 824 mapped trees |
@@ -55,7 +56,7 @@ The bare-earth model removes bridge decks and runs over the top of tunnels. Brid
 
 Signal timings are not public, so cycle lengths are typical values, not Exeter's real timings. Stop lines and crossings are drawn where the controls are mapped; other road markings beyond the centre line are not drawn, since OSM doesn't record them.
 
-Not modelled: facades and window layouts, roof detail beyond mapped shape, turn restrictions, bus lanes, parked-car positions, platform layouts.
+Not modelled: facades and window layouts, roof detail beyond mapped shape, bus lanes, parked-car positions, platform layouts.
 
 ## Rebuilding the data
 
