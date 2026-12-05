@@ -372,16 +372,126 @@ for (const f of data.features) {
 }
 console.log(`bridge deck levels measured at ${deckMeasured}/${deckVertices} vertices`);
 
+// Walls: the crest level every 2 m along each mapped wall, city wall and
+// retaining wall. Across the line, take the highest of the along-line
+// medians (the crest is narrower than a 1 m pixel); compare with the
+// bare-earth ground 2.5 m either side. Null where the survey shows no wall
+// (a garden wall too thin to resolve, a wall newer than the flight).
+const WALLS = ["wall", "city_wall", "retaining_wall"];
+const wallsFile = path.join(root, "public/data/walls.geojson");
+const extraWalls = fs.existsSync(wallsFile) ? JSON.parse(fs.readFileSync(wallsFile, "utf8")).features : [];
+// Houses are often built against a wall: surface samples on a mapped roof
+// (or within 0.7 m of one, the pixel blur) are not the wall.
+const roofs = new Map(),
+  BUCKET = 20;
+for (const f of data.features) {
+  if (f.properties.kind !== "building") continue;
+  const polys = f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
+  for (const poly of polys) {
+    const rings = poly.map((r) => r.map(project)),
+      b = boundsOf(rings[0]);
+    const entry = { rings, b: [b[0] - 0.7, b[1] - 0.7, b[2] + 0.7, b[3] + 0.7] };
+    for (let i = Math.floor(entry.b[0] / BUCKET); i <= Math.floor(entry.b[2] / BUCKET); i++)
+      for (let j = Math.floor(entry.b[1] / BUCKET); j <= Math.floor(entry.b[3] / BUCKET); j++) {
+        const k = `${i},${j}`;
+        if (!roofs.has(k)) roofs.set(k, []);
+        roofs.get(k).push(entry);
+      }
+  }
+}
+const onRoof = (x, z) =>
+  (roofs.get(`${Math.floor(x / BUCKET)},${Math.floor(z / BUCKET)}`) || []).some(
+    ({ rings, b }) =>
+      x >= b[0] &&
+      x <= b[2] &&
+      z >= b[1] &&
+      z <= b[3] &&
+      [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].some(([a, c]) => pointInPolygon(x + a, z + c, rings)),
+  );
+const walls = {};
+let wallSamples = 0,
+  wallMeasured = 0;
+for (const f of [...data.features, ...extraWalls]) {
+  if (f.properties.kind !== "barrier" || !WALLS.includes(f.properties.barrier)) continue;
+  if (f.geometry.type !== "LineString") continue;
+  const pts = f.geometry.coordinates.map(project);
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const at = (s) => {
+    s = Math.max(0, Math.min(cum.at(-1), s));
+    let i = 1;
+    while (i < pts.length - 1 && cum[i] < s) i++;
+    const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1),
+      [ax, az] = pts[i - 1],
+      [bx, bz] = pts[i],
+      l = Math.hypot(bx - ax, bz - az) || 1;
+    return [ax + (bx - ax) * t, az + (bz - az) * t, (bz - az) / l, -(bx - ax) / l];
+  };
+  const count = Math.max(2, Math.ceil(cum.at(-1) / 2) + 1);
+  const tops = [];
+  for (let k = 0; k < count; k++) {
+    wallSamples++;
+    const s0 = (cum.at(-1) * k) / (count - 1);
+    const [x, z, nx, nz] = at(s0);
+    let crest = -Infinity;
+    for (const c of [-0.5, 0, 0.5]) {
+      const vals = [];
+      for (let d = -1; d <= 1; d += 0.5) {
+        const [px, pz] = at(s0 + d);
+        if (onRoof(px + nx * c, pz + nz * c)) continue;
+        const v = sample(dsm, px + nx * c, pz + nz * c);
+        if (Number.isFinite(v) && v > -10 && v < 400) vals.push(v);
+      }
+      if (vals.length >= 3) crest = Math.max(crest, pct(vals.sort((a, b) => a - b), 0.5));
+    }
+    const sides = [sample(dtm, x + nx * 2.5, z + nz * 2.5), sample(dtm, x - nx * 2.5, z - nz * 2.5)];
+    const low = Math.min(...sides);
+    // A wall is narrow: beside it, at least one side is open ground. Where
+    // the surface stands high on both sides too, it is tree canopy (or a
+    // roof) over the wall, not the wall.
+    const open = [1, -1].some((sgn, i) => {
+      const vals = [-1, 0, 1].map((d) => {
+        const [px, pz] = at(s0 + d);
+        return sample(dsm, px + nx * 2.5 * sgn, pz + nz * 2.5 * sgn);
+      });
+      return pct(vals.sort((a, b) => a - b), 0.5) - sides[i] < 1;
+    });
+    const ok = open && Number.isFinite(crest) && Number.isFinite(low) && crest - low > 0.4;
+    tops.push(ok ? [crest, low] : null);
+  }
+  // A median over five samples drops single spikes (a branch, a lamp post);
+  // anything still far taller than such a wall can be is a tree or building
+  // beside it, not the wall.
+  const cap = { city_wall: 12, retaining_wall: 12, wall: 5 }[f.properties.barrier];
+  const out = tops.map((v, k) => {
+    if (!v) return null;
+    const near = tops.slice(Math.max(0, k - 2), k + 3).filter(Boolean).map((t) => t[0]).sort((a, b) => a - b);
+    // An isolated reading among rejected ones is canopy that slipped through.
+    if (near.length < Math.min(3, tops.length)) return null;
+    const crest = near[Math.floor(near.length / 2)];
+    if (crest - v[1] > cap || crest - v[1] < 0.4) return null;
+    // A wall's height changes gradually: a sudden block 3 m above the rest
+    // of the wall over 30 m is a tree or an unmapped building against it.
+    const wide = tops.slice(Math.max(0, k - 7), k + 8).filter(Boolean).map((t) => t[0] - t[1]).sort((a, b) => a - b);
+    if (wide.length >= 7 && crest - v[1] > wide[Math.floor(wide.length / 2)] + 3) return null;
+    wallMeasured++;
+    return +crest.toFixed(2);
+  });
+  if (out.some((v) => v != null)) walls[f.id] = out;
+}
+console.log(`wall crests measured at ${wallMeasured}/${wallSamples} points (every 2 m)`);
+
 fs.writeFileSync(
   path.join(root, "public/data/elevation.json"),
   JSON.stringify({
     source:
       "Environment Agency LIDAR Composite DTM 1m and Last Return DSM 1m (2022), Open Government Licence v3.0",
-    note: "Building values: [ground AOD (10th pct of outline), lowest outline AOD, roof top above ground (95th pct DSM), eaves above ground (12th pct DSM)]. Null height: not measurable in the survey. Bridges: deck level AOD per vertex (30th pct of DSM along the line), null where not measurable.",
+    note: "Building values: [ground AOD (10th pct of outline), lowest outline AOD, roof top above ground (95th pct DSM), eaves above ground (12th pct DSM)]. Null height: not measurable in the survey. Bridges: deck level AOD per vertex (30th pct of DSM along the line), null where not measurable. Walls: crest level AOD every 2 m along each mapped wall (evenly spaced from start to end), null where not measurable.",
     terrain: { file: "terrain.bin.gz", step: STEP, width: gw, height: gh, origin: gameBounds.slice(0, 2), min: lo, max: hi },
     buildings,
     trees,
     bridges,
+    walls,
   }),
 );
 console.log("wrote public/data/terrain.bin.gz and public/data/elevation.json");

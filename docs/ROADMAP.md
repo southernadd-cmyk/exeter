@@ -25,7 +25,9 @@ Every item that changes the map should say where its data comes from and how it 
 - [x] Bridge deck levels measured from the LIDAR surface model (all 216 bridge vertices); railway bridges with walls, shared decks for parallel tracks, 3% gradient limit near railway bridges.
 - [x] Tunnel mouths: the ground model read the hillside above Blackboy Tunnel's east portal (6 m high); portals now take the approach-track level, cuttings are carved into the terrain where track runs below it, and tunnel mouths get stone portals.
 - [ ] Arches on masonry viaducts (St Thomas) from photo references.
-- [ ] Retaining walls, steps and level changes (city wall, Northernhay, the steep streets down to the Quay) checked against LIDAR.
+- [x] Walls in 3D: 168 mapped walls, the 18 city wall pieces and 5 mapped retaining walls, crests measured from LIDAR every 2 m (city wall: median 3.1 m above the ground beside it). Readings on mapped roofs, under tree canopy (surface high on both sides), isolated readings and sudden blocks are rejected and filled from neighbours; unmeasured garden walls use their mapped or a typical height.
+- [ ] Only 5 retaining walls are mapped in OSM here; Northernhay, the Quay and the steep streets need mapping (or detection from the LIDAR terrain steps). The 4 m terrain grid softens steps at walls into slopes.
+- [ ] Steps and level changes on the steep streets down to the Quay checked against LIDAR.
 - [ ] Railway embankments, cuttings and platform levels at St David's, Central, St James Park and St Thomas.
 
 ### Buildings

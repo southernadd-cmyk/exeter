@@ -1,6 +1,6 @@
 # Exeter map data
 
-The files `public/data/exeter.geojson`, `public/data/exeter.geojson.gz`, `public/data/landmarks.geojson`, `public/data/places.geojson`, `public/data/building-tags.json`, `public/data/road-tags.json`, `public/data/junctions.json` and `public/data/restrictions.json` contain a derived extraction of OpenStreetMap data and are distributed under the **Open Data Commons Open Database License (ODbL) 1.0**.
+The files `public/data/exeter.geojson`, `public/data/exeter.geojson.gz`, `public/data/landmarks.geojson`, `public/data/places.geojson`, `public/data/building-tags.json`, `public/data/road-tags.json`, `public/data/junctions.json`, `public/data/restrictions.json` and `public/data/walls.geojson` contain a derived extraction of OpenStreetMap data and are distributed under the **Open Data Commons Open Database License (ODbL) 1.0**.
 
 Map data © OpenStreetMap contributors.
 

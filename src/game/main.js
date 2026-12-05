@@ -143,7 +143,7 @@ game.addCash = addCash;
 
 async function init() {
   status("Reading the city map…");
-  const [data, landmarks, places, buildingTags, roadTags, elevation, terrain, junctionData, restrictionData] = await Promise.all([
+  const [data, landmarks, places, buildingTags, roadTags, elevation, terrain, junctionData, restrictionData, walls] = await Promise.all([
     gunzipJson(`${BASE}data/exeter.geojson.gz`),
     json(`${BASE}data/landmarks.geojson`),
     json(`${BASE}data/places.geojson`),
@@ -153,7 +153,10 @@ async function init() {
     loadTerrain(`${BASE}data/terrain.bin.gz`),
     json(`${BASE}data/junctions.json`),
     json(`${BASE}data/restrictions.json`),
+    json(`${BASE}data/walls.geojson`),
   ]);
+  // Retaining walls are fetched apart from the base map.
+  data.features.push(...walls.features);
   status("Surveying the hills…");
   await new Promise((r) => setTimeout(r, 0));
   const world = new World(data);
