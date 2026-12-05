@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { World } from "../src/world.js";
+import { mergeRoadTags, edgeLanes } from "../src/lanes.js";
 import { Terrain } from "../src/terrain.js";
 import { applyElevation, surfaceHeight, isBridge } from "../src/elevation.js";
 import { Network, canDrive, canWalk } from "../src/game/network.js";
@@ -11,8 +12,7 @@ import { project } from "../src/geo.js";
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url));
 const world = new World(JSON.parse(read("../public/data/exeter.geojson")));
 const roadTags = JSON.parse(read("../public/data/road-tags.json")).features;
-for (const f of world.features)
-  if ((f.kind === "road" || f.kind === "rail") && roadTags[f.osmId]) Object.assign(f.tags, roadTags[f.osmId]);
+mergeRoadTags(world, roadTags);
 const bytes = gunzipSync(read("../public/data/terrain.bin.gz"));
 const terrain = new Terrain(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
 applyElevation(world, terrain, JSON.parse(read("../public/data/elevation.json")));
@@ -194,4 +194,21 @@ test("tunnel portals sit at track level, not on the hillside above", () => {
   const blackboy = tunnels.filter((f) => f.tags.name === "Blackboy Tunnel");
   assert.equal(blackboy.length, 2);
   for (const f of blackboy) assert.ok(Math.max(...f.heights) < 44, `Blackboy Tunnel tops out at ${Math.max(...f.heights).toFixed(1)} m`);
+});
+
+test("multi-lane roads give traffic their mapped lanes", () => {
+  const net = new Network(world.roads.filter((f) => canDrive(f.tags)));
+  const western = net.edges.filter((e) => e.tags.name === "Western Way" && e.tags.lanes === "4");
+  assert.ok(western.length > 0, "Western Way dual two-lane section");
+  for (const e of western) {
+    const l = edgeLanes(e);
+    assert.equal(l.n, 2);
+    assert.equal(l.m, 2);
+    assert.ok(e.width >= 13, `width ${e.width}`);
+  }
+  const bridges = net.edges.filter((e) => e.tags.name === "Exe Bridges" && e.tags.lanes === "4");
+  assert.ok(bridges.length > 0 && bridges.every((e) => edgeLanes(e).n === 4 && edgeLanes(e).m === 0));
+  // Topsham Road: two lanes one way, one the other.
+  const topsham = net.edges.filter((e) => e.tags.name === "Topsham Road" && e.tags["lanes:forward"] === "2");
+  assert.ok(topsham.some((e) => edgeLanes(e).n === 2) && topsham.some((e) => edgeLanes(e).n === 1));
 });

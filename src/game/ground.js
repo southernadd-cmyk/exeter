@@ -1,6 +1,7 @@
 import { canvas, pattern } from "../art.js";
 import { transportLayers } from "../transport.js";
 import { isBridge, isTunnel } from "../elevation.js";
+import { edgeLanes, laneLines } from "../lanes.js";
 
 function path(ctx, rings) {
   ctx.beginPath();
@@ -108,17 +109,18 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
       ctx.setLineDash([]);
     }
   };
+  // Centre line between the directions; shorter lane lines between lanes
+  // going the same way (mapped `lanes`, `lanes:forward/backward`).
   const markings = (f) => {
     if (foot(f) || f.tags.lane_markings === "no") return;
-    line(ctx, f.points);
-    const oneway = ["yes", "-1"].includes(f.tags.oneway) || f.tags.junction === "roundabout";
-    if (f.width >= 5.5 && !oneway) {
-      ctx.strokeStyle = "#e8e4d0d0";
-      ctx.lineWidth = 0.15;
-      ctx.setLineDash([3, 6]);
+    ctx.strokeStyle = "#e8e4d0d0";
+    for (const m of laneLines(f)) {
+      offsetLine(ctx, f.points, m.offset);
+      ctx.lineWidth = m.width;
+      ctx.setLineDash(m.dash);
       ctx.stroke();
-      ctx.setLineDash([]);
     }
+    ctx.setLineDash([]);
   };
   for (const { roads, rails } of transportLayers(visible)) {
     for (const f of roads.filter((f) => !foot(f))) casing(f);
@@ -225,8 +227,9 @@ function junctionMarkings(ctx, world, x0, z0, x1, z1) {
       ctx.moveTo(cx + lx * from, cz + lz * from);
       ctx.lineTo(cx + lx * to, cz + lz * to);
     };
-    // Two-way roads: the line spans our (left) half only.
-    const far = s.oneway ? -half : 0;
+    // The line spans our own lanes only.
+    const { n, w } = edgeLanes(s.edge);
+    const far = half - n * w;
     ctx.lineCap = "butt";
     if (s.kind === "signal") {
       across(s.x, s.z, far, half);

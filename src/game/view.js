@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralTexture, pattern, canvas } from "../art.js";
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
 import { isBridge, isTunnel } from "../elevation.js";
+import { laneLines } from "../lanes.js";
 import { inWater } from "./collide.js";
 import { landmarkParts, cathedralGeometries } from "../landmarks.js";
 import { propGeometries } from "../details.js";
@@ -129,7 +130,7 @@ export class CityView {
   buildBridges() {
     const world = this.world,
       terrain = this.terrain;
-    const out = { road: [], roadUv: [], rail: [], railUv: [], sides: [], walls: [] };
+    const out = { road: [], roadUv: [], rail: [], railUv: [], sides: [], walls: [], lines: [] };
     const quad = (arr, a, b, c, d) => arr.push(...a, ...b, ...c, ...a, ...c, ...d);
     // Track lifted above the ground model next to a bridge (see gradeRails)
     // is drawn the same way: a raised deck with walls down to the ground.
@@ -172,6 +173,8 @@ export class CityView {
       const P = f.points,
         H = f.heights,
         thick = rail ? 1.0 : 1.1;
+      const lines = rail || f.tags.highway?.match(/foot|path|cycle|steps|pedestrian/) ? [] : laneLines(f);
+      let run = 0; // distance along the bridge, to keep the dashes in step
       for (let i = 1; i < P.length; i++) {
         if (!bridge && !raised(f, i - 1) && !raised(f, i)) continue;
         const [ax, az] = P[i - 1],
@@ -215,6 +218,21 @@ export class CityView {
         } else {
           quad(out.road, ar, br, bl, al);
           out.roadUv.push(0, 0, l / 4, 0, l / 4, 1, 0, 0, l / 4, 1, 0, 1);
+          for (const m of lines) {
+            const [on, off] = m.dash,
+              period = on + off;
+            for (let s = Math.floor(run / period) * period - run; s < l; s += period) {
+              const t0 = Math.max(0, s) / l,
+                t1 = Math.min(l, s + on) / l;
+              if (t1 <= t0) continue;
+              const pt = (t, side) => {
+                const o = m.offset + side * m.width / 2;
+                return [ax + dx * t + ux * o, ha + (hb - ha) * t + 0.02, az + dz * t + uz * o];
+              };
+              quad(out.lines, pt(t0, -1), pt(t1, -1), pt(t1, 1), pt(t0, 1));
+            }
+          }
+          run += l;
         }
         const down = (p, t = thick) => [p[0], p[1] - t, p[2]],
           up = (p) => [p[0], p[1] + (rail ? 1.2 : 1.0), p[2]];
@@ -316,13 +334,11 @@ export class CityView {
       quad(out.walls, P(-o, track + 4.8), P(o, track + 4.8), P(o, top), P(-o, top));
       quad(mouths, P(-o, track - 0.5, -0.3), P(o, track - 0.5, -0.3), P(o, track + 4.8, -0.3), P(-o, track + 4.8, -0.3));
     }
-    // Road deck: asphalt with a centre line.
+    // Road deck: asphalt; its lane lines are separate strips.
     const roadTex = canvas(64);
     let ctx = roadTex.getContext("2d");
     ctx.fillStyle = pattern(ctx, "asphalt");
     ctx.fillRect(0, 0, 64, 64);
-    ctx.fillStyle = "#d8d4c088";
-    ctx.fillRect(0, 31, 64, 2);
     // Rail deck: ballast, sleepers and two rails (standard gauge 1.435 m on 4.8 m).
     const railTex = canvas(64);
     ctx = railTex.getContext("2d");
@@ -348,6 +364,7 @@ export class CityView {
     };
     mesh(out.road, out.roadUv, new THREE.MeshLambertMaterial({ map: textureFrom(roadTex, true), side: THREE.DoubleSide }));
     mesh(out.rail, out.railUv, new THREE.MeshLambertMaterial({ map: textureFrom(railTex, true), side: THREE.DoubleSide }));
+    mesh(out.lines, null, new THREE.MeshLambertMaterial({ color: 0xe8e4d0, side: THREE.DoubleSide }));
     mesh(out.sides, null, new THREE.MeshLambertMaterial({ color: 0x8b857a, side: THREE.DoubleSide })).castShadow = true;
     // Railway walls: weathered red sandstone and brick, as Exeter's viaducts.
     mesh(out.walls, null, new THREE.MeshLambertMaterial({ color: 0x8a5442, side: THREE.DoubleSide })).castShadow = true;

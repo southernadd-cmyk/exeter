@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { edgeLanes, laneOffset } from "../lanes.js";
 import { VEHICLE_TYPES, vehicleMesh, paintFor, pickWeighted } from "./models.js";
 import { pushOut, inWater } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
@@ -185,14 +186,12 @@ export class Traffic {
     this.timer = 0;
     this.lanes = new Map();
   }
-  lane(edge) {
-    if (edge.oneway) return 0;
-    return Math.min(edge.width / 4, 1.9);
-  }
+  // Lateral offset of a car's lane (left of travel). Multi-lane roads use
+  // their mapped lanes; cars drift across smoothly when changing lane.
   pose(car) {
     const { edge, s } = car.ai;
     const p = this.net.at(edge, s),
-      off = this.lane(edge);
+      off = car.ai.off ?? laneOffset(edge, car.ai.lane || 0);
     // Left of travel direction: (dz, -dx).
     return { x: p.x + p.dz * off, z: p.z - p.dx * off, y: p.y, heading: Math.atan2(p.dx, -p.dz) };
   }
@@ -227,7 +226,9 @@ export class Traffic {
   }
   spawn(edge, s, type = this.typeFor(edge)) {
     const car = new Vehicle(this.game, type);
-    car.ai = { edge, s, next: null, wait: 0, cruise: 0.85 + Math.random() * 0.25 };
+    car.ai = { edge, s, next: null, wait: 0, cruise: 0.85 + Math.random() * 0.25, id: (this.serial = (this.serial || 0) + 1) };
+    car.ai.lane = Math.floor(Math.random() * edgeLanes(edge).n);
+    car.ai.off = laneOffset(edge, car.ai.lane);
     if (type === "bus" || type === "decker") {
       // Join one of the mapped routes that runs this way along the street.
       const here = busRels(edge);
@@ -265,6 +266,32 @@ export class Traffic {
       }
     }
     for (const car of this.cars) if (car.driver === "ai" && !car.wrecked) this.drive(car, dt);
+  }
+  // Get in lane for the next turn: left lane to turn left, right lane to
+  // turn right (not on roundabouts); otherwise now and then move over, when
+  // the lane beside is clear.
+  chooseLane(car, dt) {
+    const ai = car.ai,
+      { n } = edgeLanes(ai.edge);
+    if (n < 2) return;
+    let want = ai.lane;
+    const remaining = ai.edge.length - ai.s;
+    if (ai.next && remaining < 80 && ai.edge.tags.junction !== "roundabout") {
+      const a = this.net.at(ai.edge, ai.edge.length),
+        b = this.net.at(ai.next, Math.min(8, ai.next.length));
+      const cross = a.dx * b.dz - a.dz * b.dx,
+        dot = a.dx * b.dx + a.dz * b.dz;
+      // x east, z south: a negative cross product turns left.
+      if (dot < 0.8) want = cross < 0 ? 0 : n - 1;
+      else if (edgeLanes(ai.next).n < n) want = Math.min(want, edgeLanes(ai.next).n - 1);
+    } else if (Math.random() < dt * 0.04) want = Math.floor(Math.random() * n);
+    if (want === ai.lane) return;
+    const next = ai.lane + Math.sign(want - ai.lane);
+    // Wait for a gap in the lane alongside.
+    const busy = this.cars.some(
+      (c) => c !== car && c.ai?.edge === ai.edge && c.ai.lane === next && Math.abs(c.ai.s - ai.s) < 9,
+    );
+    if (!busy) ai.lane = next;
   }
   drive(car, dt) {
     const ai = car.ai;
@@ -321,18 +348,41 @@ export class Traffic {
       rx = -fz,
       rz = fx;
     const look = 5 + car.spec.length / 2 + Math.max(0, car.speed) * 1.1;
-    let blocked = Infinity;
-    const check = (x, z, w) => {
+    let blocked = Infinity,
+      blocker = null;
+    const check = (x, z, w, who = null) => {
       const dx = x - car.x,
         dz = z - car.z,
         along = dx * fx + dz * fz,
         side = Math.abs(dx * rx + dz * rz);
-      if (along > 0.5 && along < look && side < 1.4 + w) blocked = Math.min(blocked, along);
+      if (along > 0.5 && along < look && side < 1.4 + w && along < blocked) (blocked = along), (blocker = who);
     };
+    if (ai.through && (ai.throughT -= dt) <= 0) ai.through = null;
     for (const other of this.game.vehicles)
-      if (other !== car && Math.abs(other.x - car.x) < 30 && Math.abs(other.z - car.z) < 30)
+      if (other !== car && other !== ai.through && Math.abs(other.x - car.x) < 30 && Math.abs(other.z - car.z) < 30)
         // Oncoming traffic in the other lane is not in our way.
-        check(other.x, other.z, Math.cos(other.heading - car.heading) < -0.5 ? other.spec.width / 2 - 1.3 : other.spec.width / 2);
+        check(other.x, other.z, Math.cos(other.heading - car.heading) < -0.5 ? other.spec.width / 2 - 1.3 : other.spec.width / 2, other);
+    ai.blocker = blocker;
+    // Standoff: cars waiting on each other in a ring (two meeting head-on on a
+    // narrow street, or at a junction mouth). One side goes first: the car on
+    // the bigger road, then the one that has waited longer; the others hold.
+    if (blocker?.ai && ai.wait > 2.5) {
+      const ring = [car];
+      for (let c = blocker; c?.ai && c.ai.wait > 1 && ring.length < 5 && !ring.includes(c); c = c.ai.blocker) ring.push(c);
+      if (ring.at(-1).ai?.blocker === car && ring.length > 1) {
+        const rank = (c) => this.game.junctions?.rank(c.ai.edge.tags) || 0;
+        const first = ring.reduce((a, b) =>
+          rank(b) > rank(a) || (rank(b) === rank(a) && (b.ai.wait > a.ai.wait + 0.5 || (Math.abs(b.ai.wait - a.ai.wait) <= 0.5 && b.ai.id < a.ai.id)))
+            ? b
+            : a,
+        );
+        if (first === car) {
+          ai.through = blocker;
+          ai.throughT = 5;
+          ai.wait = 0;
+        }
+      }
+    }
     const player = this.game.player;
     if (!player.vehicle) check(player.x, player.z, 0.3);
     for (const ped of this.game.peds.near(car.x, car.z, 20)) check(ped.x, ped.z, 0.3);
@@ -349,7 +399,11 @@ export class Traffic {
       ai.s -= ai.edge.length;
       ai.edge = ai.next || ai.edge.twin || ai.edge;
       ai.next = this.nextEdge(car, ai.edge);
+      ai.lane = Math.min(ai.lane || 0, edgeLanes(ai.edge).n - 1);
     }
+    this.chooseLane(car, dt);
+    const want = laneOffset(ai.edge, ai.lane);
+    ai.off += Math.sign(want - ai.off) * Math.min(Math.abs(want - ai.off), (car.speed > 1 ? 1.4 : 0.3) * dt);
     const p = this.pose(car);
     const dh = wrap(p.heading - car.heading);
     car.heading = wrap(car.heading + dh * Math.min(1, dt * 8));

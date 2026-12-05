@@ -16,7 +16,8 @@ Every item that changes the map should say where its data comes from and how it 
 - [x] Traffic signals, pedestrian crossings, give-way and stop lines from OSM nodes (new tags fetch). Traffic obeys them. Level crossings close for trains.
 - [x] Turn restrictions (70 OSM `restriction` relations via a junction node; 4 via a way not modelled) and bus-only streets (High Street, Sidwell Street, Queen Street, Fore Street...) used by buses only.
 - [ ] Bus lanes: only Exe Bridges is tagged (`lanes:bus=1`) without its position; needs mapping or a survey.
-- [ ] Per-lane traffic on multi-lane roads (`lanes`, `lanes:forward/backward`), e.g. Western Way and Exe Bridges.
+- [x] Per-lane traffic on multi-lane roads from OSM `lanes` and `lanes:forward/backward` (Western Way, Exe Bridges, Topsham Road...): roads widened to fit their lanes, lane lines and centre lines painted, stop lines across a direction's own lanes, traffic gets in lane for turns and changes lane when the lane beside is clear.
+- [x] Standoffs (cars waiting on each other in a ring, e.g. at a narrow junction mouth on Haven Road): one side goes first: the car on the bigger road, then the one that has waited longer.
 - [ ] Road markings from real data where mapped (lane arrows, box junctions, zebra crossings).
 
 ### Terrain and structures

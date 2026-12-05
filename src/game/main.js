@@ -1,5 +1,6 @@
 import "./game.css";
 import { World } from "../world.js";
+import { mergeRoadTags } from "../lanes.js";
 import { applyBuildingTags } from "../buildings.js";
 import { attachPlaces } from "../details.js";
 import { applyElevation } from "../elevation.js";
@@ -157,8 +158,7 @@ async function init() {
   await new Promise((r) => setTimeout(r, 0));
   const world = new World(data);
   applyBuildingTags(world, buildingTags);
-  for (const f of world.features)
-    if ((f.kind === "road" || f.kind === "rail") && roadTags.features[f.osmId]) Object.assign(f.tags, roadTags.features[f.osmId]);
+  mergeRoadTags(world, roadTags.features);
   game.busRoutes = roadTags.busRoutes || [];
   attachPlaces(world, places);
   applyElevation(world, terrain, elevation);
