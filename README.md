@@ -42,13 +42,14 @@ The map is 3.5 × 3.4 km around the city centre (`50.707–50.738° N`, `3.560�
 | Roads, paths, rail, rivers, parks, building footprints | OpenStreetMap snapshot (16,388 buildings, 6,257 ways) |
 | One-way streets, roundabouts, speed limits, bus routes, rail service tags | OpenStreetMap tags and bus route relations (`road-tags.json`) |
 | Traffic lights, crossings, give-way/stop signs, level crossings | OpenStreetMap nodes (`junctions.json`) |
+| Turn restrictions (no right turn, left turn only, ...) | OpenStreetMap restriction relations (`restrictions.json`) |
 | Ground elevation, 1–114 m above sea level | Environment Agency LIDAR DTM, 1 m, resampled to 4 m |
 | Building heights | LIDAR surface model minus terrain, measured inside each footprint (16,160 buildings) |
 | Tree heights | LIDAR, for 824 mapped trees |
 
 Building heights come from the survey, not from guesses: the roof level is the 95th percentile of the surface model inside each footprint; the eaves (12th percentile) set the pitch of mapped pitched roofs. Walls start at the lowest ground around the footprint so nothing floats on a slope. Buildings missing from the survey (newer than it, or too small to measure) fall back to their `building:levels` tag. The measurements also catch map errors: Exeter College's Tower Building is tagged ten storeys in OSM but measures 7.8 m.
 
-The bare-earth model removes bridge decks and runs over the top of tunnels, so mapped bridges are built as raised decks and tunnel track is graded between its portals.
+The bare-earth model removes bridge decks and runs over the top of tunnels. Bridge deck levels are measured from the surface model instead (a low percentile along the deck, so trains and vehicles on it don't count); tunnel track is graded between its portals. Railway bridges are built with walls down to the ground, open where a street, path or water passes underneath, and tracks side by side share one level deck. Within 40 m of a railway bridge, track never climbs faster than 3% (decks 1%): where the ground model dips under it, the track is lifted and drawn raised with walls. Streets closed to general traffic but open to buses (High Street, Sidwell Street, Queen Street, Fore Street) carry buses only.
 
 [docs/map-audit.json](docs/map-audit.json) records the snapshot, counts and landmark levels (the Cathedral stands at 36 m, the Guildhall at 41 m, St David's at 11 m, the Custom House at 8 m).
 

@@ -6,7 +6,7 @@ import { applyElevation } from "../elevation.js";
 import { loadTerrain } from "../terrain.js";
 import { project } from "../geo.js";
 import { CityView } from "./view.js";
-import { Network, canDrive, canWalk } from "./network.js";
+import { Network, canDrive, canBus, canWalk } from "./network.js";
 import { Traffic, Vehicle } from "./vehicles.js";
 import { Pedestrians } from "./peds.js";
 import { Railway } from "./trains.js";
@@ -142,7 +142,7 @@ game.addCash = addCash;
 
 async function init() {
   status("Reading the city map…");
-  const [data, landmarks, places, buildingTags, roadTags, elevation, terrain, junctionData] = await Promise.all([
+  const [data, landmarks, places, buildingTags, roadTags, elevation, terrain, junctionData, restrictionData] = await Promise.all([
     gunzipJson(`${BASE}data/exeter.geojson.gz`),
     json(`${BASE}data/landmarks.geojson`),
     json(`${BASE}data/places.geojson`),
@@ -151,6 +151,7 @@ async function init() {
     json(`${BASE}data/elevation.json`),
     loadTerrain(`${BASE}data/terrain.bin.gz`),
     json(`${BASE}data/junctions.json`),
+    json(`${BASE}data/restrictions.json`),
   ]);
   status("Surveying the hills…");
   await new Promise((r) => setTimeout(r, 0));
@@ -165,7 +166,10 @@ async function init() {
   status("Laying out the roads…");
   await new Promise((r) => setTimeout(r, 0));
   const roads = world.roads;
-  game.drive = new Network(roads.filter((f) => canDrive(f.tags)));
+  // Traffic graph: every street a car or bus may use; bus-only streets are
+  // marked on their edges, and mapped turn restrictions apply at junctions.
+  game.drive = new Network(roads.filter((f) => canBus(f.tags)));
+  game.drive.addRestrictions(restrictionData.restrictions, project);
   game.chaseNet = new Network(roads.filter((f) => canDrive(f.tags)), { oneways: false });
   game.walk = new Network(roads.filter((f) => canWalk(f.tags)), { oneways: false });
   game.rail = new Network(
@@ -190,7 +194,7 @@ async function init() {
   game.player = new Player(game, ...game.home);
   game.missions = new Missions(game);
   // A car waiting outside the college.
-  const parked = game.drive.closest(game.home[0], game.home[1], 60);
+  const parked = game.drive.closest(game.home[0], game.home[1], 60, (e) => !e.busOnly);
   if (parked) {
     const p = game.drive.at(parked.edge, parked.s);
     const car = new Vehicle(game, "hatch", 0xd8a02a);

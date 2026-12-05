@@ -218,12 +218,12 @@ export class Traffic {
     const rel = car.ai?.rel;
     if (rel !== undefined) {
       const out = edge.to.out.filter((e) => e !== edge.twin);
-      const on = out.filter((e) => busRels(e).includes(rel));
+      const on = out.filter((e) => busRels(e).includes(rel) && this.net.allowed(edge, e, true));
       if (on.length) return on[Math.floor(Math.random() * on.length)];
       // Off the mapped route (it ends or leaves the map): drive on as normal.
       car.ai.rel = undefined;
     }
-    return this.net.next(edge);
+    return this.net.next(edge, Math.random, 0, car.type === "bus" || car.type === "decker");
   }
   spawn(edge, s, type = this.typeFor(edge)) {
     const car = new Vehicle(this.game, type);
@@ -256,7 +256,7 @@ export class Traffic {
       while (this.cars.filter((c) => c.driver === "ai").length < this.target && attempts-- > 0) {
         const a = Math.random() * Math.PI * 2,
           d = 170 + Math.random() * 230;
-        const hit = this.net.closest(focus[0] + Math.cos(a) * d, focus[1] + Math.sin(a) * d, 60, (e) => e.length > 12);
+        const hit = this.net.closest(focus[0] + Math.cos(a) * d, focus[1] + Math.sin(a) * d, 60, (e) => e.length > 12 && !e.busOnly);
         if (!hit) continue;
         const pos = this.net.at(hit.edge, hit.s);
         if (Math.hypot(pos.x - focus[0], pos.z - focus[1]) < 140) continue;

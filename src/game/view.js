@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralTexture, pattern, canvas } from "../art.js";
-import { hash, inBounds } from "../geo.js";
+import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
+import { isBridge } from "../elevation.js";
+import { inWater } from "./collide.js";
 import { landmarkParts, cathedralGeometries } from "../landmarks.js";
 import { propGeometries } from "../details.js";
 import { buildingGeometries } from "../buildings.js";
@@ -119,48 +121,141 @@ export class CityView {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
-  // Raised decks for mapped road and rail bridges (the DTM removes them).
+  // Raised decks for mapped road and rail bridges (the bare-earth model
+  // removes them; deck levels come from the LIDAR surface model). Railway
+  // bridges are masonry: walls from the deck down to the ground, open where a
+  // street, path or water passes underneath, and one shared deck where tracks
+  // run side by side.
   buildBridges() {
-    const deck = [],
-      sides = [],
-      deckUv = [];
-    const quad = (out, a, b, c, d) => out.push(...a, ...b, ...c, ...a, ...c, ...d);
-    for (const f of this.world.bridges) {
-      const half = f.kind === "rail" ? 2.4 : f.width / 2 + (f.tags.highway?.match(/foot|path|cycle|steps/) ? 0.3 : 1.6);
-      const thick = 1.1;
+    const world = this.world,
+      terrain = this.terrain;
+    const out = { road: [], roadUv: [], rail: [], railUv: [], sides: [], walls: [] };
+    const quad = (arr, a, b, c, d) => arr.push(...a, ...b, ...c, ...a, ...c, ...d);
+    // Track lifted above the ground model next to a bridge (see gradeRails)
+    // is drawn the same way: a raised deck with walls down to the ground.
+    const raised = (f, i) => f.heights[i] - terrain.heightAt(...f.points[i]) > 0.4;
+    const lifted = world.features.filter(
+      (f) => f.kind === "rail" && !isBridge(f.tags) && f.heights?.some((_, i) => raised(f, i)),
+    );
+    const railBridges = [...world.bridges.filter((f) => f.kind === "rail"), ...lifted];
+    // What passes under a bridge: roads and paths at ground level, streams, water.
+    const under = world.features.filter(
+      (f) => (f.kind === "road" && !isBridge(f.tags)) || f.kind === "stream",
+    );
+    const underIndex = new SpatialIndex(48);
+    for (const f of under) underIndex.add(f);
+    const openAt = (x, z, deck) => {
+      if (deck - terrain.heightAt(x, z) < 2.2) return false;
+      if (inWater(world, x, z)) return true;
+      for (const f of underIndex.query([x - 8, z - 8, x + 8, z + 8])) {
+        const half = (f.kind === "stream" ? 2 : (f.width || 4) / 2) + 1.2;
+        for (let i = 1; i < f.points.length; i++)
+          if (segmentDistanceSq(x, z, f.points[i - 1], f.points[i]) < half * half) return true;
+      }
+      return false;
+    };
+    // Distance to the nearest other rail bridge beside (x, z), at a similar level.
+    const besideRail = (f, x, z, y) => {
+      let best = Infinity;
+      for (const g of railBridges) {
+        if (g === f) continue;
+        for (let i = 1; i < g.points.length; i++) {
+          const d = Math.sqrt(segmentDistanceSq(x, z, g.points[i - 1], g.points[i]));
+          if (d < best && Math.abs((g.heights[i] + g.heights[i - 1]) / 2 - y) < 2) best = d;
+        }
+      }
+      return best;
+    };
+    for (const f of [...world.bridges, ...lifted]) {
+      const rail = f.kind === "rail",
+        bridge = isBridge(f.tags);
       const P = f.points,
-        H = f.heights;
+        H = f.heights,
+        thick = rail ? 1.0 : 1.1;
       for (let i = 1; i < P.length; i++) {
+        if (!bridge && !raised(f, i - 1) && !raised(f, i)) continue;
         const [ax, az] = P[i - 1],
           [bx, bz] = P[i],
           dx = bx - ax,
           dz = bz - az,
           l = Math.hypot(dx, dz) || 1,
-          nx = (dz / l) * half,
-          nz = (-dx / l) * half,
-          ha = H[i - 1] + 0.12,
-          hb = H[i] + 0.12;
-        const al = [ax + nx, ha, az + nz],
-          ar = [ax - nx, ha, az - nz],
-          bl = [bx + nx, hb, bz + nz],
-          br = [bx - nx, hb, bz - nz];
-        quad(deck, ar, br, bl, al);
-        deckUv.push(0, 0, l / 4, 0, l / 4, 1, 0, 0, l / 4, 1, 0, 1);
-        const down = (p) => [p[0], p[1] - thick, p[2]],
-          up = (p) => [p[0], p[1] + 1.0, p[2]];
-        quad(sides, down(al), down(bl), bl, al);
-        quad(sides, ar, br, down(br), down(ar));
-        quad(sides, al, bl, up(bl), up(al));
-        quad(sides, up(ar), up(br), br, ar);
-        quad(sides, down(ar), down(br), down(bl), down(al));
-        // Piers every ~18 m.
-        if (i % 2 === 0) {
-          const g = this.terrain.heightAt(ax, az);
+          ux = dz / l,
+          uz = -dx / l,
+          ha = H[i - 1] + (rail ? 0.05 : 0.12),
+          hb = H[i] + (rail ? 0.05 : 0.12);
+        // Half-widths each side (+ is the (ux, uz) side). Rail decks meet a
+        // neighbouring track halfway instead of overlapping it.
+        let halfP = rail ? 2.4 : f.width / 2 + (f.tags.highway?.match(/foot|path|cycle|steps/) ? 0.3 : 1.6),
+          halfN = halfP,
+          wallP = true,
+          wallN = true;
+        if (rail) {
+          const mx = (ax + bx) / 2,
+            mz = (az + bz) / 2,
+            my = (ha + hb) / 2;
+          for (const s of [1, -1]) {
+            const d = besideRail(f, mx + ux * s * 3.5, mz + uz * s * 3.5, my);
+            if (d < 2.5) {
+              const half = Math.max(1.6, Math.min(2.4, (3.5 + d) / 2));
+              if (s > 0) (halfP = half), (wallP = false);
+              else (halfN = half), (wallN = false);
+            }
+          }
+        }
+        const al = [ax + ux * halfP, ha, az + uz * halfP],
+          ar = [ax - ux * halfN, ha, az - uz * halfN],
+          bl = [bx + ux * halfP, hb, bz + uz * halfP],
+          br = [bx - ux * halfN, hb, bz - uz * halfN];
+        if (rail) {
+          quad(out.rail, ar, br, bl, al);
+          // v runs across the track: 0.5 is the centre line, 4.8 m wide texture.
+          const vN = 0.5 - halfN / 4.8,
+            vP = 0.5 + halfP / 4.8;
+          out.railUv.push(0, vN, l / 4, vN, l / 4, vP, 0, vN, l / 4, vP, 0, vP);
+        } else {
+          quad(out.road, ar, br, bl, al);
+          out.roadUv.push(0, 0, l / 4, 0, l / 4, 1, 0, 0, l / 4, 1, 0, 1);
+        }
+        const down = (p, t = thick) => [p[0], p[1] - t, p[2]],
+          up = (p) => [p[0], p[1] + (rail ? 1.2 : 1.0), p[2]];
+        // Deck edges, underside and parapets.
+        quad(out.sides, down(al), down(bl), bl, al);
+        quad(out.sides, ar, br, down(br), down(ar));
+        quad(out.sides, down(ar), down(br), down(bl), down(al));
+        if (wallP) quad(out.walls, al, bl, up(bl), up(al));
+        if (wallN) quad(out.walls, up(ar), up(br), br, ar);
+        if (rail) {
+          // Walls down to the ground in ~1 m steps, open over streets and water.
+          const steps = Math.max(1, Math.round(l));
+          for (const [side, half, on] of [
+            [1, halfP, wallP],
+            [-1, halfN, wallN],
+          ]) {
+            if (!on) continue;
+            for (let k = 0; k < steps; k++) {
+              const t0 = k / steps,
+                t1 = (k + 1) / steps,
+                p0 = [ax + dx * t0 + ux * side * half, az + dz * t0 + uz * side * half],
+                p1 = [ax + dx * t1 + ux * side * half, az + dz * t1 + uz * side * half],
+                y0 = ha + (hb - ha) * t0 - thick,
+                y1 = ha + (hb - ha) * t1 - thick,
+                mx = (p0[0] + p1[0]) / 2 - ux * side * half,
+                mz = (p0[1] + p1[1]) / 2 - uz * side * half;
+              if (openAt(mx, mz, (y0 + y1) / 2 + thick)) continue;
+              const g0 = terrain.heightAt(...p0) - 0.5,
+                g1 = terrain.heightAt(...p1) - 0.5;
+              if (y0 - g0 < 0.3 && y1 - g1 < 0.3) continue;
+              quad(out.walls, [p0[0], g0, p0[1]], [p1[0], g1, p1[1]], [p1[0], y1, p1[1]], [p0[0], y0, p0[1]]);
+            }
+          }
+        } else if (i % 2 === 0) {
+          // Road bridges: piers every other vertex where the deck is high.
+          const g = terrain.heightAt(ax, az);
           if (ha - g > 2.5) {
             const pw = 0.9;
             for (const [px, pz] of [
-              [ax + nx * 0.6, az + nz * 0.6],
-              [ax - nx * 0.6, az - nz * 0.6],
+              [ax + ux * halfP * 0.6, az + uz * halfP * 0.6],
+              [ax - ux * halfN * 0.6, az - uz * halfN * 0.6],
             ]) {
               const top = ha - thick,
                 bot = g - 1;
@@ -173,31 +268,48 @@ export class CityView {
               for (let k = 0; k < 4; k++) {
                 const p = c[k],
                   q = c[(k + 1) % 4];
-                quad(sides, [p[0], bot, p[1]], [q[0], bot, q[1]], [q[0], top, q[1]], [p[0], top, p[1]]);
+                quad(out.sides, [p[0], bot, p[1]], [q[0], bot, q[1]], [q[0], top, q[1]], [p[0], top, p[1]]);
               }
             }
           }
         }
       }
     }
-    const tex = canvas(64);
-    const ctx = tex.getContext("2d");
+    // Road deck: asphalt with a centre line.
+    const roadTex = canvas(64);
+    let ctx = roadTex.getContext("2d");
     ctx.fillStyle = pattern(ctx, "asphalt");
     ctx.fillRect(0, 0, 64, 64);
     ctx.fillStyle = "#d8d4c088";
     ctx.fillRect(0, 31, 64, 2);
-    const map = textureFrom(tex, true);
-    const g1 = new THREE.BufferGeometry();
-    g1.setAttribute("position", new THREE.Float32BufferAttribute(deck, 3));
-    g1.setAttribute("uv", new THREE.Float32BufferAttribute(deckUv, 2));
-    g1.computeVertexNormals();
-    const g2 = new THREE.BufferGeometry();
-    g2.setAttribute("position", new THREE.Float32BufferAttribute(sides, 3));
-    g2.computeVertexNormals();
-    const m1 = new THREE.Mesh(g1, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide }));
-    const m2 = new THREE.Mesh(g2, new THREE.MeshLambertMaterial({ color: 0x8b857a, side: THREE.DoubleSide }));
-    m1.receiveShadow = m2.receiveShadow = m2.castShadow = true;
-    this.scene.add(m1, m2);
+    // Rail deck: ballast, sleepers and two rails (standard gauge 1.435 m on 4.8 m).
+    const railTex = canvas(64);
+    ctx = railTex.getContext("2d");
+    ctx.fillStyle = "#6f6a62";
+    ctx.fillRect(0, 0, 64, 64);
+    for (let k = 0; k < 900; k++) {
+      ctx.fillStyle = k % 3 ? "#7d776d" : "#5c5852";
+      ctx.fillRect((k * 37) % 64, (k * 53) % 64, 1, 1);
+    }
+    ctx.fillStyle = "#4a3c30";
+    for (let x = 0; x < 64; x += 10) ctx.fillRect(x, 32 - 11, 5, 22); // sleepers, 0.6 m apart
+    ctx.fillStyle = "#b9bcbf";
+    for (const v of [32 - 10, 32 + 9]) ctx.fillRect(0, v, 64, 1.5);
+    const mesh = (pos, uv, material) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, material);
+      m.receiveShadow = true;
+      this.scene.add(m);
+      return m;
+    };
+    mesh(out.road, out.roadUv, new THREE.MeshLambertMaterial({ map: textureFrom(roadTex, true), side: THREE.DoubleSide }));
+    mesh(out.rail, out.railUv, new THREE.MeshLambertMaterial({ map: textureFrom(railTex, true), side: THREE.DoubleSide }));
+    mesh(out.sides, null, new THREE.MeshLambertMaterial({ color: 0x8b857a, side: THREE.DoubleSide })).castShadow = true;
+    // Railway walls: weathered red sandstone and brick, as Exeter's viaducts.
+    mesh(out.walls, null, new THREE.MeshLambertMaterial({ color: 0x8a5442, side: THREE.DoubleSide })).castShadow = true;
   }
   terrainMesh(tx, tz, texture) {
     const n = CHUNK / GRID + 1,

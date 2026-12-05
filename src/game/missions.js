@@ -20,7 +20,7 @@ export class Missions {
     const [px, , pz] = this.game.player.position;
     const candidates = this.game.world.locations.filter((l) => {
       const d = Math.hypot(l.point[0] - px, l.point[1] - pz);
-      return d > 350 && d < 1500 && this.game.drive.closest(l.point[0], l.point[1], 45);
+      return d > 350 && d < 1500 && this.game.drive.closest(l.point[0], l.point[1], 45, (e) => !e.busOnly);
     });
     if (!candidates.length) return null;
     return candidates[Math.floor(Math.random() * candidates.length)];
@@ -28,7 +28,7 @@ export class Missions {
   start() {
     const place = this.pick();
     if (!place) return;
-    const road = this.game.drive.closest(place.point[0], place.point[1], 45);
+    const road = this.game.drive.closest(place.point[0], place.point[1], 45, (e) => !e.busOnly);
     const p = this.game.drive.at(road.edge, road.s);
     this.target = [p.x, p.z];
     this.place = place;
