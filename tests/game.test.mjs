@@ -124,3 +124,53 @@ test("buses run only on mapped bus routes, which form connected corridors", asyn
   assert.ok(routes.some((r) => r.ref === "4A" && r.to === "Exeter Airport"));
   assert.ok(!routes.some((r) => r.ref === "UK045"), "long-distance coaches are not city buses");
 });
+
+test("turn restrictions and bus-only streets shape where traffic can go", async () => {
+  const { canBus } = await import("../src/game/network.js");
+  const { restrictions } = JSON.parse(read("../public/data/restrictions.json"));
+  const drive = new Network(world.features.filter((f) => f.kind === "road" && canBus(f.tags)));
+  const used = drive.addRestrictions(restrictions, project);
+  assert.ok(used / restrictions.length > 0.85, `restrictions at graph nodes: ${used}/${restrictions.length}`);
+  // Every "no_" turn is refused for a car, every "only_" turn leaves just one way on.
+  let checked = 0;
+  for (const rules of drive.turns.values())
+    for (const r of rules) {
+      const into = drive.edges.filter((e) => e.feature.osmId === r.from && drive.turns.get(e.to.id)?.includes(r));
+      for (const e of into) {
+        const allowed = e.to.out.filter((n) => n !== e.twin && drive.allowed(e, n));
+        if (r.type.startsWith("no_")) assert.ok(!allowed.some((n) => n.feature.osmId === r.to), r.id);
+        else assert.ok(allowed.every((n) => n.feature.osmId === r.to), r.id);
+        checked++;
+      }
+    }
+  assert.ok(checked > 40, `checked ${checked}`);
+  // High Street is bus-only: in the graph, but closed to cars.
+  const high = drive.edges.filter((e) => e.tags.name === "High Street" && e.busOnly);
+  assert.ok(high.length > 3);
+  const into = drive.edges.find((e) => !e.busOnly && e.to.out.some((n) => high.includes(n)));
+  const toHigh = into.to.out.find((n) => high.includes(n));
+  assert.equal(drive.allowed(into, toHigh, false), false);
+  assert.equal(drive.allowed(into, toHigh, true), true);
+});
+
+test("railway bridge decks are measured and tracks keep to railway gradients", () => {
+  const rails = world.features.filter((f) => f.kind === "rail" && f.heights);
+  const bridges = rails.filter((f) => f.tags.bridge && f.tags.bridge !== "no");
+  assert.ok(bridges.length >= 10);
+  assert.ok(bridges.every((f) => f.deckMeasured), "every rail bridge deck measured from LIDAR");
+  // Around bridges, no step steeper than a railway can climb.
+  const ends = bridges.flatMap((f) => f.points);
+  const nearBridge = ([x, z]) => ends.some((q) => Math.hypot(q[0] - x, q[1] - z) < 30);
+  let worst = 0;
+  for (const f of rails)
+    for (let i = 1; i < f.points.length; i++) {
+      if (!nearBridge(f.points[i]) || !nearBridge(f.points[i - 1])) continue;
+      const d = Math.hypot(f.points[i][0] - f.points[i - 1][0], f.points[i][1] - f.points[i - 1][1]);
+      if (d > 2) worst = Math.max(worst, Math.abs(f.heights[i] - f.heights[i - 1]) / d);
+    }
+  assert.ok(worst <= 0.031, `steepest rail grade near bridges ${worst.toFixed(3)}`);
+  // St Thomas viaduct: the deck stands well above the streets it crosses.
+  const viaduct = world.features.find((f) => f.osmId === "way/37953076");
+  const clear = viaduct.heights.map((h, i) => h - world.terrain.heightAt(...viaduct.points[i]));
+  assert.ok(Math.max(...clear) > 4.5, `viaduct clearance ${Math.max(...clear).toFixed(1)} m`);
+});

@@ -14,12 +14,15 @@ Every item that changes the map should say where its data comes from and how it 
 
 ### Roads and junctions
 - [x] Traffic signals, pedestrian crossings, give-way and stop lines from OSM nodes (new tags fetch). Traffic obeys them. Level crossings close for trains.
-- [ ] Bus lanes and bus-only gates in the centre; turn restrictions (OSM `restriction` relations).
+- [x] Turn restrictions (70 OSM `restriction` relations via a junction node; 4 via a way not modelled) and bus-only streets (High Street, Sidwell Street, Queen Street, Fore Street...) used by buses only.
+- [ ] Bus lanes: only Exe Bridges is tagged (`lanes:bus=1`) without its position; needs mapping or a survey.
 - [ ] Per-lane traffic on multi-lane roads (`lanes`, `lanes:forward/backward`), e.g. Western Way and Exe Bridges.
 - [ ] Road markings from real data where mapped (lane arrows, box junctions, zebra crossings).
 
 ### Terrain and structures
-- [ ] Bridge deck levels measured from the LIDAR surface model instead of graded between the ends.
+- [x] Bridge deck levels measured from the LIDAR surface model (all 216 bridge vertices); railway bridges with walls, shared decks for parallel tracks, 3% gradient limit near railway bridges.
+- [ ] West of England Line between St James Park and Central: the ground model jumps about 6 m in 40 m near game (1030, −1140); check whether that is a cutting or an overbridge.
+- [ ] Arches on masonry viaducts (St Thomas) from photo references.
 - [ ] Retaining walls, steps and level changes (city wall, Northernhay, the steep streets down to the Quay) checked against LIDAR.
 - [ ] Railway embankments, cuttings and platform levels at St David's, Central, St James Park and St Thomas.
 

@@ -42,6 +42,15 @@ export function canDrive(tags) {
   if (tags.tunnel === "building_passage") return false;
   return true;
 }
+// Streets closed to general traffic but open to buses (High Street,
+// Sidwell Street, Queen Street, Fore Street...).
+const YES = ["yes", "designated", "permissive"];
+export function canBus(tags) {
+  if (canDrive(tags)) return true;
+  if (!DRIVABLE.has(tags.highway) && tags.highway !== "busway") return false;
+  if (["private"].includes(tags.access)) return false;
+  return YES.includes(tags.bus) || YES.includes(tags.psv) || tags.highway === "busway";
+}
 export function canWalk(tags) {
   if (!FOOT.has(tags.highway)) return false;
   if (["no", "private"].includes(tags.access) || tags.foot === "no") return false;
@@ -68,7 +77,7 @@ export function speedLimit(tags) {
 // A directed graph built from mapped ways that share coordinates. Each edge
 // keeps its source polyline, per-vertex heights and tags.
 export class Network {
-  constructor(features, { oneways = true } = {}) {
+  constructor(features, { oneways = true, restrictions = [], project = null } = {}) {
     this.nodes = new Map();
     this.edges = [];
     this.index = new SpatialIndex(64);
@@ -116,6 +125,7 @@ export class Network {
             oneway: dir !== 0,
             forward, // runs the same way as the mapped way
             speed: speedLimit(f.tags),
+            busOnly: !canDrive(f.tags),
           };
           e.bounds = [Infinity, Infinity, -Infinity, -Infinity];
           for (const [x, z] of pts) {
@@ -162,6 +172,33 @@ export class Network {
       dz: (b[1] - a[1]) / len,
     };
   }
+  // Turn restrictions at junction nodes, keyed by the via node.
+  addRestrictions(list, project) {
+    this.turns = new Map();
+    let used = 0;
+    for (const r of list) {
+      const k = key(project(r.via));
+      if (!this.nodes.has(k)) continue;
+      if (!this.turns.has(k)) this.turns.set(k, []);
+      this.turns.get(k).push({ ...r, from: `way/${r.from}`, to: `way/${r.to}`, except: (r.except || "").split(";") });
+      used++;
+    }
+    return used;
+  }
+  // May a vehicle turn from `edge` onto `next`? Buses use bus-only streets
+  // and ignore restrictions that except buses.
+  allowed(edge, next, bus = false) {
+    if (next.busOnly && !bus) return false;
+    const rules = this.turns?.get(edge.to.id);
+    if (!rules) return true;
+    for (const r of rules) {
+      if (r.from !== edge.feature.osmId) continue;
+      if (bus && (r.except.includes("psv") || r.except.includes("bus"))) continue;
+      const onto = next.feature.osmId === r.to;
+      if (r.type.startsWith("only_") ? !onto : onto) return false;
+    }
+    return true;
+  }
   near(x, z, radius) {
     return this.index.query([x - radius, z - radius, x + radius, z + radius]);
   }
@@ -188,8 +225,10 @@ export class Network {
     return { edge, s: edge.cum[segment - 1] + (edge.cum[segment] - edge.cum[segment - 1]) * t, distance: Math.sqrt(bestD) };
   }
   // Choose the next edge at the end of `edge`. Prefers not to U-turn.
-  next(edge, random = Math.random, straightness = 0) {
-    const out = edge.to.out.filter((e) => e !== edge.twin);
+  next(edge, random = Math.random, straightness = 0, bus = false) {
+    let out = edge.to.out.filter((e) => e !== edge.twin && this.allowed(edge, e, bus));
+    // Nothing allowed (a mapping gap): any street a vehicle may use.
+    if (!out.length) out = edge.to.out.filter((e) => e !== edge.twin && (bus || !e.busOnly));
     if (!out.length) return edge.twin || null;
     if (straightness > 0) {
       const last = this.at(edge, edge.length);

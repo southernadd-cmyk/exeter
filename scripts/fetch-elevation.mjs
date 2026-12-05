@@ -325,15 +325,63 @@ for (const f of data.features) {
 }
 console.log(`tree heights measured for ${Object.keys(trees).length}`);
 
+// Bridge decks: the bare-earth model removes them, the surface model keeps
+// them. At each vertex of a mapped road or rail bridge, take a low percentile
+// of the surface along ±4 m of the line and ±1 m across it, which reads the
+// deck rather than trains, vehicles or overhanging trees. Where the survey
+// shows nothing sensible (a newer bridge, a gap), keep the graded value (null).
+const bridges = {};
+let deckVertices = 0,
+  deckMeasured = 0;
+for (const f of data.features) {
+  const k = f.properties.kind;
+  if ((k !== "road" && k !== "rail") || !f.properties.bridge || f.properties.bridge === "no") continue;
+  if (f.geometry.type !== "LineString") continue;
+  const pts = f.geometry.coordinates.map(project);
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const at = (s) => {
+    s = Math.max(0, Math.min(cum.at(-1), s));
+    let i = 1;
+    while (i < pts.length - 1 && cum[i] < s) i++;
+    const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1),
+      [ax, az] = pts[i - 1],
+      [bx, bz] = pts[i],
+      l = Math.hypot(bx - ax, bz - az) || 1;
+    return [ax + (bx - ax) * t, az + (bz - az) * t, (bz - az) / l, -(bx - ax) / l];
+  };
+  const levels = pts.map((_, i) => {
+    deckVertices++;
+    const vals = [];
+    for (let d = -4; d <= 4; d += 0.5)
+      for (const c of [-1, 0, 1]) {
+        const [x, z, nx, nz] = at(cum[i] + d);
+        const v = sample(dsm, x + nx * c, z + nz * c);
+        if (Number.isFinite(v) && v > -10 && v < 400) vals.push(v);
+      }
+    if (vals.length < 10) return null;
+    vals.sort((a, b) => a - b);
+    const deck = pct(vals, 0.3),
+      ground = sample(dtm, ...pts[i]);
+    // A deck below the ground under it, or towering over it, is not a deck.
+    if (!Number.isFinite(ground) || deck < ground - 0.5 || deck - ground > 40) return null;
+    deckMeasured++;
+    return +deck.toFixed(2);
+  });
+  if (levels.some((v) => v != null)) bridges[f.id] = levels;
+}
+console.log(`bridge deck levels measured at ${deckMeasured}/${deckVertices} vertices`);
+
 fs.writeFileSync(
   path.join(root, "public/data/elevation.json"),
   JSON.stringify({
     source:
       "Environment Agency LIDAR Composite DTM 1m and Last Return DSM 1m (2022), Open Government Licence v3.0",
-    note: "Building values: [ground AOD (10th pct of outline), lowest outline AOD, roof top above ground (95th pct DSM), eaves above ground (12th pct DSM)]. Null height: not measurable in the survey.",
+    note: "Building values: [ground AOD (10th pct of outline), lowest outline AOD, roof top above ground (95th pct DSM), eaves above ground (12th pct DSM)]. Null height: not measurable in the survey. Bridges: deck level AOD per vertex (30th pct of DSM along the line), null where not measurable.",
     terrain: { file: "terrain.bin.gz", step: STEP, width: gw, height: gh, origin: gameBounds.slice(0, 2), min: lo, max: hi },
     buildings,
     trees,
+    bridges,
   }),
 );
 console.log("wrote public/data/terrain.bin.gz and public/data/elevation.json");
