@@ -4,6 +4,10 @@ import { pushOut, inWater } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 import { wrap } from "./vehicles.js";
 
+// On foot: turning rate (rad/s) and walking-backwards speed (m/s).
+const TURN = 3.6,
+  BACK = 2;
+
 export class Player {
   constructor(game, x, z) {
     this.game = game;
@@ -83,21 +87,37 @@ export class Player {
       }
       return;
     }
-    // On foot: screen-relative movement, run with Shift.
-    let mx = input.x,
+    // On foot. Keys: left and right turn on the spot, up walks the way you
+    // face, down steps backwards; Shift runs. The touch stick moves
+    // screen-relative.
+    let mx = 0,
+      mz = 0,
+      back = false;
+    if (input.turn !== undefined) {
+      this.heading = wrap(this.heading + input.turn * TURN * dt);
+      if (input.move) {
+        back = input.move < 0;
+        mx = Math.sin(this.heading) * Math.sign(input.move);
+        mz = -Math.cos(this.heading) * Math.sign(input.move);
+      }
+    } else {
+      mx = input.x;
       mz = input.z;
+    }
     const l = Math.hypot(mx, mz);
     if (l > 0) {
       mx /= l;
       mz /= l;
-      const speed = input.run ? 7 : 3.2;
+      const speed = back ? BACK : input.run ? 7 : 3.2;
       const slope = world.terrain.slope(this.x, this.z, mx, mz);
       const s = speed * (1 - Math.max(0, slope) * 1.5);
       const r = pushOut(world, this.x + mx * s * dt, this.z + mz * s * dt, 0.35, { water: true, y: this.y });
       this.x = r.x;
       this.z = r.z;
-      const target = Math.atan2(mx, -mz);
-      this.heading = wrap(this.heading + wrap(target - this.heading) * Math.min(1, dt * 14));
+      if (input.turn === undefined) {
+        const target = Math.atan2(mx, -mz);
+        this.heading = wrap(this.heading + wrap(target - this.heading) * Math.min(1, dt * 14));
+      }
       this.phase += dt * s * 3;
     }
     this.y = surfaceHeight(world, this.x, this.z, this.y);

@@ -366,7 +366,7 @@ function step(dt) {
   } else {
     input = touch.active
       ? { x: touch.x, z: touch.z, run: Math.hypot(touch.x, touch.z) > 0.8 }
-      : { x: steer, z: -throttle, run: down("ShiftLeft", "ShiftRight") };
+      : { turn: steer, move: throttle, run: down("ShiftLeft", "ShiftRight") };
   }
   game.junctions.update(dt);
   game.signals.update();
