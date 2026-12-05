@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralTexture, pattern, canvas } from "../art.js";
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
 import { isBridge, isTunnel } from "../elevation.js";
-import { laneLines } from "../lanes.js";
+import { arrowShapes, laneLines } from "../lanes.js";
 import { inWater } from "./collide.js";
 import { landmarkParts, cathedralGeometries } from "../landmarks.js";
 import { propGeometries } from "../details.js";
@@ -175,6 +175,25 @@ export class CityView {
         thick = rail ? 1.0 : 1.1;
       const lines = rail || f.tags.highway?.match(/foot|path|cycle|steps|pedestrian/) ? [] : laneLines(f);
       let run = 0; // distance along the bridge, to keep the dashes in step
+      // Mapped lane arrows on the deck, at the deck's level under each one.
+      if (bridge && !rail)
+        for (const { x, z, polys } of arrowShapes(f)) {
+          let best = Infinity,
+            y = H[0];
+          for (let i = 1; i < P.length; i++) {
+            const d = segmentDistanceSq(x, z, P[i - 1], P[i]);
+            if (d >= best) continue;
+            best = d;
+            const [ax, az] = P[i - 1],
+              ex = P[i][0] - ax,
+              ez = P[i][1] - az,
+              u = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)));
+            y = H[i - 1] + (H[i] - H[i - 1]) * u + 0.14;
+          }
+          for (const poly of polys)
+            for (let k = 1; k < poly.length - 1; k++)
+              out.lines.push(...[poly[0], poly[k], poly[k + 1]].flatMap(([px, pz]) => [px, y, pz]));
+        }
       for (let i = 1; i < P.length; i++) {
         if (!bridge && !raised(f, i - 1) && !raised(f, i)) continue;
         const [ax, az] = P[i - 1],

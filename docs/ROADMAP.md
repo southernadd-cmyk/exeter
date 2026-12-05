@@ -18,7 +18,8 @@ Every item that changes the map should say where its data comes from and how it 
 - [ ] Bus lanes: only Exe Bridges is tagged (`lanes:bus=1`) without its position; needs mapping or a survey.
 - [x] Per-lane traffic on multi-lane roads from OSM `lanes` and `lanes:forward/backward` (Western Way, Exe Bridges, Topsham Road...): roads widened to fit their lanes, lane lines and centre lines painted, stop lines across a direction's own lanes, traffic gets in lane for turns and changes lane when the lane beside is clear.
 - [x] Standoffs (cars waiting on each other in a ring, e.g. at a narrow junction mouth on Haven Road): one side goes first: the car on the bigger road, then the one that has waited longer.
-- [ ] Road markings from real data where mapped (lane arrows, box junctions, zebra crossings).
+- [x] Lane arrows from OSM `turn:lanes` (63 ways: Exe Bridges, Alphington Road, Pinhoe Road, Blackboy Road...), painted on streets and bridge decks; traffic picks a lane marked for its turn, choosing its exit early where the arrows sit on a short piece just before the junction.
+- [ ] Box junctions: none are mapped in OSM here (no `marking`/`box` tags); needs mapping or a survey.
 
 ### Terrain and structures
 - [x] Bridge deck levels measured from the LIDAR surface model (all 216 bridge vertices); railway bridges with walls, shared decks for parallel tracks, 3% gradient limit near railway bridges.
