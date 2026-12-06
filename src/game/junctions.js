@@ -1,4 +1,5 @@
 import { project } from "../geo.js";
+import { sameLevel } from "./trafficIntelligence.js";
 
 // Junction controls from mapped OSM nodes, attached to the directed edges of
 // the traffic graph as stop points:
@@ -81,7 +82,7 @@ export class Junctions {
           if (dir === "backward" && edge.forward) continue;
           const at = Math.max(0, s - (n.kind === "zebra" ? 2.5 : n.kind === "rail" ? 6 : 2.5));
           const pos = net.at(edge, at);
-          const stop = { node: n, kind: n.kind, edge, s: at, nodeS: s, x: pos.x, z: pos.z, dx: pos.dx, dz: pos.dz, width: edge.width, oneway: edge.oneway };
+          const stop = { node: n, kind: n.kind, edge, s: at, nodeS: s, y: net.at(edge,s).y, x: pos.x, z: pos.z, dx: pos.dx, dz: pos.dz, width: edge.width, oneway: edge.oneway };
           if (n.kind === "signal") {
             const c = n.controller;
             const heading = Math.atan2(pos.dx, -pos.dz);
@@ -120,7 +121,10 @@ export class Junctions {
   light(stop) {
     const c = stop.controller;
     if (!c) return "green";
-    if (c.cycle === CYCLE_PED) return c.colour;
+    if (c.cycle === CYCLE_PED) {
+      if(c.pedOnly&&this.game.peds?.list.some(p=>p.crossing?.active&&p.crossing.stop.controller===c))return "red";
+      return c.colour;
+    }
     return c.phase === stop.phase ? c.colour : "red";
   }
   // Must a vehicle stop at this point now? `distance` is how far away it is.
@@ -135,7 +139,7 @@ export class Junctions {
       case "rail":
         return this.game.railway.trains.some((t) => t.boxes?.some((b) => Math.hypot(b.x - stop.x, b.z - stop.z) < 140));
       case "zebra":
-        return this.game.peds.near(stop.x + stop.dx * 2.5, stop.z + stop.dz * 2.5, 5).length > 0 || this.playerOnFootNear(stop, 5);
+        return this.game.peds.list.some(p=>p.crossing?.stop.node===stop.node) || this.playerOnFootNear(stop, 5);
       case "give":
         return distance < 4 ? this.traffic(stop.x + stop.dx * 3, stop.z + stop.dz * 3, car, 22) : false;
       default:
@@ -144,12 +148,12 @@ export class Junctions {
   }
   playerOnFootNear(stop, r) {
     const p = this.game.player;
-    return !p.vehicle && Math.hypot(p.x - stop.x - stop.dx * 2.5, p.z - stop.z - stop.dz * 2.5) < r;
+    return !p.vehicle && sameLevel(p,stop) && Math.hypot(p.x - stop.x - stop.dx * 2.5, p.z - stop.z - stop.dz * 2.5) < r;
   }
   // Anything moving towards point (x, z) within `radius`, other than `car`?
   traffic(x, z, car, radius) {
     for (const v of this.game.vehicles) {
-      if (v === car || v.wrecked) continue;
+      if (v === car || v.wrecked || (car&&!sameLevel(v,car))) continue;
       const dx = x - v.x,
         dz = z - v.z,
         d = Math.hypot(dx, dz);
@@ -168,7 +172,7 @@ export class Junctions {
   }
   // The next stop point ahead of a car on `edge` at `s`, looking `range` metres.
   ahead(edge, s, next, range = 45) {
-    for (const stop of this.byEdge.get(edge) || []) if (stop.s > s - 0.3) return { stop, distance: stop.s - s };
+    for (const stop of this.byEdge.get(edge) || []) if (stop.s > s - 0.3 && stop.s-s <= range) return { stop, distance: stop.s - s };
     const rest = edge.length - s;
     if (next && rest < range)
       for (const stop of this.byEdge.get(next) || []) if (stop.s < range - rest) return { stop, distance: rest + stop.s };

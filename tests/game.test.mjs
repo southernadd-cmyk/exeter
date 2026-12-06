@@ -479,3 +479,27 @@ test("vehicle contacts separate bodies, conserve planar momentum and impart off-
   const v={x:0,z:0,y:0,heading:0,vx:8,vz:0,yaw:0,spec,type:"hatch"};
   assert.ok(wallImpulse(v,-1,0,1,1)>0);assert.ok(Math.abs(v.yaw)>0&&v.vx<8);
 });
+
+test("GTA05 queued exits and recovery gaps respect height",async()=>{
+  const {sameLevel,laneGap,exitBlocked}=await import("../src/game/trafficIntelligence.js");
+  const edge={},spec={length:4,width:2},car={x:0,z:0,y:0,spec};
+  const queued={x:2,z:0,y:0,spec,ai:{edge,s:2},speed:0};
+  assert.equal(exitBlocked(car,edge,[queued]),true);
+  assert.equal(laneGap(car,[queued],0,0,0),false);
+  queued.y=6;
+  assert.equal(sameLevel(car,queued),false);
+  assert.equal(exitBlocked(car,edge,[queued]),false);
+  assert.equal(laneGap(car,[queued],0,0,0),true);
+});
+test("GTA05 pedestrian crossing waits for road clearance and red time",async()=>{
+  const {crossingAllowed}=await import("../src/game/trafficIntelligence.js");
+  const stop={kind:"signal",controller:{left:12},node:{p:[0,0]},y:0,dx:1,dz:0,width:8};
+  const j={light:()=>"red"};
+  assert.equal(crossingAllowed(stop,j,6,[]),true);
+  const moving={x:-8,z:0,y:0,vx:8,vz:0,spec:{length:4,width:2}};
+  assert.equal(crossingAllowed(stop,j,6,[moving]),false);
+  moving.y=6;
+  assert.equal(crossingAllowed(stop,j,6,[moving]),true);
+  stop.controller.left=4;
+  assert.equal(crossingAllowed(stop,j,6,[]),false);
+});

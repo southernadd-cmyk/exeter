@@ -3,6 +3,7 @@ import { PED_LOOKS, PedSpriteCrowd, gaitState } from "./pedSprites.js";
 import { SpatialIndex } from "../geo.js";
 import { pushOut } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
+import { crossingAhead,crossingAllowed } from "./trafficIntelligence.js";
 
 const MAX = 240;
 
@@ -19,6 +20,14 @@ export class Pedestrians {
     this.splatGeometry = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2);
     this.splatMaterial = new THREE.MeshBasicMaterial({ color: 0x7a1010, transparent: true, opacity: 0.85, depthWrite: false });
     this.index = new SpatialIndex(32);
+    this.crossings=new Map();
+    for(const stop of game.junctions.stops){
+      if(stop.kind!=="zebra"&&!(stop.kind==="signal"&&stop.controller.pedOnly))continue;
+      const key=stop.edge.feature;
+      if(!this.crossings.has(key))this.crossings.set(key,[]);
+      const list=this.crossings.get(key);
+      if(!list.some(s=>s.node===stop.node))list.push(stop);
+    }
   }
   offset(edge) {
     const road = !["footway", "path", "pedestrian", "steps", "cycleway"].includes(edge.tags.highway);
@@ -101,6 +110,7 @@ export class Pedestrians {
       }
       if (p.panic > 0) {
         p.panic -= dt;
+        p.crossing=null;
         const src = threat || player;
         let dx = p.x - src.x,
           dz = p.z - src.z;
@@ -119,19 +129,38 @@ export class Pedestrians {
           p.edge = hit.edge;
           p.s = hit.s;
           p.free = null;
+          const q=this.net.at(p.edge,p.s);
+          p.side=(p.x-q.x)*q.dz-(p.z-q.z)*q.dx>=0?1:-1;
+        }
+      } else if(p.crossing){
+        const c=p.crossing;
+        const duration=Math.hypot(c.x-p.x,c.z-p.z)/p.speed;
+        if(c.active||crossingAllowed(c.stop,this.game.junctions,duration,this.game.vehicles)){
+          c.active=true;
+          const dx=c.x-p.x,dz=c.z-p.z,d=Math.hypot(dx,dz),f=Math.min(1,p.speed*dt/(d||1));
+          p.x+=dx*f;p.z+=dz*f;p.heading=Math.atan2(dx,-dz);
+          if(d<0.15){p.side=-p.side;p.crossing=null;p.crossCooldown=25;}
         }
       } else {
+        p.crossCooldown=Math.max(0,(p.crossCooldown||0)-dt);
+        const stop=p.crossCooldown===0?crossingAhead(p,this.pose(p),this.crossings.get(p.edge.feature)||[]):null;
+        if(stop&&Math.random()<dt*2){
+          const q=this.net.at(p.edge,p.s),off=this.offset(p.edge)*-p.side;
+          p.crossing={stop,x:q.x+q.dz*off,z:q.z-q.dx*off,active:false};
+        }else{
         p.s += p.speed * dt;
         if (p.s > p.edge.length) {
           p.s -= p.edge.length;
           p.edge = this.net.next(p.edge) || p.edge.twin || p.edge;
-          if (Math.random() < 0.15) p.side = -p.side;
+          const q=this.net.at(p.edge,p.s);
+          p.side=(p.x-q.x)*q.dz-(p.z-q.z)*q.dx>=0?1:-1;
         }
         const q = this.pose(p);
         p.x += (q.x - p.x) * Math.min(1, dt * 6);
         p.z += (q.z - p.z) * Math.min(1, dt * 6);
         p.heading = q.heading;
         p.y = q.y;
+        }
       }
       p.y = surfaceHeight(world, p.x, p.z, p.y);
       const moved=Math.hypot(p.x-oldX,p.z-oldZ);
