@@ -3,6 +3,7 @@
 // 1.45 m from the track centre. Platforms mapped as areas keep their outline;
 // platforms mapped as a line along the edge become a strip from that edge
 // away from the track.
+import { ShapeUtils, Vector2 } from "three";
 import { project, segmentDistanceSq, pointInPolygon, SpatialIndex, boundsOf } from "./geo.js";
 
 export const PLATFORM_HEIGHT = 0.915;
@@ -108,6 +109,7 @@ export function buildPlatforms(world, data) {
         ring: r,
         bounds: b,
         tops: tops.map((t) => (t ?? mean) + PLATFORM_HEIGHT),
+        triangles: ShapeUtils.triangulateShape(r.map(([x,z]) => new Vector2(x,z)), []),
         // Corners on the track side, for the white coping and yellow line.
         edge: r.map(([x, z]) => (nearestRail(world, x, z, 3)?.d ?? 99) < EDGE + 0.8),
       });
@@ -117,18 +119,97 @@ export function buildPlatforms(world, data) {
   for (const p of platforms) index.add(p, p.bounds);
   world.platforms = platforms;
   world.platformIndex = index;
+  buildStationAccess(world);
   return platforms;
 }
 
-// Platform level under (x, z), or null.
-export function platformAt(world, x, z) {
-  if (!world.platformIndex) return null;
-  for (const p of world.platformIndex.query([x, z, x, z])) {
-    if (!pointInPolygon(x, z, [p.ring])) continue;
-    const r = nearestRail(world, x, z, 20);
-    return (r ? r.y : p.tops.reduce((a, c) => a + c, 0) / p.tops.length - PLATFORM_HEIGHT) + PLATFORM_HEIGHT;
+// Interpolate exactly the triangles drawn by the renderer, not a fresh
+// nearest-track lookup that can jump between parallel railway elevations.
+export function platformTriangleHeight(p,x,z) {
+  for(const [i,j,k] of p.triangles || []) {
+    const a=p.ring[i],b=p.ring[j],c=p.ring[k];
+    const det=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);
+    if(Math.abs(det)<1e-9)continue;
+    const u=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(z-c[1]))/det;
+    const v=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(z-c[1]))/det;
+    const w=1-u-v;
+    if(Math.min(u,v,w)>=-1e-7)return u*p.tops[i]+v*p.tops[j]+w*p.tops[k];
   }
   return null;
+}
+export function platformAt(world,x,z,y=null) {
+  let best=null;
+  for(const p of world.platformIndex?.query([x,z,x,z]) || []) {
+    const h=platformTriangleHeight(p,x,z);
+    if(h===null)continue;
+    if(best===null || (y===null?h>best:Math.abs(h-y)<Math.abs(best-y)))best=h;
+  }
+  return best;
+}
+
+// Exact mapped passenger stairways at Exeter Central and St Davids.
+// Never infer a staircase just because two features cross in plan.
+export const STATION_STAIRS = new Set(["way/49401194","way/49401195","way/215482621","way/215482632","way/546542388","way/546542389"]);
+export function buildStationAccess(world) {
+  const stairs=[];
+  const roads=world.roads || [];
+  const bridges=roads.filter(f=>f.heights && f.tags.bridge && f.tags.bridge!=="no" && f.tags.highway==="footway");
+  for(const f of roads) {
+    if(!STATION_STAIRS.has(f.osmId)||f.tags.highway!=="steps"||["no","private"].includes(f.tags.access)||["no","private"].includes(f.tags.foot))continue;
+    const P=f.points;
+    if(P.length<2)continue;
+    const ends=[P[0],P.at(-1)];
+    const joints=ends.map(p=>{
+      for(const b of bridges)for(let i=0;i<b.points.length;i++)
+        if(Math.hypot(b.points[i][0]-p[0],b.points[i][1]-p[1])<.05)return b.heights[i];
+      return null;
+    });
+    if((joints[0]===null)===(joints[1]===null))continue;
+    const low=joints[0]===null?0:1,high=1-low;
+    // Use the platform surface if the mapped endpoint lies on it; otherwise
+    // the mapped terrain landing, without extending the route across tracks.
+    const q=ends[low];
+    const landing=platformAt(world,...q)??world.terrain?.heightAt(...q);
+    if(!Number.isFinite(landing)||joints[high]-landing<.3||joints[high]-landing>12)continue;
+    const points=low===0?P:[...P].reverse();
+    const distances=[0];
+    for(let i=1;i<points.length;i++)distances.push(distances.at(-1)+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+    const length=distances.at(-1),rise=joints[high]-landing;
+    if(length<1||rise/length>1.5)continue;
+    const count=Math.max(2,Math.ceil(rise/.18),Math.ceil(length/.35));
+    const pointAt=t=>{
+      const d=t*length;
+      let i=1;while(i<distances.length-1&&distances[i]<d)i++;
+      const u=(d-distances[i-1])/(distances[i]-distances[i-1]||1);
+      return points[i-1].map((v,k)=>v+(points[i][k]-v)*u);
+    };
+    const half=Math.max(.65,Math.min(1.4,(f.width||2)/2));
+    const treads=[];
+    for(let i=0;i<count;i++){
+      const a=pointAt(i/count),b=pointAt((i+1)/count);
+      if(Math.hypot(b[0]-a[0],b[1]-a[1])<1e-6)continue;
+      treads.push({a,b,y:landing+rise*(i+1)/count,below:landing+rise*i/count});
+    }
+    const b=boundsOf(points);
+    stairs.push({id:f.osmId,treads,half,landing,deck:joints[high],bounds:[b[0]-half,b[1]-half,b[2]+half,b[3]+half]});
+  }
+  const index=new SpatialIndex(16);
+  for(const s of stairs)index.add(s);
+  world.stationStairs=stairs;world.stationStairIndex=index;
+  return stairs;
+}
+export function stationStairAt(world,x,z,y) {
+  if(y===null||!Number.isFinite(y))return null;
+  let best=null;
+  for(const s of world.stationStairIndex?.query([x,z,x,z])||[])for(const t of s.treads){
+    const dx=t.b[0]-t.a[0],dz=t.b[1]-t.a[1],l2=dx*dx+dz*dz;
+    const u=((x-t.a[0])*dx+(z-t.a[1])*dz)/l2;
+    if(u< -1e-7||u>1+1e-7)continue;
+    if(Math.abs((x-t.a[0])*dz-(z-t.a[1])*dx)>s.half*Math.sqrt(l2))continue;
+    if(Math.abs(t.y-y)>.8)continue;
+    if(best===null||Math.abs(t.y-y)<Math.abs(best-y))best=t.y;
+  }
+  return best;
 }
 
 // Where trains stop: the middle of each station's platforms (the station
