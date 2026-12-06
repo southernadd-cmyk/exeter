@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { World } from "../src/world.js";
+import { gradeGuildhallRamp, gradeRoadApproaches, roadDeckHalfWidth, roadParapets } from "../src/elevation.js";
 import {
   project,
   unproject,
@@ -201,4 +202,32 @@ test("retail storefronts use exact mapped building names and reject unmatched PO
  const fronts=retailFrontages(f,world);assert.ok(fronts.length);
  const parts=retailGeometries(f,world,buildingStyle(f));assert.ok(parts.length>=2);
  for(const p of parts){assert.ok(p.geometry.getAttribute("position").array.every(Number.isFinite));assert.ok(p.geometry.getAttribute("uv").array.every(v=>v>=0&&v<=1));p.geometry.dispose();}
+});
+
+test("Guildhall ramp removes roof sample spikes and joins its two mapped ways", () => {
+  const ids = ["way/191449774", "way/1303736885"];
+  const ramps = ids.map(id => {
+    const f = world.roads.find(r => r.osmId === id);
+    assert.ok(f, id);
+    return {...f, heights: f.points.map(() => 39)};
+  });
+  const survey = JSON.parse(fs.readFileSync(new URL("../public/data/elevation.json", import.meta.url))).bridges;
+  const terrain = {heightAt: () => 39};
+  const [a,b] = ramps;
+  gradeGuildhallRamp(ramps, terrain, survey);
+  assert.equal(a.heights[0], 39);
+  assert.equal(a.heights.at(-1), b.heights[0]);
+  assert.ok(b.heights.at(-1) < survey[b.osmId].at(-1));
+  assert.ok(a.heights[0] < survey[a.osmId][0]);
+  for (const f of ramps) {
+    assert.ok(f.carParkRamp);
+    assert.ok(f.heights.every((h,i) => i === 0 || h >= f.heights[i-1]));
+    assert.equal(roadDeckHalfWidth(f), f.width/2 + .25);
+    assert.ok(roadParapets(f,terrain).every(s => s.style === "carPark"));
+  }
+  const p = b.points.at(-1);
+  const street = {kind:"road", osmId:"test", tags:{highway:"residential"}, points:[p,[p[0]+10,p[1]]], heights:[39,39]};
+  gradeRoadApproaches([...ramps,street],terrain);
+  assert.deepEqual(street.heights,[39,39]);
+  assert.ok(!street.raisedApproach);
 });
