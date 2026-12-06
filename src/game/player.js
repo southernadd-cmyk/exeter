@@ -190,14 +190,14 @@ export class Player {
       const r=pushOut(world,this.x+motion.mx*distance,this.z+motion.mz*distance,.35,{water:true,y:this.y});
       const body=pushOutVehicles(this.game.vehicles,r.x,r.z,this.y,.35);
       const safe=pushOut(world,body.x,body.z,.35,{water:true,y:this.y});
-      const nextY=surfaceHeight(world,safe.x,safe.z,this.y);
+      const nextY=surfaceHeight(world,safe.x,safe.z,this.y,true);
       // A correction that launches us across a wall or between storeys is
       // not accepted as movement. Tangential sliding remains possible.
       if(Math.hypot(safe.x-oldX,safe.z-oldZ)<distance+.20&&Math.abs(nextY-oldY)<.85){
         this.x=safe.x;this.z=safe.z;this.y=nextY;
       }
     }
-    this.y=surfaceHeight(world,this.x,this.z,this.y);
+    this.y=surfaceHeight(world,this.x,this.z,this.y,true);
     if(inWater(world,this.x,this.z)&&this.y<world.terrain.heightAt(this.x,this.z)+.5)this.hurt(dt*20);
     const moved=Math.hypot(this.x-oldX,this.z-oldZ);
     const progress=Math.max(0,(this.x-oldX)*motion.mx+(this.z-oldZ)*motion.mz);

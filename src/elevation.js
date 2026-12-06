@@ -1,6 +1,6 @@
 import { hash, lineDistanceSq, segmentDistanceSq, SpatialIndex, pointInPolygon, circleTouchesPolygon } from "./geo.js";
 import { fillGaps, isWall } from "./walls.js";
-import { platformAt } from "./platforms.js";
+import { platformAt, stationStairAt } from "./platforms.js";
 import { attachRailClearance } from "./railClearance.js";
 import { prepareRailFences } from "./railCorridor.js";
 import { correctRailDecks, auditRailDeck } from "./railDecks.js";
@@ -763,7 +763,8 @@ class MaxHeap {
 
 // Height of the drivable surface at (x, z) for something currently at level y:
 // a bridge deck if one is underneath and within reach, otherwise the ground.
-export function surfaceHeight(world, x, z, y = null) {
+export function surfaceHeight(world, x, z, y = null, pedestrian = false) {
+  if(pedestrian){const stair=stationStairAt(world,x,z,y);if(stair!==null)return stair;}
   const ground = world.terrain.heightAt(x, z);
   const parking = carParkSurfaceAt(world,x,z,y);
   if (parking !== null && (y !== null || parking > ground)) return parking;
@@ -790,7 +791,7 @@ export function surfaceHeight(world, x, z, y = null) {
     if (level !== null && level > ground && (y === null || Math.abs(level - y) < 2.5)) best = Math.max(best, level);
   }
   // Railway platforms: up the 0.9 m step from the track bed or the ground.
-  const platform = platformAt(world, x, z);
+  const platform = platformAt(world, x, z, y);
   if (platform != null && (y === null || Math.abs(platform - y) < 1.5)) best = Math.max(best, platform);
   return best;
 }

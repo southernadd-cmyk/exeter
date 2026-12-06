@@ -188,11 +188,10 @@ export class CityView {
     for (const p of this.world.platforms || []) {
       const R = p.ring,
         n = R.length;
-      const tris = THREE.ShapeUtils.triangulateShape(R.map(([x, z]) => new THREE.Vector2(x, z)), []);
+      const tris = p.triangles;
       for (const t of tris) for (const k of t) top.push(R[k][0], p.tops[k], R[k][1]);
       // Inward direction of each side (towards the middle of the outline).
-      const cx = R.reduce((a, q) => a + q[0], 0) / n,
-        cz = R.reduce((a, q) => a + q[1], 0) / n;
+      const winding = R.reduce((a,q,i)=>a+q[0]*R[(i+1)%n][1]-q[1]*R[(i+1)%n][0],0);
       for (let k = 0; k < n; k++) {
         const j = (k + 1) % n,
           [ax, az] = R[k],
@@ -205,7 +204,7 @@ export class CityView {
         const l = Math.hypot(bx - ax, bz - az) || 1;
         let ix = -(bz - az) / l,
           iz = (bx - ax) / l;
-        if ((cx - ax) * ix + (cz - az) * iz < 0) (ix = -ix), (iz = -iz);
+        if (winding < 0) (ix = -ix), (iz = -iz);
         for (const [d0, d1, c] of [
           [0, 0.5, [0.86, 0.85, 0.8]],
           [0.7, 0.8, [0.93, 0.8, 0.12]],
@@ -215,6 +214,21 @@ export class CityView {
           for (const v of [q[0], q[1], q[2], q[0], q[2], q[3]]) lines.push(...v, ...c);
         }
       }
+    }
+    // The same discrete tread heights are used by pedestrian movement.
+    for(const s of this.world.stationStairs || [])for(const t of s.treads){
+      const dx=t.b[0]-t.a[0],dz=t.b[1]-t.a[1],l=Math.hypot(dx,dz);
+      const nx=-dz/l*s.half,nz=dx/l*s.half;
+      const q=(p,side,y)=>[p[0]+side*nx,y,p[1]+side*nz];
+      const al=q(t.a,1,t.y),ar=q(t.a,-1,t.y),bl=q(t.b,1,t.y),br=q(t.b,-1,t.y);
+      const quad=(out,a,b,c,d)=>out.push(...a,...b,...c,...a,...c,...d);
+      quad(top,al,ar,br,bl);
+      quad(sides,q(t.a,1,t.below),q(t.a,-1,t.below),ar,al);
+      quad(sides,q(t.a,1,t.below-.18),al,bl,q(t.b,1,t.below-.18));
+      quad(sides,q(t.a,-1,t.below-.18),q(t.b,-1,t.below-.18),br,ar);
+      const color=[.86,.85,.8];
+      const inset=.055/l, a2=[t.a[0]+dx*Math.min(.5,inset),t.a[1]+dz*Math.min(.5,inset)];
+      for(const v of [q(t.a,1,t.y+.012),q(t.a,-1,t.y+.012),q(a2,-1,t.y+.012),q(t.a,1,t.y+.012),q(a2,-1,t.y+.012),q(a2,1,t.y+.012)])lines.push(...v,...color);
     }
     const mesh = (pos, material, colours) => {
       const g = new THREE.BufferGeometry();
