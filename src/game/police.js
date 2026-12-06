@@ -1,4 +1,7 @@
 import { Vehicle, wrap } from "./vehicles.js";
+import { pushOut } from "./collide.js";
+import { policeActive,canObserve,arrestPressure,heatStep,roadblockCandidate,sameFloor,flatDistance } from "./policeLogic.js";
+import { nearestOnEdge } from "./trafficIntelligence.js";
 
 // Shortest path on the road graph (Dijkstra; the graph is a few thousand edges).
 function route(net, fromNode, toNode) {
@@ -21,6 +24,7 @@ function route(net, fromNode, toNode) {
     }
     if (open.length > 6000) break;
   }
+  if(fromNode===toNode)return [];
   if (!prev.has(toNode)) return null;
   const path = [];
   for (let n = toNode; n !== fromNode; ) {
@@ -40,6 +44,7 @@ export class Police {
     this.heat = 0;
     this.calm = 0;
     this.spawnTimer = 0;
+    this.blockTimer=0;this.scanTimer=0;this.lost=0;this.lastSeen=null;this.visible=false;this.arrest=0;this.retired=[];this.previous=null;
   }
   get stars() {
     return Math.min(4, Math.floor(this.heat));
@@ -47,84 +52,161 @@ export class Police {
   crime(amount) {
     this.heat = Math.min(4.99, this.heat + amount);
     this.calm = 0;
+    this.lost=0;
+    const [x,y,z]=this.game.player.position;
+    this.lastSeen={x,y,z};this.visible=true;this.scanTimer=.3;
   }
   clear() {
-    this.heat = 0;
-    for (const c of this.cars) {
-      c.driver = null;
-      c.chase = null;
+    this.heat=0;this.lost=0;this.visible=false;this.lastSeen=null;this.arrest=0;this.previous=null;
+    for(const c of this.cars)this.retire(c);
+    this.cars=[];
+  }
+  retire(c){
+    if(c.driver!=="police")return;
+    c.driver=null;c.chase=null;c.roadblock=false;
+    this.retired.push(c);
+  }
+  remove(c){
+    const i=this.game.vehicles.indexOf(c);
+    if(i>=0){c.dispose();this.game.vehicles.splice(i,1);}
+  }
+  // Sample solid geometry on the same level. Building interiors/walls hide
+  // the player; the inexpensive scan runs only a few times a second.
+  blocked(a,b){
+    const d=flatDistance(a,b),n=Math.ceil(d/3);
+    for(let i=1;i<n;i++){
+      const f=i/n;
+      if(pushOut(this.game.world,a.x+(b.x-a.x)*f,a.z+(b.z-a.z)*f,.25,{y:a.y+(b.y-a.y)*f}).hit)return true;
     }
-    this.cars = [];
+    return false;
+  }
+  spawnAt(q,heading,block=false){
+    const game=this.game;
+    if(game.vehicles.some(v=>sameFloor(v,q)&&flatDistance(v,q)<10))return null;
+    // A police car has a 4.9 x 1.86 m footprint: check the full length.
+    for(const f of [-1.6,0,1.6]){
+      if(pushOut(game.world,q.x+Math.sin(heading)*f,q.z-Math.cos(heading)*f,1,{y:q.y}).hit)return null;
+    }
+    const v=new Vehicle(game,"police");
+    v.place(q.x,q.z,heading);v.y=q.y;v.sync(0);
+    v.driver="police";v.roadblock=block;
+    v.chase={timer:0,stuck:0,reverse:0,age:0};
+    game.vehicles.push(v);this.cars.push(v);
+    return v;
+  }
+  tryRoadblock(target){
+    if(!target.inCar||target.speed<4)return false;
+    const candidates=[];
+    for(const e of this.net.near(target.x+target.fx*150,target.z+target.fz*150,75)){
+      if(e.length<12||e.width<5||e.tags.junction==="roundabout")continue;
+      for(let s=7;s<e.length-6;s+=12){
+        const q=this.net.at(e,s);
+        if(roadblockCandidate(target,q,e.width,this.game.vehicles))candidates.push(q);
+      }
+    }
+    candidates.sort((a,b)=>Math.abs(flatDistance(target,a)-145)-Math.abs(flatDistance(target,b)-145));
+    for(const q of candidates.slice(0,12)){
+      if(this.spawnAt(q,Math.atan2(q.dx,-q.dz)+Math.PI/2,true))return true;
+    }
+    return false;
   }
   update(dt) {
-    const game = this.game,
-      [px, , pz] = game.player.position;
-    this.cars = this.cars.filter((c) => !c.wrecked && !c.sinking && c.driver === "police");
-    const seen = this.cars.some((c) => Math.hypot(c.x - px, c.z - pz) < 90);
-    if (this.heat > 0) {
-      this.calm += dt;
-      if (!seen && this.calm > 8) this.heat = Math.max(0, this.heat - dt / 20);
+    const game=this.game,player=game.player,[x,y,z]=player.position;
+    const speed=player.vehicle?Math.hypot(player.vehicle.vx,player.vehicle.vz):
+      this.previous?Math.hypot(x-this.previous.x,z-this.previous.z)/Math.max(dt,.001):0;
+    this.previous={x,z};
+    const heading=player.vehicle?.heading??player.heading;
+    const target={x,y,z,speed,inCar:!!player.vehicle,fx:Math.sin(heading),fz:-Math.cos(heading)};
+    for(const c of this.retired.slice()){
+      if(c.driver){this.retired.splice(this.retired.indexOf(c),1);continue;}
+      if(!c.interaction&&flatDistance(c,target)>180){this.remove(c);this.retired.splice(this.retired.indexOf(c),1);}
     }
-    const want = this.stars === 0 ? 0 : Math.min(5, this.stars + 1);
-    this.spawnTimer -= dt;
-    if (this.cars.length < want && this.spawnTimer <= 0) {
-      this.spawnTimer = 3;
-      const a = Math.random() * Math.PI * 2;
-      const hit = this.net.closest(px + Math.cos(a) * 170, pz + Math.sin(a) * 170, 80, (e) => e.length > 10);
-      if (hit) {
-        const v = new Vehicle(game, "police");
-        const p = this.net.at(hit.edge, hit.s);
-        v.place(p.x, p.z, Math.atan2(p.dx, -p.dz));
-        v.driver = "police";
-        v.chase = { path: null, timer: 0, stuck: 0, reverse: 0 };
-        game.vehicles.push(v);
-        this.cars.push(v);
+    for(const c of this.cars.slice()){
+      if(!policeActive(c)&&!c.interaction){
+        if(c.driver==="police")this.retire(c);
+        this.cars.splice(this.cars.indexOf(c),1);
+      }else if(!c.interaction&&flatDistance(c,target)>500){
+        this.remove(c);this.cars.splice(this.cars.indexOf(c),1);
       }
     }
-    if (this.stars === 0)
-      for (const c of this.cars) {
-        c.driver = null;
-        c.chase = null;
+    if(this.heat<=0){if(this.cars.length)this.clear();return;}
+    this.scanTimer-=dt;
+    if(this.scanTimer<=0){
+      this.scanTimer=.3;
+      this.visible=this.cars.some(c=>canObserve(c,target,(a,b)=>this.blocked(a,b)));
+    }
+    if(this.visible){this.lastSeen={x,y,z};this.lost=0;}
+    else this.lost+=dt;
+    this.heat=heatStep(this.heat,this.lost,dt);
+    if(this.stars===0){
+      for(const c of this.cars)this.retire(c);
+      this.cars=[];this.arrest=0;return;
+    }
+    const want=Math.min(5,this.stars+1);
+    this.spawnTimer-=dt;this.blockTimer-=dt;
+    // Dispatch near the last confirmed position, not the hidden player.
+    const destination=this.lastSeen;
+    if(destination&&this.lost<8&&this.cars.filter(c=>!c.roadblock).length<want&&this.spawnTimer<=0){
+      this.spawnTimer=2.5;
+      for(let i=0;i<4;i++){
+        const a=Math.random()*Math.PI*2;
+        const hit=this.net.closest(destination.x+Math.cos(a)*150,destination.z+Math.sin(a)*150,60,e=>e.length>10);
+        if(!hit)continue;
+        const q=this.net.at(hit.edge,hit.s);
+        if(flatDistance(q,target)<100||!sameFloor(q,destination))continue;
+        if(this.spawnAt(q,Math.atan2(q.dx,-q.dz)))break;
       }
-    for (const c of this.cars) if(!c.interaction && c.chase) this.drive(c, dt, px, pz);
-    // Remove far-away police that have given up.
-    for (const c of [...this.cars])
-      if (Math.hypot(c.x - px, c.z - pz) > 500) {
-        c.dispose();
-        this.cars.splice(this.cars.indexOf(c), 1);
-        game.vehicles.splice(game.vehicles.indexOf(c), 1);
+    }
+    if(this.stars>=3&&this.visible&&this.blockTimer<=0&&this.cars.filter(c=>c.roadblock).length<2){
+      this.blockTimer=12;this.tryRoadblock(target);
+    }
+    for(const c of this.cars){
+      if(c.interaction||!c.chase)continue;
+      if(c.roadblock){
+        c.chase.age+=dt;
+        if(Math.hypot(c.vx,c.vz)>.1)c.drive({throttle:0,steer:0,handbrake:true},dt);
+        if(c.chase.age>35||flatDistance(c,target)>260||this.stars<3){c.roadblock=false;c.chase.timer=0;}
+        continue;
       }
+      if(destination)this.drive(c,dt,destination.x,destination.z,destination.y);
+    }
+    this.arrest=arrestPressure(this.arrest,dt,target,this.cars,(a,b)=>this.blocked(a,b));
   }
-  drive(car, dt, px, pz) {
+  drive(car, dt, px, pz, py) {
     const ch = car.chase;
     ch.timer -= dt;
     const d = Math.hypot(px - car.x, pz - car.z);
     let tx = px,
       tz = pz;
-    if (d > 35) {
+    const direct=Math.abs(car.y-py)<2&&d<35&&!this.blocked(car,{x:px,y:py,z:pz});
+    if (!direct) {
       if (ch.timer <= 0) {
         ch.timer = 1.5;
-        let from = this.net.closest(car.x, car.z, 40);
-        const to = this.net.closest(px, pz, 300);
+        const nearLevel=(x,z,y)=>(e)=>{const q=nearestOnEdge(this.net,e,x,z);return q&&Math.abs(q.y-y)<2;};
+        let from=this.net.closest(car.x,car.z,40,nearLevel(car.x,car.z,car.y));
+        const to=this.net.closest(px,pz,100,nearLevel(px,pz,py));
         if (from) {
           // Route onwards in the direction the car is already facing.
           const q = this.net.at(from.edge, from.s),
             [fx, fz] = car.forward;
           if (q.dx * fx + q.dz * fz < 0 && from.edge.twin) from = { edge: from.edge.twin, s: from.edge.length - from.s };
         }
-        const path = from && to ? route(this.net, from.edge.to, to.edge.from) : null;
+        const same=from&&to&&from.edge===to.edge&&to.s>=from.s;
+        const path=from&&to?(same?[]:route(this.net,from.edge.to,to.edge.from)):null;
         ch.line = null;
         if (path) {
           // One polyline from the car's position along the route.
           const line = [[car.x, car.z]];
           const first = from.edge;
-          for (let i = 1; i < first.points.length; i++) if (first.cum[i] > from.s) line.push(first.points[i]);
-          for (const e of path) line.push(...e.points.slice(1));
-          line.push([px, pz]);
+          for(let i=1;i<first.points.length;i++)if(first.cum[i]>from.s&&(!same||first.cum[i]<to.s))line.push(first.points[i]);
+          for(const e of path)line.push(...e.points.slice(1));
+          if(!same)for(let i=1;i<to.edge.points.length;i++)if(to.edge.cum[i]<to.s)line.push(to.edge.points[i]);
+          const end=this.net.at(to.edge,to.s);line.push([end.x,end.z]);
           ch.line = line;
           ch.idx = 0;
         }
       }
+      if(!ch.line){car.drive({throttle:0,steer:0,handbrake:true},dt);return;}
       if (ch.line) {
         const L = ch.line;
         // Advance to the nearest vertex, then aim ~14 m further along.
@@ -165,7 +247,9 @@ export class Police {
     // Corner speed: slow right down for sharp turns, flat out on straights.
     const a = Math.abs(diff),
       desired = d < 8 ? 3 : a > 0.9 ? 6 : a > 0.45 ? 10 : a > 0.2 ? 16 : 26;
-    if (car.speed > desired + 1) input.throttle = car.speed > desired + 5 ? -1 : 0;
+    if(car.speed>desired+1)input.throttle=car.speed>desired+4?-1:0;
+    if(d<4&&!this.game.player.vehicle&&this.visible){input.throttle=0;input.handbrake=true;}
+    if(!this.visible&&d<6&&Math.abs(car.y-py)<2){input.throttle=0;input.handbrake=true;ch.stuck=0;car.drive(input,dt);return;}
     if (Math.abs(car.speed) < 1.2 && d > 8) ch.stuck += dt;
     else ch.stuck = 0;
     if (ch.stuck > 1.5) {

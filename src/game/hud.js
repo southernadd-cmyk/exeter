@@ -129,9 +129,12 @@ export function drawMinimap(ctx, map, player, size, { target = null, contactTarg
   for (const v of police) {
     const [sx, sz] = toScreen(v.x, v.z);
     ctx.fillStyle = Math.floor(performance.now() / 250) % 2 ? "#3b6bff" : "#ff3b3b";
-    ctx.beginPath();
-    ctx.arc(sx, sz, 3.5, 0, Math.PI * 2);
-    ctx.fill();
+    if(v.roadblock){
+      ctx.fillRect(sx-5,sz-3,10,6);
+      ctx.strokeStyle="#fff";ctx.lineWidth=1;ctx.strokeRect(sx-5,sz-3,10,6);
+    }else{
+      ctx.beginPath();ctx.arc(sx,sz,3.5,0,Math.PI*2);ctx.fill();
+    }
   }
   for(const c of contacts){
     const [x,y]=toScreen(...c.point);

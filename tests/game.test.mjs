@@ -503,3 +503,29 @@ test("GTA05 pedestrian crossing waits for road clearance and red time",async()=>
   stop.controller.left=4;
   assert.equal(crossingAllowed(stop,j,6,[]),false);
 });
+
+test("GTA06 arrests require sustained contact, low movement and the same level",async()=>{
+  const {arrestPressure,canObserve,heatStep}=await import("../src/game/policeLogic.js");
+  const unit={x:0,y:0,z:0,vx:0,vz:0,driver:"police"};
+  const target={x:2,y:0,z:0,speed:0,inCar:false};
+  assert.equal(arrestPressure(0,1,target,[unit]),1);
+  assert.equal(arrestPressure(1,1,target,[unit]),2);
+  assert.equal(arrestPressure(1,1,{...target,speed:7},[unit]),0);
+  assert.equal(arrestPressure(1,1,{...target,y:8},[unit]),0);
+  assert.equal(arrestPressure(1,1,target,[unit],()=>true),0);
+  assert.equal(canObserve(unit,target),true);
+  assert.equal(canObserve(unit,{...target,y:8}),false);
+  assert.equal(canObserve(unit,target,()=>true),false);
+  assert.equal(heatStep(3,5,1),3);
+  assert.ok(heatStep(3,12,1)<3);
+});
+test("GTA06 roadblocks use forward clear roads, not another bridge level",async()=>{
+  const {roadblockCandidate}=await import("../src/game/policeLogic.js");
+  const pos={x:0,y:0,z:0,fx:1,fz:0};
+  const q={x:145,y:0,z:0,dx:1,dz:0};
+  assert.equal(roadblockCandidate(pos,q,7,[]),true);
+  assert.equal(roadblockCandidate(pos,{...q,x:-145},7,[]),false);
+  assert.equal(roadblockCandidate(pos,{...q,y:8},7,[]),false);
+  assert.equal(roadblockCandidate(pos,q,3,[]),false);
+  assert.equal(roadblockCandidate(pos,q,7,[q]),false);
+});
