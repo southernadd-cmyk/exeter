@@ -253,6 +253,22 @@ export function openStationStairParapets(world) {
       else if(start!==null){emit(start,i);start=null;}
     }
   }
+  // A stair side rail must terminate at a connected walkable junction,
+  // rather than continuing across the perpendicular bridge walking lane.
+  const bridgeById=new Map((world.bridges||world.roads||[]).map(f=>[f.osmId,f]));
+  const touchesBridge=(s,x,z,y)=>{
+    const f=bridgeById.get(s.bridgeId);
+    if(!f?.heights)return false;
+    for(let i=1;i<f.points.length;i++){
+      const a=f.points[i-1],b=f.points[i],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz;
+      if(l2<1e-8)continue;
+      const raw=((x-a[0])*dx+(z-a[1])*dz)/l2;
+      if(raw<-.15/Math.sqrt(l2)||raw>1+.15/Math.sqrt(l2))continue;
+      const t=Math.max(0,Math.min(1,raw)),h=f.heights[i-1]+(f.heights[i]-f.heights[i-1])*t;
+      if(Math.abs(y-h)<1.3&&segmentDistanceSq(x,z,a,b)<((f.width||2)/2+.2)**2)return true;
+    }
+    return false;
+  };
   // Keep the stair-side handrails on the actual tread profile, not the
   // approach-grade ramp. Leave both ends open.
   for(const s of stairs)for(let k=0;k<s.treads.length;k++){
@@ -267,6 +283,11 @@ export function openStationStairParapets(world) {
       const half=s.half+.13,nx=-dz/l*half*side,nz=dx/l*half*side;
       const a=[t.a[0]+nx,t.a[1]+nz],b=[t.b[0]+nx,t.b[1]+nz];
       const center=[(t.a[0]+t.b[0])/2,(t.a[1]+t.b[1])/2];
+      const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,y=(t.y+t.below)/2;
+      if(touchesBridge(s,x,z,y))continue;
+      // Rails alongside a switchback leg may project across the next
+      // leg's turning area. End them before the adjacent walking lane.
+      if(s.treads.some(q=>q.leg!==t.leg&&Math.abs(q.y-y)<1.3&&segmentDistanceSq(x,z,q.a,q.b)<(s.half+.15)**2))continue;
       if(world.railSupportRails&&railSupportConflict(world,(a[0]+b[0])/2,(a[1]+b[1])/2,t.below,t.y+1.2,(l/2+.13)/Math.SQRT2))continue;
       out.push({kind:"bridgeParapet",roadId:s.id,style:"stationRail",a,b,ha:t.below,hb:t.y,center,
         bounds:[Math.min(a[0],b[0])-.25,Math.min(a[1],b[1])-.25,Math.max(a[0],b[0])+.25,Math.max(a[1],b[1])+.25]});
@@ -280,14 +301,20 @@ export function openStationStairParapets(world) {
 
 export function stationStairAt(world,x,z,y) {
   if(y===null||!Number.isFinite(y))return null;
-  let best=null;
+  let best=null,bestDistance=Infinity;
   for(const s of world.stationStairIndex?.query([x,z,x,z])||[])for(const t of s.treads){
     const dx=t.b[0]-t.a[0],dz=t.b[1]-t.a[1],l2=dx*dx+dz*dz;
+    if(l2<1e-9)continue;
     const u=((x-t.a[0])*dx+(z-t.a[1])*dz)/l2;
     if(u< -1e-7||u>1+1e-7)continue;
-    if(Math.abs((x-t.a[0])*dz-(z-t.a[1])*dx)>s.half*Math.sqrt(l2))continue;
-    if(Math.abs(t.y-y)>.8)continue;
-    if(best===null||Math.abs(t.y-y)<Math.abs(best-y))best=t.y;
+    const distance=Math.abs((x-t.a[0])*dz-(z-t.a[1])*dx)/Math.sqrt(l2);
+    if(distance>s.half||Math.abs(t.y-y)>.8)continue;
+    // Adjacent legs overlap at switchback corners. Follow the closest
+    // physical tread centreline rather than sticking to the old landing.
+    // Keep the vertical reach guard so an unrelated stacked level cannot snap.
+    if(distance<bestDistance-1e-6||(Math.abs(distance-bestDistance)<=1e-6&&(best===null||Math.abs(t.y-y)<Math.abs(best-y)))){
+      best=t.y;bestDistance=distance;
+    }
   }
   return best;
 }
@@ -300,12 +327,29 @@ function passageVolume(a,b,ha,hb,half,height=2.7){
   return {a,b,ha,hb,ux:dx/length,uz:dz/length,length,half,height};
 }
 export function prepareStationPassages(world){
-  for(const [buildingId,stairId] of [["way/28602910","way/49401194"],["way/28602973",COVERED_STATION_STAIR]]){
+  for(const [buildingId,stairIds,includeBridge] of [
+    ["way/28602910",["way/49401194","way/49401195"],true],
+    ["way/28602973",[COVERED_STATION_STAIR],false]
+  ]){
     const building=world.features?.find(f=>f.osmId===buildingId&&f.kind==="building");
-    const stair=world.stationStairs?.find(s=>s.id===stairId);
-    if(!building||!stair?.treads.length)continue;
-    const groups=stairId===COVERED_STATION_STAIR?[0,1,2].map(leg=>stair.treads.filter(t=>t.leg===leg)):[stair.treads];
-    const volumes=groups.filter(g=>g.length).map(g=>passageVolume(g[0].a,g.at(-1).b,g[0].below,g.at(-1).y,stair.half+.45)).filter(Boolean);
+    if(!building)continue;
+    const volumes=[],bridgeIds=new Set();
+    for(const stairId of stairIds){
+      const stair=world.stationStairs?.find(s=>s.id===stairId);
+      if(!stair?.treads.length)continue;
+      const groups=stairId===COVERED_STATION_STAIR?[0,1,2].map(leg=>stair.treads.filter(t=>t.leg===leg)):[stair.treads];
+      volumes.push(...groups.filter(g=>g.length).map(g=>passageVolume(g[0].a,g.at(-1).b,g[0].below,g.at(-1).y,stair.half+.45)).filter(Boolean));
+      if(includeBridge)bridgeIds.add(stair.bridgeId);
+    }
+    // Central's mapped connecting footbridge also enters the station
+    // footprint. Open its actual deck corridor, not the entire building.
+    for(const bridge of world.bridges||world.roads||[]){
+      if(!bridgeIds.has(bridge.osmId)||!bridge.heights)continue;
+      for(let i=1;i<bridge.points.length;i++){
+        const v=passageVolume(bridge.points[i-1],bridge.points[i],bridge.heights[i-1],bridge.heights[i],(bridge.width||2)/2+.45);
+        if(v)volumes.push(v);
+      }
+    }
     if(!volumes.length)continue;
     building.stationPassage=volumes[0]; // existing Central compatibility
     building.stationPassages=volumes;

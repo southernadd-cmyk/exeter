@@ -161,6 +161,87 @@ try{
   assert.ok(rail.portals>=4&&rail.platforms>=12,JSON.stringify(rail));
   assert.ok(rail.reports.length>0&&rail.reports.every(r=>r.finite),JSON.stringify(rail));
   assert.ok(rail.reports.length===7&&rail.reports.every(r=>r.progress>.25&&r.rise>.025&&r.downProgress>.25&&r.drop>.025),"Each mapped flight must show uphill and downhill progress: "+JSON.stringify(rail));
+  // RL13: continuously walk each mapped passenger staircase, including the
+  // switchback corners and a point on the connected footbridge. Teleport
+  // only to the initial endpoint of each independent direction.
+  const routes=await run(()=>{
+    const g=window.exeterGame,p=g.player,w=g.world;
+    const before={x:p.x,z:p.z,y:p.y,heading:p.heading,health:p.health};
+    const reports=[];
+    const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+    const trace=(s,targets,direction)=>{
+      const start=targets[0];
+      p.x=start.x;p.z=start.z;p.y=start.y;p.resetMotion();
+      p.heading=Math.atan2(targets[1].x-p.x,-(targets[1].z-p.z));
+      let ticks=0,travel=0,maxHeightError=0;
+      for(let j=1;j<targets.length;j++){
+        const q=targets[j];
+        const startDistance=Math.hypot(q.x-p.x,q.z-p.z);
+        const limit=Math.ceil((startDistance/.65+4)*60);
+        let reached=false;
+        for(let k=0;k<limit;k++){
+          const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz);
+          if(d<.10&&Math.abs(q.y-p.y)<.29){reached=true;break;}
+          // Use the actual tank-control path, including turning at corners.
+          // Ease off when close to a target to avoid overshooting it.
+          const turn=wrap(Math.atan2(dx,-dz)-p.heading);
+          const turnInput=Math.max(-1,Math.min(1,turn/(5.6/60)));
+          const move=d<.08||Math.abs(turn)>.22?0:Math.min(1,Math.max(.25,d/.35));
+          const ox=p.x,oz=p.z,oy=p.y;
+          p.update({turn:turnInput,move},1/60);ticks++;
+          travel+=Math.hypot(p.x-ox,p.z-oz);
+          maxHeightError=Math.max(maxHeightError,Math.abs(p.y-oy));
+          if(![p.x,p.y,p.z].every(Number.isFinite))break;
+        }
+        if(!reached){
+          const near=w.parapetsNear?.(p.x,p.z,2)||[];
+          const distanceTo=(a,b)=>{
+            const dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz;
+            const t=l2?Math.max(0,Math.min(1,((p.x-a[0])*dx+(p.z-a[1])*dz)/l2)):0;
+            return {distance:Math.hypot(p.x-a[0]-dx*t,p.z-a[1]-dz*t),t};
+          };
+          const rails=near.map(f=>{const d=distanceTo(f.a,f.b);return {id:f.roadId,style:f.style,d:d.distance,dy:p.y-f.ha-(f.hb-f.ha)*d.t};}).filter(f=>f.d<1&&Math.abs(f.dy)<1.5);
+          const solids=w.solid.query([p.x-.5,p.z-.5,p.x+.5,p.z+.5]).map(f=>({id:f.osmId||f.id,kind:f.kind,base:f.base,top:f.top})).slice(0,15);
+          return {id:s.id,direction,ok:false,stage:q.label,ticks,travel,maxHeightError,rails,solids,
+          at:[p.x,p.y,p.z],target:[q.x,q.y,q.z],distance:Math.hypot(q.x-p.x,q.z-p.z),
+          heightError:p.y-q.y,completed:j-1,total:targets.length-1};}
+      }
+      return {id:s.id,direction,ok:true,ticks,travel,maxHeightError,completed:targets.length-1,total:targets.length-1};
+    };
+    for(const s of w.stationStairs||[]){
+      const first=s.treads[0],last=s.treads.at(-1);
+      const bridge=w.bridges.find(f=>f.osmId===s.bridgeId);
+      if(!bridge){reports.push({id:s.id,ok:false,stage:"missing bridge"});continue;}
+      const j=bridge.points.findIndex(q=>dist(q,last.b)<.05);
+      if(j<0){reports.push({id:s.id,ok:false,stage:"unmatched bridge junction"});continue;}
+      // Follow the actual deck centerline at least 1 m away from the
+      // junction rather than extrapolating the stair through the bridge.
+      const neighbours=[j-1,j+1].filter(k=>k>=0&&k<bridge.points.length);
+      neighbours.sort((a,b)=>dist(bridge.points[b],bridge.points[j])-dist(bridge.points[a],bridge.points[j]));
+      const n=neighbours[0],length=dist(bridge.points[n],bridge.points[j]);
+      const u=Math.min(.75,1.5/length);
+      const end=bridge.points[j].map((v,k)=>v+(bridge.points[n][k]-v)*u);
+      const bridgeY=bridge.heights[j]+(bridge.heights[n]-bridge.heights[j])*u;
+      const targets=[{x:first.a[0],z:first.a[1],y:s.landing,label:"lower landing"}];
+      // Require the midpoint of every tread, so the test cannot shortcut
+      // a switchback or merely touch both endpoints via a different level.
+      for(let i=0;i<s.treads.length;i++){
+        const t=s.treads[i];
+        targets.push({x:(t.a[0]+t.b[0])/2,z:(t.a[1]+t.b[1])/2,y:t.y,label:"tread "+i+" leg "+(t.leg??0)});
+        if(i<s.treads.length-1&&t.leg!==s.treads[i+1].leg)
+          targets.push({x:t.b[0],z:t.b[1],y:t.y,label:"switchback turn "+t.leg});
+      }
+      targets.push({x:last.b[0],z:last.b[1],y:s.deck,label:"bridge junction"});
+      targets.push({x:end[0],z:end[1],y:bridgeY,label:"footbridge deck"});
+      reports.push(trace(s,targets,"up"),trace(s,[...targets].reverse(),"down"));
+    }
+    Object.assign(p,before);p.resetMotion();p.mesh.position.set(p.x,p.y,p.z);g.view.snap(p.position);
+    return reports;
+  });
+  console.log("RL13 continuous station routes",JSON.stringify(routes));
+  assert.equal(routes.length,14,"Seven mapped staircases in both directions");
+  assert.ok(routes.every(r=>r.ok),"Incomplete station routes: "+JSON.stringify(routes.filter(r=>!r.ok)));
   await cdp("Emulation.setDeviceMetricsOverride",{width:844,height:390,deviceScaleFactor:1,mobile:true});
   await sleep(250);
   const layout=await run(()=>{

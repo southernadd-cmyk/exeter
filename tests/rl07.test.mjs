@@ -56,3 +56,12 @@ test("RL08: shared parapet geometry opens the stair junction only on its connect
   assert.ok(world.roadParapets.includes(other)&&world.roadParapets.includes(lower));
   assert.equal(world.parapetsNear(0,9,.35).filter(p=>p.roadId==="bridge"&&p.ha===6).length,0);
 });
+
+test("RL13: stair handrails terminate before crossing the connected bridge walking lane",()=>{
+  const bridge={osmId:"bridge",width:2,points:[[-5,0],[5,0]],heights:[6,6]};
+  const treads=Array.from({length:20},(_,i)=>({a:[0,5-i*.25],b:[0,5-(i+1)*.25],below:3+i*.15,y:3+(i+1)*.15}));
+  const w={bridges:[bridge],roadParapets:[],stationStairs:[{id:"steps",bridgeId:"bridge",half:1,deck:6,treads}]};
+  openStationStairParapets(w);
+  assert.ok(w.roadParapets.length>0);
+  for(const r of w.roadParapets)assert.ok(Math.abs((r.a[1]+r.b[1])/2)>=1.2||6-(r.ha+r.hb)/2>=1.3);
+});
