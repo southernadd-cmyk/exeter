@@ -194,9 +194,18 @@ try{
           maxHeightError=Math.max(maxHeightError,Math.abs(p.y-oy));
           if(![p.x,p.y,p.z].every(Number.isFinite))break;
         }
-        if(!reached)return {id:s.id,direction,ok:false,stage:q.label,ticks,travel,maxHeightError,
+        if(!reached){
+          const near=w.parapetsNear?.(p.x,p.z,2)||[];
+          const distanceTo=(a,b)=>{
+            const dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz;
+            const t=l2?Math.max(0,Math.min(1,((p.x-a[0])*dx+(p.z-a[1])*dz)/l2)):0;
+            return {distance:Math.hypot(p.x-a[0]-dx*t,p.z-a[1]-dz*t),t};
+          };
+          const rails=near.map(f=>{const d=distanceTo(f.a,f.b);return {id:f.roadId,style:f.style,d:d.distance,dy:p.y-f.ha-(f.hb-f.ha)*d.t};}).filter(f=>f.d<1&&Math.abs(f.dy)<1.5);
+          const solids=w.solid.query([p.x-.5,p.z-.5,p.x+.5,p.z+.5]).map(f=>({id:f.osmId||f.id,kind:f.kind,base:f.base,top:f.top})).slice(0,15);
+          return {id:s.id,direction,ok:false,stage:q.label,ticks,travel,maxHeightError,rails,solids,
           at:[p.x,p.y,p.z],target:[q.x,q.y,q.z],distance:Math.hypot(q.x-p.x,q.z-p.z),
-          heightError:p.y-q.y,completed:j-1,total:targets.length-1};
+          heightError:p.y-q.y,completed:j-1,total:targets.length-1};}
       }
       return {id:s.id,direction,ok:true,ticks,travel,maxHeightError,completed:targets.length-1,total:targets.length-1};
     };

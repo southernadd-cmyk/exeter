@@ -253,6 +253,22 @@ export function openStationStairParapets(world) {
       else if(start!==null){emit(start,i);start=null;}
     }
   }
+  // A stair side rail must terminate at a connected walkable junction,
+  // rather than continuing across the perpendicular bridge walking lane.
+  const bridgeById=new Map((world.bridges||world.roads||[]).map(f=>[f.osmId,f]));
+  const touchesBridge=(s,x,z,y)=>{
+    const f=bridgeById.get(s.bridgeId);
+    if(!f?.heights)return false;
+    for(let i=1;i<f.points.length;i++){
+      const a=f.points[i-1],b=f.points[i],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz;
+      if(l2<1e-8)continue;
+      const raw=((x-a[0])*dx+(z-a[1])*dz)/l2;
+      if(raw<-.15/Math.sqrt(l2)||raw>1+.15/Math.sqrt(l2))continue;
+      const t=Math.max(0,Math.min(1,raw)),h=f.heights[i-1]+(f.heights[i]-f.heights[i-1])*t;
+      if(Math.abs(y-h)<1.3&&segmentDistanceSq(x,z,a,b)<((f.width||2)/2+.2)**2)return true;
+    }
+    return false;
+  };
   // Keep the stair-side handrails on the actual tread profile, not the
   // approach-grade ramp. Leave both ends open.
   for(const s of stairs)for(let k=0;k<s.treads.length;k++){
@@ -267,6 +283,11 @@ export function openStationStairParapets(world) {
       const half=s.half+.13,nx=-dz/l*half*side,nz=dx/l*half*side;
       const a=[t.a[0]+nx,t.a[1]+nz],b=[t.b[0]+nx,t.b[1]+nz];
       const center=[(t.a[0]+t.b[0])/2,(t.a[1]+t.b[1])/2];
+      const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,y=(t.y+t.below)/2;
+      if(touchesBridge(s,x,z,y))continue;
+      // Rails alongside a switchback leg may project across the next
+      // leg's turning area. End them before the adjacent walking lane.
+      if(s.treads.some(q=>q.leg!==t.leg&&Math.abs(q.y-y)<1.3&&segmentDistanceSq(x,z,q.a,q.b)<(s.half+.15)**2))continue;
       if(world.railSupportRails&&railSupportConflict(world,(a[0]+b[0])/2,(a[1]+b[1])/2,t.below,t.y+1.2,(l/2+.13)/Math.SQRT2))continue;
       out.push({kind:"bridgeParapet",roadId:s.id,style:"stationRail",a,b,ha:t.below,hb:t.y,center,
         bounds:[Math.min(a[0],b[0])-.25,Math.min(a[1],b[1])-.25,Math.max(a[0],b[0])+.25,Math.max(a[1],b[1])+.25]});
