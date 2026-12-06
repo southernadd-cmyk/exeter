@@ -432,3 +432,24 @@ test("pedestrian sprite cycles reflect movement and reverse safely",async()=>{
     assert.ok(poses.size>=5,"distinct walking and running silhouettes");
   }
 });
+
+test("vehicle access uses right-hand drive, buses board left, approach avoids body",async()=>{
+  const {accessPoint,approachPath,localPoint,bodyDistance,accessTimeline,doorInfo}=await import("../src/game/vehicleAccess.js");
+  const {VEHICLE_TYPES}=await import("../src/game/models.js");
+  for(const heading of [0,Math.PI/2,Math.PI,-Math.PI/2]){
+    const v={type:"hatch",spec:VEHICLE_TYPES.hatch,x:10,z:20,heading};
+    const p=accessPoint(v);assert.ok(localPoint(v,...p)[0]>v.spec.width/2);
+    const left=[10-Math.cos(heading)*2,20-Math.sin(heading)*2];
+    const path=approachPath(v,...left);assert.ok(path&&path.length>=3);
+    let prev=left;
+    for(const q of path){for(let i=0;i<=20;i++){const t=i/20;assert.ok(bodyDistance(v,prev[0]+(q[0]-prev[0])*t,prev[1]+(q[1]-prev[1])*t)>=.29);}prev=q;}
+    assert.equal(approachPath(v,...left,()=>false),null);
+  }
+  assert.equal(doorInfo("bus",VEHICLE_TYPES.bus).side,-1);
+  for(const kind of ["enter","jack","exit"]){
+    assert.equal(accessTimeline(kind,0).door,0);assert.equal(accessTimeline(kind,3).door,0);
+    assert.ok(accessTimeline(kind,.3).door>.9);assert.equal(accessTimeline(kind,3).done,true);
+    assert.equal(accessTimeline(kind,3).slide,kind==="exit"?0:1);
+  }
+  assert.equal(accessTimeline("jack",.2).eject,false);assert.equal(accessTimeline("jack",.5).eject,true);
+});

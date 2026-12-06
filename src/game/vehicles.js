@@ -39,6 +39,7 @@ export class Vehicle {
     this.stunned = 0;
     this.pitch = 0;
     this.radius = this.spec.width / 2;
+    this.interaction = false;
   }
   get forward() {
     return [Math.sin(this.heading), -Math.cos(this.heading)];
@@ -170,9 +171,16 @@ export class Vehicle {
     this.mesh.position.set(this.x, this.y, this.z);
     this.mesh.rotation.set(this.pitch, -this.heading, 0);
   }
+  setDoor(amount) {
+    const d=this.mesh.userData.accessDoor;
+    if(!d)return;
+    d.pivot.visible=amount>0.005;d.pivot.rotation.y=d.side*amount*1.15;
+  }
   dispose() {
     this.game.view.scene.remove(this.mesh);
     this.mesh.material.dispose();
+    const d=this.mesh.userData.accessDoor;
+    if(d){d.door.geometry.dispose();d.door.material.map.dispose();d.door.material.dispose();}
   }
 }
 
@@ -255,7 +263,7 @@ export class Traffic {
     if (this.timer <= 0) {
       this.timer = 0.4;
       for (const car of [...this.cars])
-        if (car.driver !== "player" && Math.hypot(car.x - focus[0], car.z - focus[1]) > 340) this.remove(car);
+        if (!car.interaction && car.driver !== "player" && Math.hypot(car.x - focus[0], car.z - focus[1]) > 340) this.remove(car);
       let attempts = 14;
       while (this.cars.filter((c) => c.driver === "ai").length < this.target && attempts-- > 0) {
         const a = Math.random() * Math.PI * 2,
@@ -268,7 +276,7 @@ export class Traffic {
         this.spawn(hit.edge, hit.s);
       }
     }
-    for (const car of this.cars) if (car.driver === "ai" && !car.wrecked) this.drive(car, dt);
+    for (const car of this.cars) if (!car.interaction && car.driver === "ai" && !car.wrecked) this.drive(car, dt);
   }
   // Get in lane for the next turn: left lane to turn left, right lane to
   // turn right (not on roundabouts); otherwise now and then move over, when

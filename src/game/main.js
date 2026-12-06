@@ -405,9 +405,9 @@ function step(dt) {
   game.hour = advanceClock(game.hour,dt);
   const player = game.player;
   if(hit("KeyE") && game.missions.nearby){openBrief();return;}
-  if (hit("KeyF", "Enter")) {
-    if (player.vehicle) player.exit();
-    else if (!player.enterNearest()) message("No car close enough", 1.2);
+  if (hit("KeyF", "Enter") && !player.access) {
+    if (player.vehicle) {if(!player.exit())message("Stop the car and leave room at the door",1.5);}
+    else if (!player.enterNearest()) message("No stopped car with a clear door nearby", 1.2);
   }
   const steer = (down("KeyD", "ArrowRight") ? 1 : 0) - (down("KeyA", "ArrowLeft") ? 1 : 0);
   const throttle = (down("KeyW", "ArrowUp") ? 1 : 0) - (down("KeyS", "ArrowDown") ? 1 : 0);
@@ -434,7 +434,7 @@ function step(dt) {
   game.police.update(dt);
   // Unattended cars coast to a stop.
   for (const v of game.vehicles)
-    if (!v.driver && (Math.abs(v.vx) + Math.abs(v.vz) > 0.05 || v.sinking)) v.drive({ throttle: 0, steer: 0, handbrake: true }, dt);
+    if (!v.interaction && !v.driver && (Math.abs(v.vx) + Math.abs(v.vz) > 0.05 || v.sinking)) v.drive({ throttle: 0, steer: 0, handbrake: true }, dt);
   collisions(dt);
   player.resolveCars();
   game.missions.update(dt);
@@ -545,7 +545,7 @@ function respawn(word, penalty) {
   setTimeout(() => {
     el.hidden = true;
     const player = game.player;
-    if (player.vehicle) player.exit();
+    player.forceExit();
     player.vehicle = null;
     player.mesh.visible = true;
     player.health = 100;
@@ -555,6 +555,7 @@ function respawn(word, penalty) {
     addCash(penalty, word === "BUSTED" ? "fine" : "hospital");
     game.police.clear();
     game.missions.fail("");
+    player.mesh.position.set(player.x,player.y,player.z);
     game.view.snap(player.position);
     game.paused = false;
   }, 2200);
@@ -588,7 +589,7 @@ function updateHud() {
   $("#mission").hidden = !objective;
   $("#missionText").textContent = objective;
   $("#missionTimer").textContent = m.timeLeft > 0 ? `${Math.floor(m.timeLeft / 60)}:${String(Math.floor(m.timeLeft % 60)).padStart(2, "0")}` : "";
-  const prompt = !v && game.vehicles.some((c) => !c.wrecked && Math.hypot(c.x - player.x, c.z - player.z) < c.spec.length / 2 + 3);
+  const prompt = !v && !player.access && Boolean(player.nearestAccess());
   const contact=m.nearby;
   $("#contactPrompt").hidden=!contact;
   $("#contactPrompt").textContent=contact?(isTouch?"Tap TALK to meet ":"Press E to meet ")+contact.name:"";
