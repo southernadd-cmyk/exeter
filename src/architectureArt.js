@@ -80,3 +80,10 @@ export function architecturalRoof(type){
  }
  return textureFrom(c,true);
 }
+
+export function awningTexture(type){
+ const c=canvas(32),ctx=c.getContext("2d");
+ const colors=type==="pub"?["#384c3e","#7b9876"]:["#815044","#d8c39a"];
+ for(let x=0;x<32;x+=4){ctx.fillStyle=colors[(x/4)%2];ctx.fillRect(x,0,4,32);}
+ ctx.fillStyle="#312d2b";ctx.fillRect(0,28,32,4);return textureFrom(c,true);
+}

@@ -140,8 +140,8 @@ export function buildingGeometries(feature,world=null) {
     walls = [],
     wallUvs = [],specialWalls=[],specialUvs=[],frontWalls=[],frontUvs=[],
     edges = [];
-  const type=style.type,typed=type&&type!=="residential",front=typed?frontage(feature,world):-1;
-  const streetFront=["shop","pub","hotel","station","civic","school","hospital","office"].includes(type);
+  const type=style.type,typed=type&&type!=="residential";
+  const streetFront=["shop","pub","hotel","station","civic","school","hospital","office"].includes(type),front=streetFront?frontage(feature,world):-1;
   const frontHeight=Math.min(3.4,Math.max(1.2,profile.base-.15));
   const vertices = rings.flat().map(([x, z]) => new THREE.Vector2(x, z));
   const triangles = THREE.ShapeUtils.triangulateShape(
@@ -246,6 +246,20 @@ export function buildingGeometries(feature,world=null) {
       geometry: geometry(positions, uvs),
     },
   ];
+  // Small street-facing architectural overhangs read from directly above.
+  // These are visual estimates, not new collision geometry.
+  if(front>=0&&["shop","pub"].includes(type)&&profile.base>2.8){
+    const a=rings[0][front],b=rings[0][(front+1)%rings[0].length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    if(len>3.5){
+      const dir=area(rings[0])>0?1:-1,nx=dir*dz/len,nz=-dir*dx/len;
+      const width=Math.min(len-.8,7),x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,ux=dx/len*width/2,uz=dz/len*width/2;
+      const h=Math.min(3.1,profile.base-.15),depth=type==="pub"?.55:.8;
+      const pts=[[x-ux,h,z-uz],[x+ux,h,z+uz],[x+ux+nx*depth,h-.3,z+uz+nz*depth],[x-ux+nx*depth,h-.3,z-uz+nz*depth]];
+      const pos=[],uv=[],coords=[[0,0],[width/2,0],[width/2,1],[0,1]];
+      for(const k of [0,1,2,0,2,3]){pos.push(...pts[k]);uv.push(...coords[k]);}
+      result.push({material:"arch-awning-"+type,geometry:geometry(pos,uv)});
+    }
+  }
   // Modest roof furniture is an artistic estimate, not additional map data.
   const centre = [
     rings[0].reduce((s, p) => s + p[0], 0) / rings[0].length,

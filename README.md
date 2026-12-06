@@ -97,3 +97,7 @@ Map data © OpenStreetMap contributors, ODbL 1.0. Elevation contains Environment
 ## Engine integration
 
 See [the ENG14 engine audit](docs/engine-audit.md) for the implemented systems and outstanding manual acceptance checks. The existing checks run a production-build Chrome smoke test; run `npm run build` then `node scripts/browser-smoke.mjs` locally with Chrome installed (set `CHROME_BIN` if needed).
+
+## Building architecture
+
+Mapped building types and existing named-place records select distinct church, retail, pub, education, office, industrial, hospital, station, garage, civic, hotel and sports architecture. Recorded roof shape, building footprints and surveyed heights remain authoritative. Ground-floor shopfronts, awnings, window patterns and roof fittings are stylised estimates, not photographs or surveyed architectural details. Unknown building uses remain generic. Individual shops recorded only as standalone POIs may not be present in the current snapshot; further POI import and landmark-by-landmark reference modelling are separate accuracy work.

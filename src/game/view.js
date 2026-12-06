@@ -8,7 +8,7 @@ import { inWater } from "./collide.js";
 import { landmarkParts, cathedralGeometries } from "../landmarks.js";
 import { propGeometries } from "../details.js";
 import { buildingGeometries } from "../buildings.js";
-import {architectureFacade,architecturalRoof,TYPE_PALETTES} from "../architectureArt.js";
+import {architectureFacade,architecturalRoof,awningTexture,TYPE_PALETTES} from "../architectureArt.js";
 import { groundTile } from "./ground.js";
 import { daylight,cityLighting } from "./daylight.js";
 import { retroSize } from "./retro.js";
@@ -97,6 +97,7 @@ export class CityView {
       for(const front of [false,true]){const t=architectureFacade(type,front);this.materials.set(`wall-${front?"front":"type"}-${type}`,new THREE.MeshLambertMaterial({map:t.map,emissiveMap:t.emissiveMap,emissive:0xffe4a0,emissiveIntensity:0}));}
       if(["industrial","garage","sports","school","hospital","office","shop"].includes(type))this.materials.set("arch-roof-"+type,new THREE.MeshLambertMaterial({map:architecturalRoof(type)}));
     }
+    for(const type of ["shop","pub"])this.materials.set("arch-awning-"+type,new THREE.MeshLambertMaterial({map:awningTexture(type),side:THREE.DoubleSide}));
     this.materials.set("arch-stone",new THREE.MeshLambertMaterial({color:0xc5b79d}));
     this.materials.set(
       "canopy",
