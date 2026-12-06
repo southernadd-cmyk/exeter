@@ -7,6 +7,7 @@ import { mergeRoadTags, edgeLanes, turnLanes, turnKind } from "../src/lanes.js";
 import { isWall, wallProfile } from "../src/walls.js";
 import { buildPlatforms, stationStops, nearestRail, PLATFORM_HEIGHT } from "../src/platforms.js";
 import { Terrain } from "../src/terrain.js";
+import { clearanceContains, subtractRailClearance } from "../src/railClearance.js";
 import { applyElevation, surfaceHeight, isBridge, carvePortalThroats } from "../src/elevation.js";
 import { Network, canDrive, canWalk } from "../src/game/network.js";
 import { project, pointInPolygon } from "../src/geo.js";
@@ -939,4 +940,31 @@ test("Guildhall mapped access routes hold the selected floor throughout each seg
       }
     }
   }
+});
+
+test("RL02: mapped railway/building overlaps are classified rather than deleting buildings",()=>{
+  const hits=world.railBuildingHits;
+  assert.ok(hits.length>=8);
+  assert.deepEqual(hits.filter(h=>h.type==="unexpected"),[]);
+  assert.equal(hits.filter(h=>h.type==="station-overpass").length,2);
+  assert.ok(hits.filter(h=>h.type==="rail-facility").length>=3);
+  assert.ok(hits.filter(h=>h.type==="buried").length>=3);
+  const station=world.features.find(f=>f.osmId==="way/28602910");
+  assert.ok(station.railClearance.length>=2);
+  for(const c of station.railClearance){
+    assert.ok(clearanceContains(c,(c.a[0]+c.b[0])/2,(c.ha+c.hb)/2+2,(c.a[1]+c.b[1])/2));
+  }
+  assert.ok(!world.features.find(f=>f.osmId==="way/165996323").railClearance);
+});
+test("RL02: clearance cuts lower walls but preserves the upper facade and roof",()=>{
+  const c={a:[0,0],b:[10,0],ha:0,hb:0,ux:1,uz:0,length:10,half:2.1,height:4.8};
+  const wall=[[[5,0,-5],[5,0,5],[5,8,5]],[[5,0,-5],[5,8,5],[5,8,-5]]];
+  const out=subtractRailClearance(wall,[c],0);
+  assert.ok(out.length>0);
+  for(const t of out){
+    const m=t[0].map((_,i)=>(t[0][i]+t[1][i]+t[2][i])/3);
+    assert.ok(!clearanceContains(c,...m),"no wall triangle inside the train envelope");
+  }
+  const roof=[[[0,8,-4],[10,8,-4],[10,8,4]]];
+  assert.deepEqual(subtractRailClearance(roof,[c],0),roof);
 });
