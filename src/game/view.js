@@ -3,6 +3,7 @@ import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralText
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
 import { isBridge, isTunnel, roadDeckHalfWidth, roadDeckEdge, parkingSigns, carParkSurfaceAt } from "../elevation.js";
 import { subtractRailClearance, railSupportConflict } from "../railClearance.js";
+import { railTreeCrown, FENCE_HEIGHT } from "../railCorridor.js";
 import { NEW_NORTH_BRIDGE, newNorthMasonry, railCuttingPanels } from "../railMasonry.js";
 import { arrowShapes, laneLines } from "../lanes.js";
 import { isWall, wallColour, wallProfile } from "../walls.js";
@@ -173,6 +174,7 @@ export class CityView {
     this.buildParkingSigns();
     this.buildParkingBays();
     this.buildWalls();
+    this.buildRailFences();
     this.buildPlatforms();
     this.resize();
   }
@@ -234,6 +236,29 @@ export class CityView {
   // Mapped walls, the city wall and retaining walls as solid walls, their
   // crests at the levels measured from LIDAR, their feet below the ground
   // either side so they never float on a slope.
+  buildRailFences(){
+    const pos=[],lines=[];
+    const quad=(a,b,c,d)=>pos.push(...a,...b,...c,...a,...c,...d);
+    for(const f of this.world.railFences||[])for(const s of f.railFenceSections){
+      const {a,b,ha,hb}=s;
+      const l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      if(l<.001)continue;
+      const nx=(b[1]-a[1])/l*.045,nz=-(b[0]-a[0])/l*.045;
+      const p=(q,h,o=0)=>[q[0]+nx*o,h,q[1]+nz*o];
+      for(const h of [.18,FENCE_HEIGHT-.07]){
+        quad(p(a,ha+h),p(b,hb+h),p(b,hb+h+.07),p(a,ha+h+.07));
+        quad(p(a,ha+h,-1),p(b,hb+h,-1),p(b,hb+h,1),p(a,ha+h,1));
+      }
+      // Fine vertical wire, with the heavier posts at normal fence spacing.
+      lines.push(...p(a,ha+.18),...p(a,ha+FENCE_HEIGHT));
+      if(s.post){
+        const d=.045, corners=[[a[0]-d,a[1]-d],[a[0]+d,a[1]-d],[a[0]+d,a[1]+d],[a[0]-d,a[1]+d]];
+        for(let i=0;i<4;i++){const u=corners[i],v=corners[(i+1)%4];quad([u[0],ha-.08,u[1]],[v[0],ha-.08,v[1]],[v[0],ha+FENCE_HEIGHT,v[1]],[u[0],ha+FENCE_HEIGHT,u[1]]);}
+      }
+    }
+    if(pos.length){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();const mesh=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:0x53605a,side:THREE.DoubleSide}));mesh.castShadow=true;this.scene.add(mesh);}
+    if(lines.length){const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(lines,3));this.scene.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x66736a,transparent:true,opacity:.65})));}
+  }
   buildWalls() {
     const pos = [],
       col = [],
@@ -899,7 +924,8 @@ export class CityView {
           Math.max(1.8, Number.parseFloat(f.tags.diameter_crown) / 2 || height * 0.32 + (hash(f.id) % 10) / 10),
         );
         dummy.position.set(f.points[0], f.base + height - radius * (i === 3 ? 0.95 : 0.7), f.points[1]);
-        dummy.scale.set(radius, radius, radius);
+        const spread=railTreeCrown(this.world,f,height,radius,i);
+        dummy.scale.set(spread, radius, spread);
         dummy.rotation.set(0, ((hash(f.id) % 4) * Math.PI) / 2, 0);
         dummy.updateMatrix();
         mesh.setMatrixAt(n, dummy.matrix);
