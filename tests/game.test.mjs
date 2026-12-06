@@ -7,7 +7,7 @@ import { mergeRoadTags, edgeLanes, turnLanes, turnKind } from "../src/lanes.js";
 import { isWall, wallProfile } from "../src/walls.js";
 import { buildPlatforms, stationStops, nearestRail, PLATFORM_HEIGHT } from "../src/platforms.js";
 import { Terrain } from "../src/terrain.js";
-import { clearanceContains, subtractRailClearance } from "../src/railClearance.js";
+import { clearanceContains, subtractRailClearance, railSupportConflict } from "../src/railClearance.js";
 import { applyElevation, surfaceHeight, isBridge, carvePortalThroats } from "../src/elevation.js";
 import { Network, canDrive, canWalk } from "../src/game/network.js";
 import { project, pointInPolygon } from "../src/geo.js";
@@ -967,4 +967,25 @@ test("RL02: clearance cuts lower walls but preserves the upper facade and roof",
   }
   const roof=[[[0,8,-4],[10,8,-4],[10,8,4]]];
   assert.deepEqual(subtractRailClearance(roof,[c],0),roof);
+});
+
+
+test("RL03: road bridge supports avoid railway envelopes at the correct level",()=>{
+  const rail={kind:"rail",points:[[0,0],[20,0]],heights:[2,4],tags:{}};
+  const w={index:{query:()=>[rail]}};
+  assert.ok(railSupportConflict(w,10,0,0,9));
+  assert.ok(railSupportConflict(w,10,3,0,9));
+  assert.ok(!railSupportConflict(w,10,4,0,9));
+  assert.ok(!railSupportConflict(w,10,0,9,12));
+  assert.ok(!railSupportConflict(w,10,0,-5,0));
+  assert.ok(!railSupportConflict(w,30,0,0,9));
+});
+test("RL03: mapped exposed railway envelopes reject intersecting pier supports",()=>{
+  const rails=world.features.filter(f=>f.kind==="rail"&&!f.polygon&&f.heights&&f.tags.tunnel!=="yes");
+  assert.ok(rails.length>20);
+  for(const f of rails){
+    const a=f.points[0],b=f.points[1],h=(f.heights[0]+f.heights[1])/2;
+    if(Math.hypot(b[0]-a[0],b[1]-a[1])<.01)continue;
+    assert.ok(railSupportConflict(world,(a[0]+b[0])/2,(a[1]+b[1])/2,h-1,h+5),f.osmId);
+  }
 });
