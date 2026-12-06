@@ -49,12 +49,16 @@
 
       <div id="bigText" hidden></div>
 
-      <section id="title">
-        <div class="logo">
+      <section id="title" aria-label="Grand Theft Exeter main menu">
+        <div class="cover-wrap">
+          <img id="menuCover" src="./menu-cover.webp" alt="Grand Theft Exeter retro cover artwork showing Exeter Cathedral, a car and a city bus" width="1086" height="1448" hidden />
+          <div class="logo" id="menuFallback">
           <span>GRAND THEFT</span>
           <h1>EXETER</h1>
           <span class="tag">Your city. Their sirens.</span>
+          </div>
         </div>
+        <div class="menu-panel">
         <button id="startButton" disabled>Loading…</button>
         <p id="loadingStatus" role="status">Starting</p>
         <dl class="controls keys-only">
@@ -75,6 +79,7 @@
         <p class="credits">
           Map © OpenStreetMap contributors (ODbL). Terrain and building heights: Environment Agency LIDAR, Open Government Licence v3.0.
         </p>
+        </div>
       </section>
 
       <section id="mapOverlay" hidden>
