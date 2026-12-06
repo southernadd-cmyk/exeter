@@ -18,11 +18,11 @@ function surface(kind) {
     ctx = c.getContext("2d"),
     r = random(hash(kind));
   const palettes = {
-    asphalt: ["#46475f", "#55576e", "#37394e", "#66687e"],
-    grass: ["#647739", "#819247", "#465f2d", "#9ca45a"],
-    paving: ["#bdbb92", "#d1cba6", "#a6a584", "#c4c19b"],
+    asphalt: ["#454752", "#50525e", "#373945", "#626471"],
+    grass: ["#5a7546", "#708953", "#455f39", "#89975e"],
+    paving: ["#a9a59a", "#c3b9a7", "#8b8a82", "#b6afa0"],
     cobble: ["#a5a18c", "#bdb8a1", "#898674", "#ccc5ad"],
-    water: ["#345b60", "#3a6266", "#426e71", "#527c7a"],
+    water: ["#284e63", "#346076", "#457487", "#56838e"],
     wood: ["#3b5139", "#43593a", "#516545", "#2d4432"],
     dirt: ["#807e6a", "#8c8973", "#727561", "#96917d"],
   };
@@ -32,7 +32,7 @@ function surface(kind) {
   if (kind === "paving" || kind === "cobble") {
     const h = kind === "cobble" ? 8 : 8,
       w = kind === "cobble" ? 16 : 8;
-    ctx.fillStyle = "#777862";
+    ctx.fillStyle = "#66665e";
     ctx.fillRect(0, 0, 64, 64);
     for (let y = -h; y < 64; y += h)
       for (let x = -w; x < 64; x += w) {
@@ -91,7 +91,7 @@ const surfaces = new Map();
 export function pattern(ctx, kind) {
   if (!surfaces.has(kind)) surfaces.set(kind, surface(kind));
   const p = ctx.createPattern(surfaces.get(kind), "repeat");
-  p.setTransform(new DOMMatrix().scale(kind === "water" ? 0.11 : 0.085));
+  p.setTransform(new DOMMatrix().scale(kind === "water" ? 0.19 : kind==="paving"||kind==="cobble"?0.075:0.13));
   return p;
 }
 export function textureFrom(c, repeat = false) {
@@ -102,120 +102,69 @@ export function textureFrom(c, repeat = false) {
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
-export function roofTexture(kind, variation = 0) {
-  const c = canvas(256),
-    ctx = c.getContext("2d"),
-    r = random(hash(kind) + variation * 77);
-  const palettes = {
-      slate: ["#627077", "#6b777b", "#5e6b71", "#768185"],
-      red: ["#a26d50", "#ad7958", "#956047", "#b4815f"],
-      flat: ["#747e7b", "#7e8881", "#6d7773", "#879087"],
-      lead: ["#6d8988", "#789591", "#667f80", "#88a29b"],
-    },
-    p = palettes[kind];
-  ctx.fillStyle = p[0];
-  ctx.fillRect(0, 0, 256, 256);
-  if (kind === "slate" || kind === "red")
-    for (let y = 0; y < 256; y += 10)
-      for (let x = -10; x < 256; x += 20) {
-        ctx.fillStyle = p[Math.floor(r() * p.length)];
-        ctx.fillRect(x + (y % 20 ? 10 : 0), y, 19, 9);
-        ctx.fillStyle = "#17252b55";
-        ctx.fillRect(x + (y % 20 ? 10 : 0), y + 9, 20, 1);
-        ctx.fillStyle = "#e5d6b723";
-        ctx.fillRect(x + (y % 20 ? 10 : 0) + 1, y + 1, 18, 1);
-      }
-  else if (kind === "lead")
-    for (let y = 0; y < 256; y += 64)
-      for (let x = 0; x < 256; x += 32) {
-        ctx.fillStyle = p[Math.floor(r() * p.length)];
-        ctx.fillRect(x, y, 31, 63);
-        ctx.fillStyle = "#b7c2b3";
-        ctx.fillRect(x, y, 1, 64);
-        ctx.fillStyle = "#304d52";
-        ctx.fillRect(x + 1, y, 1, 64);
-      }
-  else {
-    for (let y = 0; y < 256; y += 64) {
-      ctx.fillStyle = "#34423e66";
-      ctx.fillRect(0, y, 256, 2);
+// Native-resolution, original pixel artwork. Roof UV repeats every four
+// metres; facades repeat every 9.6 metres, close to vehicle sprite density.
+export function roofTexture(kind,variation=0){
+  const size=64,c=canvas(size),ctx=c.getContext("2d"),r=random(hash(kind)+variation*77);
+  const palettes={
+    slate:["#424c5b","#505c6a","#5b6773","#66717a"],
+    red:["#78483d","#925947","#a76a50","#b77d5c"],
+    flat:["#626965","#747a73","#858a80","#96988a"],
+    lead:["#496667","#597778","#6b8985","#829c92"]
+  },p=palettes[kind];
+  const fill=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+  fill(p[1+variation%2],0,0,size,size);
+  if(kind==="slate"||kind==="red"){
+    const tileW=kind==="slate"?8:8,tileH=kind==="slate"?4:8;
+    for(let y=0;y<size;y+=tileH)for(let x=-tileW;x<size;x+=tileW){
+      const xx=x+(y/tileH%2)*tileW/2;
+      fill(p[1+Math.floor(r()*3)],xx,y,tileW,tileH-1);
+      fill(p[0],xx,y+tileH-1,tileW,1);
+      fill(p[3],xx+1,y,tileW-2,1);
+      fill(p[0],xx+tileW-1,y+1,1,tileH-2);
     }
-    for (let n = 0; n < 9; n++) {
-      ctx.fillStyle = "#334c4430";
-      ctx.fillRect(
-        Math.floor(r() * 220),
-        Math.floor(r() * 230),
-        15 + r() * 25,
-        5 + r() * 15,
-      );
+  }else if(kind==="lead"){
+    for(let y=0;y<size;y+=16)for(let x=0;x<size;x+=8){
+      fill(p[1+Math.floor(r()*3)],x,y,7,15);fill(p[0],x+7,y,1,16);fill(p[3],x,y,1,15);
     }
+  }else{
+    for(let y=0;y<size;y+=16){fill(p[0],0,y,size,1);fill(p[3],0,y+1,size,1);}
+    for(let x=0;x<size;x+=32)fill(p[0],x,0,1,size);
+    for(let i=0;i<5;i++){const x=Math.floor(r()*58),y=Math.floor(r()*58);fill(p[0],x,y,4,3);fill(p[2],x,y,3,2);}
   }
-  for (let n = 0; n < 1800; n++) {
-    ctx.fillStyle = r() > 0.5 ? "#061e2918" : "#f4e7c415";
-    ctx.fillRect(Math.floor(r() * 256), Math.floor(r() * 256), 1, 1);
-  }
-  return textureFrom(c, true);
+  for(let i=0;i<105;i++)fill(r()>.5?"#161d2425":"#e6d6b020",Math.floor(r()*size),Math.floor(r()*size),1,1);
+  return textureFrom(c,true);
 }
-export function facadeTextures(kind) {
-  const c = canvas(256),
-    glow = canvas(256),
-    ctx = c.getContext("2d"),
-    light = glow.getContext("2d"),
-    r = random(hash(kind));
-  const base = { brick: "#9d6040", stone: "#b8ab89", pale: "#d0cbb0" }[kind];
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, 256, 256);
-  light.fillStyle = "#000";
-  light.fillRect(0, 0, 256, 256);
-  const course = kind === "brick" ? 4 : kind === "stone" ? 8 : 16,
-    width = kind === "brick" ? 12 : kind === "stone" ? 24 : 64;
-  for (let y = 0; y < 256; y += course)
-    for (let x = -width; x < 256; x += width) {
-      ctx.fillStyle = r() > 0.5 ? "#44271842" : "#ffda9540";
-      ctx.fillRect(
-        x + (((y / course) % 2) * width) / 2,
-        y,
-        width - 1,
-        course - 1,
-      );
-    }
-  // Pronounced stone string courses, lintels and sash frames read at game scale.
-  for (let y = 0; y < 256; y += 85) {
-    ctx.fillStyle = "#493c2b88"; ctx.fillRect(0,y+5,256,3);
-    ctx.fillStyle = "#dec79a"; ctx.fillRect(0,y+2,256,3);
-    ctx.fillStyle = "#f2dcb144"; ctx.fillRect(0,y+1,256,1);
+export function facadeTextures(kind,variation=0){
+  const size=96,c=canvas(size),glow=canvas(size),ctx=c.getContext("2d"),light=glow.getContext("2d"),r=random(hash(kind)+variation*137);
+  const palette={brick:["#633d35","#925c49","#b2785a","#d3ab80"],stone:["#716958","#a49a7d","#bcb098","#d9c9a9"],pale:["#827c6d","#b3afa0","#d2cbb4","#e7ddc4"]}[kind];
+  const fill=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+  fill(palette[1+variation%2],0,0,size,size);
+  light.fillStyle="#000";light.fillRect(0,0,size,size);
+  const course=kind==="brick"?3:kind==="stone"?6:12,width=kind==="brick"?8:kind==="stone"?16:32;
+  for(let y=0;y<size;y+=course)for(let x=-width;x<size;x+=width){
+    const xx=x+(y/course%2)*width/2;
+    fill(r()>.5?palette[1]:palette[2],xx,y,width-1,course-1);
+    if(kind!=="pale")fill(palette[0],xx,y+course-1,width,1);
   }
-  for (let row = 0; row < 3; row++)
-    for (let column = 0; column < 3; column++) {
-      const x = 28 + column * 85,
-        y = 24 + row * 85,
-        lit = r() > 0.62;
-      ctx.fillStyle = "#363b38";
-      ctx.fillRect(x - 3, y - 3, 31, 43);
-      ctx.fillStyle = kind === "pale" ? "#d9d6bd" : "#bdbaa6";
-      ctx.fillRect(x - 2, y - 2, 29, 41);
-      ctx.fillStyle = ["#304e69", "#45647c", "#273a50"][Math.floor(r() * 3)];
-      ctx.fillRect(x, y, 25, 37);
-      ctx.fillStyle = "#a9d5ee88";
-      ctx.fillRect(x + 2, y + 2, 9, 15);
-      ctx.fillStyle = "#c9c5ac";
-      ctx.fillRect(x + 11, y, 2, 37);
-      ctx.fillRect(x, y + 17, 25, 2);
-      ctx.fillRect(x - 4, y + 39, 33, 3);
-      ctx.fillStyle = "#46372999"; ctx.fillRect(x-4,y+42,33,2);
-      ctx.fillStyle = kind === "brick" ? "#d6ba89" : "#e1d1a9"; ctx.fillRect(x-4,y-5,33,3);
-      if (lit) {
-        light.fillStyle = ["#ffe2a4", "#d7ba86", "#c6d7cf"][
-          Math.floor(r() * 3)
-        ];
-        light.fillRect(x, y, 25, 37);
-        light.fillStyle = "#070706";
-        light.fillRect(x + 11, y, 2, 37);
-        light.fillRect(x, y + 17, 25, 2);
-        if (r() > 0.6) light.fillRect(x, y, 25, 9);
-      }
+  // Coarse, readable sash windows and masonry bands; individual buildings
+  // vary by seeded facade material without adding extra draw calls per building.
+  for(let y=0;y<size;y+=32){
+    fill(palette[0],0,y+3,size,2);fill(palette[3],0,y+2,size,1);
+  }
+  for(let row=0;row<3;row++)for(let col=0;col<3;col++){
+    const x=col*32+(variation===1?8:11),y=row*32+9,w=variation===1?15:11,h=variation===2?17:14;
+    fill(palette[0],x-2,y-2,w+4,h+4);fill(palette[3],x-1,y-1,w+2,h+2);
+    fill(["#243447","#344b61","#4f6473"][Math.floor(r()*3)],x,y,w,h);
+    fill("#83a0af",x+1,y+1,Math.max(2,w/3|0),Math.max(2,h/3|0));
+    fill(palette[3],x+(w/2|0),y,1,h);fill(palette[3],x,y+(h/2|0),w,1);
+    fill(palette[0],x-2,y+h+2,w+4,1);fill(palette[3],x-2,y+h+1,w+4,1);
+    if(r()>.57){
+      light.fillStyle=r()>.7?"#d0d9e7":"#ffe0a0";light.fillRect(x,y,w,h);
+      light.fillStyle="#000";light.fillRect(x+(w/2|0),y,1,h);light.fillRect(x,y+(h/2|0),w,1);
     }
-  return { map: textureFrom(c, true), emissiveMap: textureFrom(glow, true) };
+  }
+  return {map:textureFrom(c,true),emissiveMap:textureFrom(glow,true)};
 }
 export function canopyGeometry(variant = 0) {
   const r = random(330 + variant * 91),
@@ -238,14 +187,15 @@ export function canopyGeometry(variant = 0) {
     const g =
       variant === 3
         ? new THREE.ConeGeometry(1, 1.8, 7).toNonIndexed()
-        : new THREE.IcosahedronGeometry(1, 1);
+        : new THREE.IcosahedronGeometry(1, 0);
     g.scale(size, size * 0.8, size);
     g.rotateY(r() * 6.28);
     g.translate(x, y, z);
     const colors = new Float32Array(g.attributes.position.count * 3),
-      palette = ["#385e21", "#658b2b", "#497629", "#9eaf3e"];
+      palette = ["#29472e", "#41663a", "#587947", "#7c9256"];
     for (let i = 0; i < g.attributes.position.count; i += 3) {
-      const color = new THREE.Color(palette[Math.floor(r() * palette.length)]);
+      const normal=g.attributes.normal,shade=Math.max(0,Math.min(3,Math.floor((normal.getY(i)+1)*1.5+r()*.65)));
+      const color = new THREE.Color(palette[shade]);
       for (let j = 0; j < 3; j++) color.toArray(colors, (i + j) * 3);
     }
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));

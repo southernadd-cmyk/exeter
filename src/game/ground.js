@@ -89,9 +89,10 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
       ctx.strokeStyle = pattern(ctx, "paving");
       ctx.lineWidth = f.width + 3.6;
       ctx.stroke();
-      ctx.strokeStyle = "#e1dcca";
-      ctx.lineWidth = f.width + 0.5;
+      ctx.strokeStyle = "#c7c2b1";
+      ctx.lineWidth = f.width + 0.75;
       ctx.stroke();
+      ctx.strokeStyle="#827e72";ctx.lineWidth=f.width+.32;ctx.stroke();
     }
   };
   const road = (f) => {
@@ -106,9 +107,9 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
       // Recessed gutter and soft tyre-worn road surface, not extra markings.
       for (const side of [-1,1]) {
         offsetLine(ctx,f.points,side*(f.width/2-0.22));
-        ctx.strokeStyle="#24253688"; ctx.lineWidth=0.32; ctx.stroke();
+        ctx.strokeStyle="#242536aa"; ctx.lineWidth=0.32; ctx.stroke();
         offsetLine(ctx,f.points,side*f.width*0.28);
-        ctx.strokeStyle="#8f91a322"; ctx.lineWidth=Math.min(1.1,f.width*0.14); ctx.stroke();
+        ctx.strokeStyle="#989aa82b"; ctx.lineWidth=Math.min(1.1,f.width*0.14); ctx.stroke();
       }
     }
     if (f.tags.highway === "steps") {
@@ -159,8 +160,14 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     ctx.stroke();
   }
   for (const f of features.filter((f) => f.kind === "furniture")) {
-    ctx.fillStyle = "#323e35";
-    ctx.fillRect(f.points[0] - 0.9, f.points[1] - 0.4, 1.8, 0.8);
+    const [x,z]=f.points;
+    const kind=f.tags.amenity||f.tags.man_made||f.tags.barrier;
+    ctx.fillStyle="#303a36";
+    if(kind==="waste_basket"||kind==="bollard"){
+      ctx.fillRect(x-.3,z-.3,.6,.6);ctx.fillStyle="#a3a89b";ctx.fillRect(x-.18,z-.18,.36,.18);
+    }else{
+      ctx.fillRect(x-.95,z-.45,1.9,.9);ctx.fillStyle="#986e47";ctx.fillRect(x-.75,z-.32,1.5,.22);ctx.fillRect(x-.75,z+.04,1.5,.22);ctx.fillStyle="#c7a47a";ctx.fillRect(x-.75,z-.32,1.5,.12);
+    }
   }
   const b = world.bounds;
   ctx.fillStyle = "#1c2622";

@@ -830,3 +830,11 @@ test("ENG10 search goals depend on last sighting, never hidden position, and use
  assert.equal(q.x,0);assert.equal(q.z,-15);
  assert.equal(footArrest(1,.1,{access:true},[]),.7);
 });
+
+test("ENG11 lighting keeps streets readable and lamps only active after dark",async()=>{
+ const {daylight,cityLighting}=await import("../src/game/daylight.js");
+ const day=cityLighting(daylight(12)),night=cityLighting(daylight(0));
+ assert.equal(day.street,0);assert.equal(day.windows,0);
+ assert.ok(night.street>0&&night.windows>0&&night.hemi>0.5);
+ assert.ok(day.sun>night.sun);
+});

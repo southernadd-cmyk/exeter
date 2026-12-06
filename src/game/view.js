@@ -9,7 +9,7 @@ import { landmarkParts, cathedralGeometries } from "../landmarks.js";
 import { propGeometries } from "../details.js";
 import { buildingGeometries } from "../buildings.js";
 import { groundTile } from "./ground.js";
-import { daylight } from "./daylight.js";
+import { daylight,cityLighting } from "./daylight.js";
 import { retroSize } from "./retro.js";
 import { cameraStep,cameraHeight,applyOcclusionMaterial } from "./cameraRig.js";
 
@@ -51,6 +51,7 @@ export class CityView {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping=THREE.NoToneMapping;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("#9fb8c4");
     this.camera = new THREE.PerspectiveCamera(42, 1, 1, 2000);
@@ -75,6 +76,9 @@ export class CityView {
     this.skyNight = new THREE.Color(0x151d36);
     this.headlight = new THREE.SpotLight(0xffe7b0, 0, 26, Math.PI/5, 0.7, 1.4);
     this.scene.add(this.headlight, this.headlight.target);
+    // Fixed-size pool: mapped lamps only, no new light per map feature.
+    this.streetLights=Array.from({length:3},()=>new THREE.PointLight(0xffcb82,0,14,1.75));
+    this.scene.add(...this.streetLights);this.lampScan=0;this.nearLamps=[];this.night=0;
     this.landmarkParts = landmarkParts(landmarkData);
     this.materials = new Map();
     for (const kind of ["slate", "red", "flat", "lead"])
@@ -83,9 +87,9 @@ export class CityView {
           `${kind}${v}`,
           new THREE.MeshLambertMaterial({ map: roofTexture(kind, v), color: 0xe6e4da }),
         );
-    for (const kind of ["brick", "stone", "pale"]) {
-      const t = facadeTextures(kind);
-      this.materials.set(`wall-${kind}`, new THREE.MeshLambertMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: 0xffe4a0, emissiveIntensity: 0 }));
+    for (const kind of ["brick", "stone", "pale"]) for(let i=0;i<3;i++){
+      const t=facadeTextures(kind,i);
+      this.materials.set(`wall-${kind}-${i}`,new THREE.MeshLambertMaterial({map:t.map,emissiveMap:t.emissiveMap,emissive:0xffe4a0,emissiveIntensity:0}));
     }
     this.materials.set(
       "canopy",
@@ -107,7 +111,7 @@ export class CityView {
     this.materials.set("trunk", new THREE.MeshLambertMaterial({ color: 0x695b42 }));
     this.edgeMaterial = new THREE.LineBasicMaterial({ color: "#2f3530", transparent: true, opacity: 0.55 });
     this.treeGeometries = Array.from({ length: 4 }, (_, i) => canopyGeometry(i));
-    this.treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true,flatShading:true });
     this.occlusionUniforms={exeterSubject:{value:new THREE.Vector3()},exeterCamera:{value:new THREE.Vector3()},exeterRadius:{value:0}};
     for(const [key,material] of this.materials)if(/^(slate|red|flat|lead|wall-|canopy|chimney|equipment|cathedral)/.test(key))applyOcclusionMaterial(material,this.occlusionUniforms);
     applyOcclusionMaterial(this.treeMaterial,this.occlusionUniforms);
@@ -561,7 +565,7 @@ export class CityView {
     const key = `${tx},${tz}`,
       group = new THREE.Group();
     const texture = textureFrom(groundTile(this.world, tx, tz, CHUNK));
-    texture.anisotropy = 4;
+    texture.anisotropy=2;
     group.add(this.terrainMesh(tx, tz, texture));
     const batches = new Map(),
       edges = [],
@@ -586,10 +590,11 @@ export class CityView {
         continue;
       }
       if (f.kind === "lamp") {
-        const pole = new THREE.CylinderGeometry(0.07, 0.11, 5.9, 5).toNonIndexed();
+        const pole = new THREE.CylinderGeometry(0.09, 0.15, 5.9, 5).toNonIndexed();
         pole.translate(f.points[0], 2.95, f.points[1]);
         appendGeometry(batches, "iron", pole, base);
         pole.dispose();
+        const cap=new THREE.BoxGeometry(.84,.19,.49).toNonIndexed();cap.translate(f.points[0]+.24,6.02,f.points[1]);appendGeometry(batches,"iron",cap,base);cap.dispose();
         const head = new THREE.BoxGeometry(0.65,0.19,0.42).toNonIndexed();
         head.translate(f.points[0]+0.24,5.9,f.points[1]);
         appendGeometry(batches,"lampGlass",head,base); head.dispose();
@@ -698,15 +703,17 @@ export class CityView {
   }
   setTime(hour, vehicle) {
     const t = daylight(hour);
-    this.hemi.intensity = 0.48 + t.day*0.76;
+    const l=cityLighting(t);this.night=t.night;
+    this.hemi.intensity=l.hemi;
     this.hemi.color.copy(this.nightColour).lerp(this.skyDay,t.day);
-    this.sun.intensity = 0.16 + t.day*1.7;
+    this.sun.intensity=l.sun;
     this.sun.color.copy(this.nightColour).lerp(this.dayColour,t.day);
     this.sun.color.lerp(new THREE.Color(0xffad69), t.twilight*0.28);
     this.sunOffset.set(t.sunX,t.sunY,100);
     this.scene.background.copy(this.skyNight).lerp(this.skyDay,t.day);
-    for (const kind of ["brick","stone","pale"]) this.materials.get("wall-"+kind).emissiveIntensity = t.night*0.85;
-    this.materials.get("lampGlass").emissiveIntensity = t.night*1.8;
+    for(const [key,mat] of this.materials)if(key.startsWith("wall-"))mat.emissiveIntensity=l.windows;
+    this.materials.get("lampGlass").emissiveIntensity=l.lamps;
+    this.lampIntensity=l.street;
     this.headlight.intensity = vehicle && !vehicle.wrecked ? t.night*65 : 0;
     if (vehicle) {
       const [fx,fz]=vehicle.forward;
@@ -730,6 +737,12 @@ export class CityView {
     this.sun.position.copy(this.focus).add(this.sunOffset);
     this.sun.target.position.copy(this.focus);
     this.updateChunks(this.focus.x,this.focus.z);
+    this.lampScan-=dt;
+    if(this.night>.05&&this.lampScan<=0){
+      this.lampScan=.4;
+      this.nearLamps=this.world.index.query([target[0]-40,target[2]-40,target[0]+40,target[2]+40]).filter(f=>f.kind==="lamp"&&Math.abs((f.base??this.terrain.heightAt(...f.points))-target[1])<2.5).sort((a,b)=>Math.hypot(a.points[0]-target[0],a.points[1]-target[2])-Math.hypot(b.points[0]-target[0],b.points[1]-target[2])).slice(0,3);
+    }
+    this.streetLights.forEach((light,i)=>{const f=this.nearLamps[i];light.intensity=f&&this.night>.05?this.lampIntensity:0;if(f)light.position.set(f.points[0]+.24,(f.base??this.terrain.heightAt(...f.points))+5.7,f.points[1]);});
     this.renderer.render(this.scene,this.camera);
   }
   snap(target) {

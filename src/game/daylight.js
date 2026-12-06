@@ -19,3 +19,9 @@ export function clockLabel(hour) {
   return String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0");
 }
 export const headingTowards = (x,z,targetX,targetZ) => Math.atan2(targetX-x, z-targetZ);
+
+ // Readable night palette: retain ambient light and add local warm pools
+ // from the mapped streetlights. Shared with tests, independent of WebGL.
+export function cityLighting(t){
+  return {hemi:.65+t.day*.68,sun:.12+t.day*1.58,windows:t.night*1.1,lamps:t.night*1.6,street:t.night*36};
+}
