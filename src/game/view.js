@@ -634,7 +634,7 @@ export class CityView {
         continue;
       }
       const b = namedLandmarkGeometries(f,this.world)||buildingGeometries(f,this.world);
-      if(f.retailUnits?.length&&(!b.model||b.model.retailComplex)&&b.model?.key!=="guildParking")b.parts.push(...retailGeometries(f,this.world,b.style));
+      if(f.retailUnits?.length&&(!b.model||b.model.retailComplex||b.model.retainRetail)&&b.model?.key!=="guildParking")b.parts.push(...retailGeometries(f,this.world,b.style));
       // Canopies (platform roofs, petrol stations) are a raised roof only.
       const canopy = f.tags.building === "roof";
       for (const { material, geometry } of b.parts) {
