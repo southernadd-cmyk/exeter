@@ -24,18 +24,16 @@ import { SignalView } from "./signals.js";
 
 const $ = (s) => document.querySelector(s);
 const BASE = import.meta.env.BASE_URL;
-// The original cover is a static WebP, preserving its distressed print detail.
-// Leave the text logo visible if the image cannot load.
+// Cover layout is present at first paint. Only reveal the text fallback
+// after a real image failure, never while the artwork is downloading.
 const cover = $("#menuCover");
-function showCover() {
-  if (cover.naturalWidth > 0) {
-    cover.hidden = false;
-    $("#menuFallback").hidden = true;
-    $("#title").classList.add("has-cover");
-  }
+function coverFailed() {
+  cover.hidden = true;
+  $("#menuFallback").hidden = false;
+  $("#title").classList.remove("has-cover");
 }
-cover.addEventListener("load", showCover);
-if (cover.complete) showCover();
+cover.addEventListener("error", coverFailed, { once: true });
+if (cover.complete && !cover.naturalWidth) coverFailed();
 const status = (t) => ($("#loadingStatus").textContent = t);
 
 class Events {

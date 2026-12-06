@@ -7,6 +7,7 @@
     <meta name="description" content="A top-down driving game set on the real streets, hills and buildings of Exeter." />
     <title>Exeter · Grand Theft Devon</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preload" as="image" href="./menu-cover.webp" fetchpriority="high" />
   </head>
   <body>
     <main id="app">
@@ -49,10 +50,10 @@
 
       <div id="bigText" hidden></div>
 
-      <section id="title" aria-label="Grand Theft Exeter main menu">
+      <section id="title" class="has-cover" aria-label="Grand Theft Exeter main menu">
         <div class="cover-wrap">
-          <img id="menuCover" src="./menu-cover.webp" alt="Grand Theft Exeter retro cover artwork showing Exeter Cathedral, a car and a city bus" width="1086" height="1448" hidden />
-          <div class="logo" id="menuFallback">
+          <img id="menuCover" src="./menu-cover.webp" alt="Grand Theft Exeter retro cover artwork showing Exeter Cathedral, a car and a city bus" width="1086" height="1448" fetchpriority="high" />
+          <div class="logo" id="menuFallback" hidden>
           <span>GRAND THEFT</span>
           <h1>EXETER</h1>
           <span class="tag">Your city. Their sirens.</span>
