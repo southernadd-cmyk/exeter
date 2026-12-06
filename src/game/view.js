@@ -176,6 +176,7 @@ export class CityView {
     this.buildWalls();
     this.buildRailFences();
     this.buildPlatforms();
+    this.buildStationCanopies();
     this.resize();
   }
   // Railway platforms: a concrete top at 915 mm above the rail, a white
@@ -246,6 +247,26 @@ export class CityView {
       col = [];
     for (let i = 0; i < lines.length; i += 6) pos.push(lines[i], lines[i + 1], lines[i + 2]), col.push(lines[i + 3], lines[i + 4], lines[i + 5]);
     mesh(pos, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), col);
+  }
+  buildStationCanopies(){
+    const top=[],fascia=[],posts=[];
+    for(const canopy of this.world.stationCanopies||[]){
+      top.push(...canopy.top);fascia.push(...canopy.fascia);
+      for(const p of canopy.columns){
+        const h=p.top-p.base;
+        for(const [r0,r1,height,y] of [[.13,.16,h,(p.top+p.base)/2],[.22,.22,.18,p.base+.09],[.24,.16,.25,p.top-.125]]){
+          const g=new THREE.CylinderGeometry(r0,r1,height,8).toNonIndexed();
+          g.translate(p.points[0],y,p.points[1]);posts.push(...g.attributes.position.array);g.dispose();
+        }
+      }
+    }
+    for(const [pos,color,cutaway] of [[top,0x626d69,true],[fascia,0xe0dbca,true],[posts,0x40584c,false]]){
+      if(!pos.length)continue;
+      const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
+      const mat=new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide});
+      if(cutaway)applyOcclusionMaterial(mat,this.occlusionUniforms);
+      const m=new THREE.Mesh(g,mat);m.castShadow=true;m.receiveShadow=true;this.scene.add(m);
+    }
   }
   // Mapped walls, the city wall and retaining walls as solid walls, their
   // crests at the levels measured from LIDAR, their feet below the ground
@@ -727,7 +748,8 @@ export class CityView {
       parkingGuard:{face:0x777b79,cap:0xc8b15d,rail:0x9a782c},
       iron:{face:0x38574e,cap:0x52786c,rail:0x38574e},
       modern:{face:0x828b8d,cap:0xc4c8c8,rail:0x6b777d},
-      suspension:{face:0x53605a,cap:0x829087,rail:0x53605a}
+      suspension:{face:0x53605a,cap:0x829087,rail:0x53605a},
+      stationRail:{face:0x43584d,cap:0x5c6d61,rail:0x43584d}
     };
     const buffers=Object.fromEntries(Object.keys(styles).map(k=>[k,{face:[],cap:[],rail:[]}]));
     for(const s of world.roadParapets || []){
@@ -740,6 +762,12 @@ export class CityView {
         for(const t of [t0,t1])quad(arr,p(t,-w,y0),p(t,w,y0),p(t,w,y1),p(t,-w,y1));
         quad(arr,p(t0,-w,y1),p(t1,-w,y1),p(t1,w,y1),p(t0,w,y1));
       };
+      if(key==="stationRail"){
+        box(buf.rail,0,1,.045,.95,1.04);
+        box(buf.rail,0,1,.025,.48,.53);
+        box(buf.rail,0,Math.min(1,.045/l),.045,0,1.0);
+        continue;
+      }
       if(!styles[key].rail){
         box(buf.face,0,1,.22,0,1.05);
         box(buf.cap,0,1,.24,1.05,1.15);
@@ -889,7 +917,7 @@ export class CityView {
         appendGeometry(batches,"lampGlass",head,base); head.dispose();
         continue;
       }
-      if (f.kind !== "building") continue;
+      if (f.kind !== "building" || f.stationCanopy) continue;
       const parts = this.landmarkParts.get(f.osmId);
       const list = parts?.length ? cathedralGeometries(f, parts) : null;
       if (list) {

@@ -1,4 +1,5 @@
 import { pointInPolygon, lineDistanceSq } from "../geo.js";
+import { stationPassageAllows } from "../platforms.js";
 import { railFenceContact, FENCE_HALF } from "../railCorridor.js";
 import { isTunnel, surfaceHeight, carParkPassage } from "../elevation.js";
 
@@ -53,7 +54,7 @@ export function pushOut(world, x, z, r, { water = false, y = null } = {}) {
       const inside = pointInPolygon(x, z, f.points);
       const { point, distance } = closestOnRings(x, z, f.points);
       if (!point || (!inside && distance >= r)) continue;
-      if (carParkPassage(world,f,x,z,y,r)) continue;
+      if (carParkPassage(world,f,x,z,y,r)||stationPassageAllows(f,x,z,y,r)) continue;
       passage ??= inPassage(world, x, z);
       if (passage) continue;
       let nx = x - point[0],
@@ -85,6 +86,12 @@ export function pushOut(world, x, z, r, { water = false, y = null } = {}) {
       px += nx * (rr - distance);
       pz += nz * (rr - distance);
       hit = f;
+    } else if (f.kind === "stationColumn") {
+      if(y!==null&&(y>f.top||y+1.7<f.base))continue;
+      const dx=x-f.points[0],dz=z-f.points[1],d=Math.hypot(dx,dz),rr=r+f.radius;
+      if(d>=rr)continue;
+      const nx=d>1e-8?dx/d:1,nz=d>1e-8?dz/d:0;
+      x+=nx*(rr-d);z+=nz*(rr-d);px+=nx*(rr-d);pz+=nz*(rr-d);hit=f;
     } else if (f.kind === "tree" || f.kind === "statue") {
       const rr = r + (f.kind === "tree" ? 0.35 : f.radius || 0.9),
         dx = x - f.points[0],

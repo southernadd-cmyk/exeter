@@ -140,8 +140,14 @@ try{
       p.heading=Math.atan2(dx,-dz);p.resetMotion();
       const x=p.x,z=p.z,y=p.y;
       for(let i=0;i<24;i++)p.update({turn:0,move:1},1/60);
-      const progress=((p.x-x)*dx+(p.z-z)*dz)/len;
-      reports.push({id:s.id,progress,rise:p.y-y,finite:[p.x,p.y,p.z].every(Number.isFinite)});
+      const progress=((p.x-x)*dx+(p.z-z)*dz)/len,rise=p.y-y;
+      const down=s.treads[Math.floor(s.treads.length*.65)];
+      const ddx=down.b[0]-down.a[0],ddz=down.b[1]-down.a[1],dl=Math.hypot(ddx,ddz);
+      p.x=(down.a[0]+down.b[0])/2;p.z=(down.a[1]+down.b[1])/2;p.y=down.y;
+      p.heading=Math.atan2(-ddx,ddz);p.resetMotion();
+      const x2=p.x,z2=p.z,y2=p.y;
+      for(let i=0;i<24;i++)p.update({turn:0,move:1},1/60);
+      reports.push({id:s.id,progress,rise,downProgress:-((p.x-x2)*ddx+(p.z-z2)*ddz)/dl,drop:y2-p.y,finite:[p.x,p.y,p.z].every(Number.isFinite)});
     }
     const valid=reports.find(r=>r.progress>.25&&r.rise>.025&&r.finite);
     if(valid)g.view.snap(p.position);
@@ -153,7 +159,7 @@ try{
   console.log("RL08 production railway checks",JSON.stringify(rail));
   assert.ok(rail.portals>=4&&rail.platforms>=12,JSON.stringify(rail));
   assert.ok(rail.reports.length>0&&rail.reports.every(r=>r.finite),JSON.stringify(rail));
-  assert.ok(rail.reports.some(r=>r.progress>.25&&r.rise>.025),"No actual mapped stair flight could be climbed: "+JSON.stringify(rail));
+  assert.ok(rail.reports.length===6&&rail.reports.every(r=>r.progress>.25&&r.rise>.025&&r.downProgress>.25&&r.drop>.025),"Each mapped flight must show uphill and downhill progress: "+JSON.stringify(rail));
   await cdp("Emulation.setDeviceMetricsOverride",{width:844,height:390,deviceScaleFactor:1,mobile:true});
   await sleep(250);
   const layout=await run(()=>{
