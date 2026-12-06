@@ -422,8 +422,8 @@ export class CityView {
         quad(out.sides, down(al), down(bl), bl, al);
         quad(out.sides, ar, br, down(br), down(ar));
         quad(out.sides, down(ar), down(br), down(bl), down(al));
-        if (wallP && (bridge || rail)) quad(out.walls, al, bl, up(bl), up(al));
-        if (wallN && (bridge || rail)) quad(out.walls, up(ar), up(br), br, ar);
+        if (wallP && rail) quad(out.walls, al, bl, up(bl), up(al));
+        if (wallN && rail) quad(out.walls, up(ar), up(br), br, ar);
         if (rail) {
           // Walls down to the ground in ~1 m steps, open over streets and water.
           const steps = Math.max(1, Math.round(l));
@@ -554,6 +554,20 @@ export class CityView {
     mesh(out.lines, null, new THREE.MeshLambertMaterial({ color: 0xe8e4d0, side: THREE.DoubleSide }));
     mesh(out.sides, null, new THREE.MeshLambertMaterial({ color: 0x8b857a, side: THREE.DoubleSide })).castShadow = true;
     // Railway walls: weathered red sandstone and brick, as Exeter's viaducts.
+    const parapetFaces=[], parapetCaps=[];
+    for(const s of world.roadParapets || []){
+      const dx=s.b[0]-s.a[0], dz=s.b[1]-s.a[1], l=Math.hypot(dx,dz);
+      if(!l)continue;
+      const p=(end,side,y)=>{
+        const q=end?s.b:s.a, h=end?s.hb:s.ha;
+        return [q[0]+side*dz/l*.22,h+.12+y,q[1]-side*dx/l*.22];
+      };
+      for(const side of [-1,1])quad(parapetFaces,p(0,side,0),p(1,side,0),p(1,side,1.15),p(0,side,1.15));
+      for(const end of [0,1])quad(parapetFaces,p(end,-1,0),p(end,1,0),p(end,1,1.15),p(end,-1,1.15));
+      quad(parapetCaps,p(0,-1,1.15),p(1,-1,1.15),p(1,1,1.15),p(0,1,1.15));
+    }
+    mesh(parapetFaces,null,new THREE.MeshLambertMaterial({color:0x80766a,side:THREE.DoubleSide})).castShadow=true;
+    mesh(parapetCaps,null,new THREE.MeshLambertMaterial({color:0xc4bbaa,side:THREE.DoubleSide})).castShadow=true;
     mesh(out.walls, null, new THREE.MeshLambertMaterial({ color: 0x8a5442, side: THREE.DoubleSide })).castShadow = true;
     mesh(mouths, null, new THREE.MeshBasicMaterial({ color: 0x0b0a09, side: THREE.DoubleSide }));
   }

@@ -116,6 +116,24 @@ export function pushOut(world, x, z, r, { water = false, y = null } = {}) {
       hit = f;
     }
   }
+  // Resolve bridge parapets only at deck height, never against traffic
+  // passing underneath. Push towards the deck even on the far wall face.
+  if (y !== null) for (const f of world.parapetsNear?.(x,z,r+.25) || []) {
+    const dx=f.b[0]-f.a[0],dz=f.b[1]-f.a[1],l2=dx*dx+dz*dz;
+    if(!l2)continue;
+    const raw=((x-f.a[0])*dx+(z-f.a[1])*dz)/l2;
+    if(raw<0||raw>1)continue;
+    const level=f.ha+(f.hb-f.ha)*raw;
+    if(Math.abs(y-level)>1.25)continue;
+    const qx=f.a[0]+dx*raw,qz=f.a[1]+dz*raw;
+    const l=Math.sqrt(l2);
+    let nx=-dz/l,nz=dx/l;
+    if((f.center[0]-qx)*nx+(f.center[1]-qz)*nz<0){nx=-nx;nz=-nz;}
+    const d=(x-qx)*nx+(z-qz)*nz,rr=r+.22;
+    if(Math.abs(d)>=rr)continue;
+    const depth=rr-d;
+    x+=nx*depth;z+=nz*depth;px+=nx*depth;pz+=nz*depth;hit=f;
+  }
   const b = world.bounds;
   if (x < b[0] + r) (px += b[0] + r - x), (x = b[0] + r), (hit ||= "edge");
   if (z < b[1] + r) (pz += b[1] + r - z), (z = b[1] + r), (hit ||= "edge");

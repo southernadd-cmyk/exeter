@@ -121,6 +121,16 @@ export function applyElevation(world, terrain, elevation) {
   world.roadApproaches = world.features.filter((f) => f.raisedApproach);
   for (const f of [...world.bridges, ...world.roadApproaches]) index.add(f);
   world.bridgesNear = (x, z) => index.query([x - 1, z - 1, x + 1, z + 1]);
+  const parapets = new SpatialIndex(48);
+  world.roadParapets = [];
+  for (const f of [...world.bridges, ...world.roadApproaches]) {
+    if (f.kind !== "road") continue;
+    for (const segment of roadParapets(f, terrain)) {
+      world.roadParapets.push(segment);
+      parapets.add(segment);
+    }
+  }
+  world.parapetsNear = (x, z, r) => parapets.query([x-r, z-r, x+r, z+r]);
 }
 
 // Join the surveyed bridge ends to the actual connected roads. Propagate
@@ -193,6 +203,39 @@ export function gradeRoadApproaches(roads, terrain) {
 // Keep the collision surface as wide as the visible road deck, including pavements.
 export function roadDeckHalfWidth(f) {
   return f.width / 2 + (f.tags.highway?.match(/foot|path|cycle|steps/) ? 0.3 : 1.6);
+}
+
+// Shared physical and rendered parapet centre lines. Miter adjacent
+// segments at bends, bounded to avoid spikes at tight corners.
+export function roadParapets(f, terrain) {
+  const P = f.points, H = f.heights;
+  if (!H || P.length < 2) return [];
+  const half = Math.max(0.25, roadDeckHalfWidth(f) - 0.22);
+  const normal = (a,b) => {
+    const dx=b[0]-a[0], dz=b[1]-a[1], l=Math.hypot(dx,dz);
+    return l ? [dz/l,-dx/l] : null;
+  };
+  const out=[];
+  for (const side of [-1,1]) {
+    const edge=P.map((p,i)=>{
+      const a=i ? normal(P[i-1],p) : null;
+      const b=i+1<P.length ? normal(p,P[i+1]) : null;
+      const n=a||b||[0,0], m=b||n;
+      const x=n[0]+m[0],z=n[1]+m[1], l=Math.hypot(x,z);
+      const u=l>0.01 ? [x/l,z/l] : n;
+      const scale=half/Math.max(0.65,u[0]*n[0]+u[1]*n[1]);
+      return [p[0]+side*u[0]*scale,p[1]+side*u[1]*scale];
+    });
+    for(let i=1;i<P.length;i++){
+      if(!normal(P[i-1],P[i]))continue;
+      const a=edge[i-1],b=edge[i];
+      if(!isBridge(f.tags) && Math.max(H[i-1]-terrain.heightAt(...a),H[i]-terrain.heightAt(...b))<0.65)continue;
+      const center=[(P[i-1][0]+P[i][0])/2,(P[i-1][1]+P[i][1])/2];
+      out.push({kind:"bridgeParapet",a,b,ha:H[i-1],hb:H[i],center,
+        bounds:[Math.min(a[0],b[0])-.25,Math.min(a[1],b[1])-.25,Math.max(a[0],b[0])+.25,Math.max(a[1],b[1])+.25]});
+    }
+  }
+  return out;
 }
 
 // Railways climb gently (Exeter's steepest, St Davids to Central, is about
