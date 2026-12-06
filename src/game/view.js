@@ -9,7 +9,7 @@ import { landmarkParts, cathedralGeometries } from "../landmarks.js";
 import { propGeometries } from "../details.js";
 import { buildingGeometries } from "../buildings.js";
 import {retailAtlas,retailGeometries} from "../retail.js";
-import {namedLandmarkGeometries,landmarkTexture,LANDMARK_COLOURS} from "../landmarkModels.js";
+import {namedLandmarkGeometries,landmarkTexture,landmarkRoofTexture,LANDMARK_COLOURS} from "../landmarkModels.js";
 import {architectureFacade,architecturalRoof,awningTexture,TYPE_PALETTES} from "../architectureArt.js";
 import { groundTile } from "./ground.js";
 import { daylight,cityLighting } from "./daylight.js";
@@ -105,6 +105,7 @@ export class CityView {
       this.materials.set("lm-front-"+key,new THREE.MeshLambertMaterial({map:landmarkTexture(key,true),side:THREE.DoubleSide}));
       this.materials.set("lm-trim-"+key,new THREE.MeshLambertMaterial({color:colours[2],side:THREE.DoubleSide}));
       this.materials.set("lm-dark-"+key,new THREE.MeshLambertMaterial({color:colours[3]}));
+      if(key.startsWith("princess")||["guildCentre","guildHigh","guildParking"].includes(key))this.materials.set("lm-roof-"+key,new THREE.MeshLambertMaterial({map:landmarkRoofTexture(key)}));
     }
     this.materials.set("lm-green",new THREE.MeshLambertMaterial({color:0x62958b}));
     retailAtlas(world.retailUnits||[]).forEach((map,i)=>this.materials.set("retail-atlas-"+i,new THREE.MeshLambertMaterial({map,side:THREE.DoubleSide})));
@@ -633,7 +634,7 @@ export class CityView {
         continue;
       }
       const b = namedLandmarkGeometries(f,this.world)||buildingGeometries(f,this.world);
-      if(f.retailUnits?.length&&!b.model)b.parts.push(...retailGeometries(f,this.world,b.style));
+      if(f.retailUnits?.length&&(!b.model||b.model.retailComplex)&&b.model?.key!=="guildParking")b.parts.push(...retailGeometries(f,this.world,b.style));
       // Canopies (platform roofs, petrol stations) are a raised roof only.
       const canopy = f.tags.building === "roof";
       for (const { material, geometry } of b.parts) {
