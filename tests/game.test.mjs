@@ -972,7 +972,8 @@ test("RL02: clearance cuts lower walls but preserves the upper facade and roof",
 
 test("RL03: road bridge supports avoid railway envelopes at the correct level",()=>{
   const rail={kind:"rail",points:[[0,0],[20,0]],heights:[2,4],tags:{}};
-  const w={index:{query:()=>[rail]}};
+  // The full rail list must still be checked when the general map index is clipped.
+  const w={railSupportRails:[rail],index:{query:()=>[]}};
   assert.ok(railSupportConflict(w,10,0,0,9));
   assert.ok(railSupportConflict(w,10,3,0,9));
   assert.ok(!railSupportConflict(w,10,4,0,9));
