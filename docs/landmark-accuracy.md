@@ -23,3 +23,13 @@ Sources consulted:
 - Clock tower materials and faces: https://www.exetermemories.co.uk/em/_art/clocktower.php
 
 No source photograph is bundled. The models are stylised interpretations, not exact reconstructions. The clock tower lacks a measured roof/top in the current elevation dataset; the existing level-based height estimate remains. The main roof geometry uses the existing map/height data; additions can extend above roof edges. Live visual inspection, particularly from the overhead camera, remains necessary. Next: railway stations, named churches and college buildings; separately import shop-level POIs and names.
+
+## Pass 02
+
+- St Davids station (way/28602973): pale sandstone, long parapet, windows, entrance canopy and station lettering. Reference: https://www.networkrailmediacentre.co.uk/resources/0boj4-b1qh1-qvlmq-nds9d-3tnzo
+- Central station (way/28602910): red brick, Portland stone bands, arched doors and restored square cupola. Reference: https://historicengland.org.uk/listing/the-list/list-entry/1495589 and https://www.geograph.org.uk/photo/1363941
+- St David's Church (way/1346430261): grey limestone and separate north-east tower, paired louvred openings and buttresses. Reference: https://historicengland.org.uk/listing/the-list/list-entry/1267226
+- St Mary Steps (way/177964268): red stone, south-west tower, crenellation and Matthew the Miller clock motif. Reference: https://historicengland.org.uk/listing/the-list/list-entry/1224263 and https://exetercivicsociety.org.uk/about-us/exeter-history/the-matthew-the-miller-clock/
+- Hele Building (way/202550311): teal metal cladding, white upper walls, window bands and sunshade detail. Reference: https://www.geograph.org.uk/photo/371960 and https://www.geograph.org.uk/photo/3701201
+
+Tower placement and lower nave heights are reference-informed estimates within mapped footprints; survey maximum is retained for tower tops. Station canopy and cupola dimensions and frontage alignment are approximations, and the campus is not a full reconstruction. Older photographic references may not show recent alterations. Visual validation is outstanding.

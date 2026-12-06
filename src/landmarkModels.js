@@ -10,14 +10,24 @@ export const LANDMARK_MODELS={
  "way/191449778":{key:"ramm",name:"Royal Albert Memorial Museum",front:[-3.532471,50.725112],roof:"slate"},
  "way/200071228":{key:"customhouse",name:"Custom House",front:[-3.531543,50.718829],roof:"slate"},
  "way/106662226":{key:"pancras",name:"St Pancras Church",roof:"slate"},
- "way/1130957989":{key:"clock",name:"Miles Clock Tower",roof:"lead"}
+ "way/1130957989":{key:"clock",name:"Miles Clock Tower",roof:"lead"},
+ "way/28602973":{key:"stdavids",name:"Exeter St Davids Station",front:[-3.54316,50.72913],roof:"lead"},
+ "way/28602910":{key:"central",name:"Exeter Central Station",front:[-3.53301,50.72582],cupola:[-3.53308,50.72581],roof:"slate"},
+ "way/1346430261":{key:"davidchurch",name:"St David’s Church",tower:[-3.53799,50.72745],roof:"slate"},
+ "way/177964268":{key:"marysteps",name:"St Mary Steps",tower:[-3.53478,50.71989],roof:"slate"},
+ "way/202550311":{key:"hele",name:"Exeter College Hele Building",front:[-3.53819,50.72823],roof:"lead"}
 };
 export const LANDMARK_COLOURS={
  guildhall:["#8d8876","#c6bdab","#eee4ce","#293938"],
  ramm:["#785143","#a56e55","#dfc6a1","#35404b"],
  customhouse:["#713a30","#a64832","#f1e6d3","#293e58"],
  pancras:["#634438","#90664c","#bcaa8b","#303735"],
- clock:["#704b3d","#a16b54","#ddd3b5","#27323b"]
+ clock:["#704b3d","#a16b54","#ddd3b5","#27323b"],
+ stdavids:["#847d66","#c5b99a","#e2d5b5","#32474e"],
+ central:["#754536","#a96652","#e7dbc3","#33444b"],
+ davidchurch:["#77776d","#a9a69a","#dcd2bd","#303b40"],
+ marysteps:["#704438","#a36d51","#d1bb94","#333b3b"],
+ hele:["#527e7f","#7ba7a8","#e4e8df","#344d59"]
 };
 export const landmarkModel=f=>LANDMARK_MODELS[f.osmId];
 function ringOf(f){const r=f.points[0];return r[0][0]===r.at(-1)[0]&&r[0][1]===r.at(-1)[1]?r.slice(0,-1):r;}
@@ -51,6 +61,15 @@ function pediment(parts,e,y,rise,width,material){
 export function namedLandmarkGeometries(f,world){
  const model=landmarkModel(f);if(!model)return null;
  const key=model.key,clone={...f,architecture:{type:"residential"},tags:{...f.tags}};
+ const surveyed=Number.parseFloat(f.tags.height)||Number.parseFloat(f.tags["building:levels"])*3+1||12;
+ if(model.tower){
+   // The survey maximum represents the tower, not the entire nave. Retain
+   // that top level, reconstruct a lower nave and a separate square tower.
+   clone.tags.height=String(Math.min(surveyed*.65,Math.max(5,Number.parseFloat(f.tags["roof:height"])||surveyed*.51)));
+   clone.tags["roof:shape"]="gabled";clone.tags["roof:height"]=String(Math.min(3,Number(clone.tags.height)*.3));
+ }
+ if(key==="central"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="hipped";
+ if(key==="stdavids")clone.tags["roof:shape"]="flat";
  if(!clone.tags["roof:material"])clone.tags["roof:material"]=model.roof==="lead"?"lead":"slate";
  const b=buildingGeometries(clone,world),style=b.style,profile=roofProfile({points:f.points,tags:{...clone.tags,height:String(style.height),"roof:shape":style.shape,"roof:height":String(style.rise)}});
  const parts=[];
@@ -103,6 +122,50 @@ export function namedLandmarkGeometries(f,world){
    box(parts,trim,.55,.25,1.15,x,y+1.25,z);
    const roof=new THREE.ConeGeometry(.68,.72,4).toNonIndexed();roof.rotateY(Math.PI/4);roof.translate(x,y+1.68,z);parts.push({material:trim,geometry:roof});
    box(parts,"lm-dark-"+key,.25,.55,.3,x,y+.75,z);
+ }else if(key==="stdavids"||key==="central"){
+   const street=key==="stdavids"?es.filter(e=>e.nx>.5&&e.len>3):es.filter(e=>e.nx<-.4&&e.len>3);
+   for(const e of street){
+     facade(parts,e,"lm-front-"+key,h);strip(parts,e,h-.2,.28,.28,trim);
+     if(key==="stdavids")strip(parts,e,h-.65,.18,.24,trim);
+   }
+   if(front){
+     const w=Math.min(front.len, key==="stdavids"?22:18),angle=-Math.atan2(front.uz,front.ux),y=Math.min(3.3,h*.47),depth=1.7;
+     box(parts,"lm-dark-"+key,w,.28,depth,front.x+front.nx*depth*.48,y,front.z+front.nz*depth*.48,angle);
+     for(let i=0;i<5;i++){const u=(i/4-.5)*w*.94;box(parts,trim,.18,y,.18,front.x+front.ux*u+front.nx*depth*.85,y/2,front.z+front.uz*u+front.nz*depth*.85,angle);}
+     strip(parts,front,y+.04,.28,.12,"lm-dark-"+key,w);
+   }
+   if(model.cupola){const [x,z]=project(model.cupola);if(pointInPolygon(x,z,f.points)){
+     const y=profile.heightAt([x,z]);box(parts,trim,2.1,.35,2.1,x,y+.1,z);box(parts,"lm-green",1.65,.65,1.65,x,y+.54,z);
+     for(const dx of [-.65,.65])for(const dz of [-.65,.65])box(parts,trim,.2,1.05,.2,x+dx,y+1.35,z+dz);
+     box(parts,trim,1.9,.22,1.9,x,y+1.94,z);const g=new THREE.ConeGeometry(1.22,.7,4).toNonIndexed();g.rotateY(Math.PI/4);g.translate(x,y+2.37,z);parts.push({material:"lm-green",geometry:g});
+     box(parts,"lm-green",.1,.55,.1,x,y+2.9,z);
+   }}
+ }else if(model.tower){
+   const [x,z]=project(model.tower),max=surveyed,low=style.height*.65;
+   let w=key==="davidchurch"?7:4.6;
+   while(w>1.5&&![-1,1].every(a=>[-1,1].every(b=>pointInPolygon(x+a*w/2,z+b*w/2,f.points))))w*=.85;
+   if(w>1.5&&pointInPolygon(x,z,f.points)){
+     const top=Math.max(low+1,max-.55);box(parts,"lm-wall-"+key,w,top,w,x,top/2,z);
+     for(let i=0;i<4;i++){
+       const ang=i*Math.PI/2,ux=Math.cos(ang),uz=Math.sin(ang),nx=-uz,nz=ux;
+       const e={a:[x-ux*w/2+nx*w/2,z-uz*w/2+nz*w/2],len:w,ux,uz,nx,nz,x:x+nx*w/2,z:z+nz*w/2};
+       const before=parts.length;facade(parts,e,"lm-front-"+key,top);parts[before].geometry.translate(0,0,0);
+       strip(parts,e,top-.1,.32,.3,trim);strip(parts,e,top*.62,.18,.18,trim);
+       for(let j=0;j<4;j++){const u=(j/3-.5)*w*.9;box(parts,trim,w*.15,.55,w*.15,e.x+ux*u,max-.28,e.z+uz*u,-ang);}
+     }
+     for(const dx of [-1,1])for(const dz of [-1,1])box(parts,trim,.38,top*.88,.38,x+dx*w*.47,top*.47,z+dz*w*.47);
+   }
+ }else if(key==="hele"){
+   for(const e of es.filter(e=>e.len>3)){
+     facade(parts,e,"lm-front-"+key,h);
+     strip(parts,e,h-.18,.26,.45,"lm-dark-"+key);
+     strip(parts,e,h*.68,.3,.55,trim);
+     if(e.nx>.2||e.nz<-.2){
+       const bays=Math.min(12,Math.max(1,Math.round(e.len/3)));
+       for(let i=0;i<bays;i++){const u=((i+.5)/bays-.5)*e.len;box(parts,"lm-dark-"+key,.09,.16,.55,e.x+e.ux*u+e.nx*.24,h*.7,e.z+e.uz*u+e.nz*.24,-Math.atan2(e.uz,e.ux));}
+     }
+   }
+   if(front){strip(parts,front,h*.4,.25,.5,trim);strip(parts,front,h*.75,.18,.65,"lm-dark-"+key);}
  }else if(key==="clock"){
    for(const e of es.filter(e=>e.len>1)){
      facade(parts,e,"lm-front-"+key,h);
@@ -124,6 +187,7 @@ export function landmarkTexture(key,front=false){
    rect("#98abb1",x+2,y+4,Math.max(1,w*.2),h*.65);
    rect(trim,x+w/2,y,1,h);rect(trim,x,y+h*.52,w,1);
  }
+ if(!front&&key==="hele"){rect("#e6e9e1",0,0,128,128);rect(body,0,35,128,66);for(let x=0;x<128;x+=5)rect(dark,x,35,1,66);for(let x=4;x<128;x+=28)window(x,12,20,17);for(let x=4;x<128;x+=28)window(x,60,23,18);return textureFrom(c,true);}
  if(!front){for(let y=12;y<128;y+=42)for(let x=10;x<128;x+=32)window(x,y,12,24,key==="pancras"||key==="ramm");return textureFrom(c,true);}
  if(key==="guildhall"){
    rect(trim,0,0,128,8);rect(trim,0,58,128,8);
@@ -137,6 +201,20 @@ export function landmarkTexture(key,front=false){
    for(let i=0;i<5;i++){window(i*25+7,14,13,34);window(i*25+6,79,15,43,true);}
    rect("#28527d",55,84,17,44);
    for(let y=0;y<128;y+=12){rect(trim,0,y,7,7);rect(trim,121,y,7,7);}
+ }else if(key==="stdavids"||key==="central"){
+   rect(trim,0,0,128,7);rect(trim,0,52,128,4);
+   for(let i=0;i<5;i++)window(6+i*25,15,14,30);
+   for(let i=0;i<3;i++)window(8+i*42,76,28,50,key==="central");
+   rect("#34464c",0,59,128,15);ctx.font="bold 8px monospace";ctx.textAlign="center";ctx.fillStyle="#eee9d9";ctx.fillText(key==="central"?"EXETER CENTRAL":"EXETER ST DAVIDS",64,69,120);
+ }else if(key==="davidchurch"||key==="marysteps"){
+   window(18,13,32,37,true);window(78,13,32,37,true);
+   if(key==="davidchurch"){for(let y=22;y<47;y+=4){rect(dark,20,y,28,2);rect(dark,80,y,28,2);}}
+   else{ctx.fillStyle="#c8ac68";ctx.beginPath();ctx.arc(64,67,14,0,Math.PI*2);ctx.fill();rect("#293437",62,56,3,13);rect("#293437",64,67,9,2);for(let i=0;i<3;i++){rect(trim,49+i*12,85,7,12);rect(dark,50+i*12,97,5,6);}}
+ }else if(key==="hele"){
+   rect("#e4e8df",0,0,128,42);rect(body,0,42,128,65);for(let x=0;x<128;x+=5)rect(dark,x,42,1,65);
+   for(let i=0;i<4;i++)window(5+i*32,12,23,20);
+   rect(glass,0,74,128,15);for(let x=0;x<128;x+=16)rect(trim,x,74,1,15);
+   rect("#666b62",0,107,128,21);ctx.fillStyle="#244b61";ctx.font="bold 11px monospace";ctx.textAlign="center";ctx.fillText("exetercollege",64,58,110);
  }else if(key==="clock"){
    rect(trim,0,0,128,5);rect(trim,0,33,128,5);rect(trim,0,80,128,5);
    const x=64,y=19,r=18;ctx.fillStyle=trim;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
