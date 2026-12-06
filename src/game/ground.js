@@ -162,54 +162,46 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
       ctx.setLineDash([]);
     }
   };
-  // Paint the union of carriageways before any per-way detail. Clip edge
-  // shading to the exterior of other roads so a side street never draws
-  // a false kerb or gutter across the main carriageway.
-  const edgeDetail = (f, roads) => {
-    if (f.width <= 2) return;
-    ctx.save();
-    const xs = f.points.map(p => p[0]), zs = f.points.map(p => p[1]);
-    const bounds = [Math.min(...xs) - f.width / 2, Math.min(...zs) - f.width / 2,
-      Math.max(...xs) + f.width / 2, Math.max(...zs) + f.width / 2];
-    for (const other of roads) {
-      if (other === f) continue;
-      const radius = other.width / 2;
-      // Exclude each segment capsule independently (intersection of clips
-      // gives the complement of their union, including overlapping segments).
-      for (let i = 1; i < other.points.length; i++) {
-        const a = other.points[i - 1], b = other.points[i];
-        const dx = b[0] - a[0], dz = b[1] - a[1];
-        const length = Math.hypot(dx, dz);
-        if (!length) continue;
-        const minX = Math.min(a[0], b[0]) - radius;
-        const maxX = Math.max(a[0], b[0]) + radius;
-        const minZ = Math.min(a[1], b[1]) - radius;
-        const maxZ = Math.max(a[1], b[1]) + radius;
-        if (maxX < bounds[0] || minX > bounds[2] || maxZ < bounds[1] || minZ > bounds[3]) continue;
-        if (maxX < tx * size || minX > (tx + 1) * size ||
-            maxZ < tz * size || minZ > (tz + 1) * size) continue;
-        const angle = Math.atan2(dz, dx);
-        ctx.beginPath();
-        ctx.rect(tx * size - 1, tz * size - 1, size + 2, size + 2);
-        ctx.moveTo(a[0] + Math.cos(angle + Math.PI / 2) * radius,
-          a[1] + Math.sin(angle + Math.PI / 2) * radius);
-        ctx.arc(a[0], a[1], radius, angle + Math.PI / 2, angle + Math.PI * 1.5);
-        ctx.arc(b[0], b[1], radius, angle - Math.PI / 2, angle + Math.PI / 2);
-        ctx.closePath();
-        ctx.clip("evenodd");
-      }
+  // One nonzero-winding compound path per material: every segment
+  // capsule contributes to the union, so same-material junctions are
+  // filled once rather than repeatedly antialiased at overlapping edges.
+  // Round endcaps and turns are bounded by the mapped half-width.
+  const addCapsules=(target,f,inset=0)=>{
+    const r=f.width/2-inset;
+    if(r<=0)return;
+    for(let i=1;i<f.points.length;i++){
+      const a=f.points[i-1],b=f.points[i];
+      const dx=b[0]-a[0],dz=b[1]-a[1];
+      if(Math.hypot(dx,dz)<1e-6)continue;
+      const angle=Math.atan2(dz,dx);
+      target.moveTo(a[0]+Math.cos(angle+Math.PI/2)*r,a[1]+Math.sin(angle+Math.PI/2)*r);
+      target.arc(a[0],a[1],r,angle+Math.PI/2,angle+Math.PI*1.5);
+      target.arc(b[0],b[1],r,angle-Math.PI/2,angle+Math.PI/2);
+      target.closePath();
     }
-    for (const side of [-1, 1]) {
-      offsetLine(ctx, f.points, side * (f.width / 2 - 0.22));
-      ctx.strokeStyle = "#242536aa";
-      ctx.lineWidth = 0.32;
-      ctx.stroke();
-      offsetLine(ctx, f.points, side * f.width * 0.28);
-      ctx.strokeStyle = "#989aa82b";
-      ctx.lineWidth = Math.min(1.1, f.width * 0.14);
-      ctx.stroke();
+  };
+  const paintCarriageways=roads=>{
+    const groups=new Map(),outer=new Path2D(),inner=new Path2D();
+    for(const f of roads){
+      const key=materials.get(f.tags.surface)||"asphalt";
+      if(!groups.has(key))groups.set(key,new Path2D());
+      addCapsules(groups.get(key),f);
+      addCapsules(outer,f);
+      addCapsules(inner,f,.24);
     }
-    ctx.restore();
+    for(const [key,shape] of groups){
+      ctx.fillStyle=pattern(ctx,key);
+      ctx.fill(shape,"nonzero");
+    }
+    // Interior of the union, rather than individual road-edge strokes.
+    // A thin dark band remains on the exposed perimeter only. Using a
+    // separate mask avoids cutting overlapping roads out with evenodd.
+    const mask=canvas(c.width,c.height),m=mask.getContext("2d");
+    m.setTransform(ppm,0,0,ppm,-tx*size*ppm,-tz*size*ppm);
+    m.fillStyle="#24253688";m.fill(outer,"nonzero");
+    m.globalCompositeOperation="destination-out";
+    m.fill(inner,"nonzero");
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(mask,0,0);ctx.restore();
   };
   // Centre line between the directions; shorter lane lines between lanes
   // going the same way (mapped `lanes`, `lanes:forward/backward`).
@@ -231,8 +223,7 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     const carriageways = roads.filter((f) => !foot(f));
     casing(carriageways);
     for (const f of roads.filter(foot)) road(f);
-    for (const f of carriageways) road(f);
-    for (const f of carriageways) edgeDetail(f, carriageways);
+    paintCarriageways(carriageways);
     for (const f of roads) markings(f);
     for (const f of rails) for (const points of onGround(world, f)) drawRail(ctx, { ...f, points });
   }
