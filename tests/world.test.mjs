@@ -163,3 +163,19 @@ test("the playable boundary stops a long step", () => {
   assert.equal(world.blocked(p[0], b[1] - 1), true);
   assert.equal(world.blocked(p[0], b[3] + 1), true);
 });
+
+test("mapped architecture distinguishes churches, retail, pubs and industrial buildings",async()=>{
+ const {architecturalType,annotateArchitecture}=await import("../src/architecture.js");
+ const {buildingGeometries}=await import("../src/buildings.js");
+ assert.equal(architecturalType({building:"church"}),"church");
+ assert.equal(architecturalType({building:"retail",amenity:"pub"}),"pub");
+ assert.equal(architecturalType({building:"retail"}),"shop");
+ assert.equal(architecturalType({building:"warehouse"}),"industrial");
+ assert.equal(architecturalType({building:"yes"}),null);
+ const f={kind:"building",id:"test",tags:{building:"retail",height:"8"},points:[[[0,0],[12,0],[12,8],[0,8],[0,0]]]};
+ const g=buildingGeometries(f);
+ assert.ok(g.parts.some(p=>p.material==="wall-front-shop"));
+ assert.ok(g.parts.some(p=>p.material==="wall-type-shop"));
+ for(const p of g.parts)p.geometry.dispose();
+ assert.ok(annotateArchitecture(world)>0);
+});

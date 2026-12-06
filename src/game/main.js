@@ -3,6 +3,7 @@ import { World } from "../world.js";
 import { mergeRoadTags } from "../lanes.js";
 import { buildPlatforms, stationStops } from "../platforms.js";
 import { applyBuildingTags } from "../buildings.js";
+import {annotateArchitecture} from "../architecture.js";
 import { attachPlaces } from "../details.js";
 import { applyElevation, surfaceHeight } from "../elevation.js";
 import { loadTerrain } from "../terrain.js";
@@ -194,7 +195,7 @@ async function init() {
   applyBuildingTags(world, buildingTags);
   mergeRoadTags(world, roadTags.features);
   game.busRoutes = roadTags.busRoutes || [];
-  attachPlaces(world, places);
+  attachPlaces(world, places);world.architectureCount=annotateArchitecture(world);
   applyElevation(world, terrain, elevation);
   // Platforms stand on the track levels; trains stop at their middles.
   const stops = stationStops(platformData, buildPlatforms(world, platformData));
