@@ -1,6 +1,6 @@
 // Production-build browser smoke test; no new npm dependency.
 import {spawn} from "node:child_process";
-import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {mkdtemp,readFile,rm,mkdir,writeFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -170,6 +170,69 @@ try{
   for(const b of [layout.stick,layout.attack])assert.ok(b.x>=0&&b.y>=0&&b.r<=layout.w+1&&b.b<=layout.h+1&&b.r>b.x,JSON.stringify(layout));
   assert.deepEqual(errors,[],"runtime errors");
   console.log("PASS mobile landscape bounds and no uncaught browser errors");
+  // Opt-in visual evidence, using the same production scene and renderer.
+  // No player-facing debug feature and no second browser launch.
+  if(process.env.RAIL_VISUAL_DIR){
+    const output=process.env.RAIL_VISUAL_DIR;
+    await mkdir(output,{recursive:true});
+    const sites=await run(()=>{
+      const g=window.exeterGame,w=g.world;
+      g.paused=true;
+      const site=(id,feature,height=100)=>{
+        const f=w.features.find(f=>f.osmId===feature);
+        if(!f)throw Error("Missing visual fixture "+feature);
+        const x=(f.bounds[0]+f.bounds[2])/2,z=(f.bounds[1]+f.bounds[3])/2;
+        return {id,feature,x,z,y:w.terrain.heightAt(x,z),height};
+      };
+      return [
+        site("central-station","way/28602910",130),
+        site("st-davids-station","way/28602973",160),
+        site("new-north-road","way/26626694",100),
+        site("st-davids-depot","way/375002061",100),
+        site("train-wash","way/954613881",90),
+        ...w.railPortals.map((p,i)=>({id:p.name.toLowerCase().replace(/[^a-z]+/g,"-")+"-"+(i+1),x:p.x,y:p.y,z:p.z,dx:p.dx,dz:p.dz,height:80,portal:true}))
+      ];
+    });
+    assert.equal(sites.length,9,"Expected both stations, bridge, depot, wash and all four portals");
+    for(const site of sites){
+      const data=await evaluate("("+((s)=>{
+        const g=window.exeterGame,v=g.view;
+        v.renderer.setSize(960,540,false);
+        v.camera.aspect=960/540;v.camera.updateProjectionMatrix();
+        v.setTime(12,null);
+        v.snap([s.x,s.y,s.z]);v.viewHeight=s.height;
+        v.updateChunks(s.x,s.z,true);
+        v.occlusionUniforms.exeterRadius.value=0;
+        v.sun.position.set(s.x+v.sunOffset.x,s.y+v.sunOffset.y,s.z+v.sunOffset.z);
+        v.sun.target.position.set(s.x,s.y,s.z);
+        const capture=(oblique)=>{
+          if(oblique){
+            const dx=s.portal?s.dx:.65,dz=s.portal?s.dz:.75;
+            const d=s.portal?24:Math.min(95,s.height*.55);
+            v.camera.up.set(0,1,0);
+            v.camera.position.set(s.x+dx*d,s.y+(s.portal?8:s.height*.55),s.z+dz*d);
+            v.camera.lookAt(s.x,s.y+(s.portal?2:1),s.z);
+          }else{
+            v.camera.up.set(0,0,-1);
+            v.camera.position.set(s.x,s.y+s.height,s.z+.01);
+            v.camera.lookAt(s.x,s.y,s.z);
+          }
+          v.renderer.shadowMap.needsUpdate=v.quality.shadows;
+          v.renderer.render(v.scene,v.camera);
+          return v.renderer.domElement.toDataURL("image/png").split(",")[1];
+        };
+        const png=capture(s.portal);
+        v.camera.up.set(0,0,-1);
+        return png;
+      }).toString()+")("+JSON.stringify(site)+")");
+      const png=Buffer.from(data,"base64");
+      assert.ok(png.length>1000&&png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),"Invalid screenshot "+site.id);
+      await writeFile(join(output,site.id+".png"),png);
+      console.log("RL10 visual capture",site.id,png.length);
+    }
+    await writeFile(join(output,"sites.json"),JSON.stringify(sites,null,2));
+    assert.deepEqual(errors,[],"railway capture runtime errors");
+  }
 }finally{
   ws?.close();browser.kill();server.kill();await sleep(150);await rm(dir,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
 }
