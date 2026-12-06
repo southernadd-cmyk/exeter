@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { PLAYER_WALK_START,PLAYER_RUN_START,PLAYER_TURN_START } from "./locomotion.js";
 
 // Original overhead pixel art. A cycle is advanced by actual distance
 // travelled, not by key presses or a bouncing whole-body model.
@@ -38,14 +39,16 @@ export function drawPed(ctx,look,frame){
   const rect=(c,x,y,a,b)=>{ctx.fillStyle=c;ctx.fillRect(x,y,a,b);};
   const black="#24232a",shoe="#1a1b23";
   ctx.clearRect(0,0,w,h);
-  const run=frame>=5&&frame<9;
-  const pose=frame===0?0:[2,0,-2,0][(frame-1)%4]*(run?2:1);
-  const reach=run?2:0;
-  const passing=frame!==0 && ((frame-1)%4===1 || (frame-1)%4===3);
-  const lift=passing?((frame-1)%4===1?1:-1):0;
+  const extended=frame>=PLAYER_WALK_START,turn=frame>=PLAYER_TURN_START;
+  const run=frame>=5&&frame<9||frame>=PLAYER_RUN_START&&!turn;
+  const phase=extended?(turn?frame-PLAYER_TURN_START:frame-(run?PLAYER_RUN_START:PLAYER_WALK_START)):(frame-1)%4;
+  const pose=frame===0?0:extended?(turn?[0,1,0,-1][phase]:[0,1,2,1,0,-1,-2,-1][phase]*(run?2:1)):[2,0,-2,0][phase]*(run?2:1);
+  const reach=run?1:0;
+  const passing=frame!==0&&(extended?phase%4===0:phase===1||phase===3);
+  const lift=passing?(phase===0||phase===1?1:-1):0;
   // Feet and trousers extend in opposite directions on alternating steps.
   for(const [x,dy] of [[5,pose],[9,-pose]]){
-    const y=12+dy+(x===5?lift:-lift);
+    const y=Math.max(8,Math.min(15,12+dy+(x===5?lift:-lift)));
     rect(black,x-1,y-1,4,5);
     rect(look.trousers,x,y,2,3);
     rect(shoe,x-1,y+3,4,2);
@@ -125,7 +128,8 @@ const banks=new WeakMap();
 function framesFor(look){
   if(!banks.has(look)){
     const frames=[];
-    for(let i=0;i<PED_FRAMES+ACCESS_FRAMES+MELEE_FRAMES+1;i++){
+    const count=look===PLAYER_LOOK?PLAYER_TURN_START+4:KNOCKED_FRAME+1;
+    for(let i=0;i<count;i++){
       const canvas=document.createElement("canvas");canvas.width=16;canvas.height=20;
       drawPed(canvas.getContext("2d"),look,i);
       const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;
