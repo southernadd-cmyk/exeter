@@ -108,6 +108,7 @@ export function applyElevation(world, terrain, elevation) {
     }
   }
   const rails = world.features.filter((f) => f.kind === "rail" && f.heights);
+  world.railSupportRails = rails;
   fixPortals(rails);
   levelParallelDecks(rails.filter((f) => isBridge(f.tags)));
   gradeRails(rails);
