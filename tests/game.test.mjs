@@ -5,7 +5,7 @@ import { gunzipSync } from "node:zlib";
 import { World } from "../src/world.js";
 import { mergeRoadTags, edgeLanes, turnLanes, turnKind } from "../src/lanes.js";
 import { isWall, wallProfile } from "../src/walls.js";
-import { buildPlatforms, stationStops, nearestRail, PLATFORM_HEIGHT } from "../src/platforms.js";
+import { buildPlatforms, stationStops, nearestRail, PLATFORM_HEIGHT, platformTriangleHeight, stationStairAt } from "../src/platforms.js";
 import { Terrain } from "../src/terrain.js";
 import { clearanceContains, subtractRailClearance, railSupportConflict } from "../src/railClearance.js";
 import { NEW_NORTH_BRIDGE, masonryCell, newNorthMasonry, railCuttingPanels } from "../src/railMasonry.js";
@@ -1088,4 +1088,29 @@ test("RL06: actual Exeter railway fences preserve safe mapped sections",()=>{
     const radius=Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1])/2+FENCE_HALF;
     assert.ok(!railSupportConflict(world,(s.a[0]+s.b[0])/2,(s.a[1]+s.b[1])/2,Math.min(s.ha,s.hb)-.1,Math.max(s.ha,s.hb)+FENCE_HEIGHT,radius/Math.SQRT2),f.osmId);
   }
+});
+
+test("RL08: real station platform meshes and stair treads expose consistent walking surfaces",()=>{
+  let triangles=0;
+  for(const p of world.platforms)for(const ids of p.triangles){
+    const x=ids.reduce((s,i)=>s+p.ring[i][0]/3,0),z=ids.reduce((s,i)=>s+p.ring[i][1]/3,0);
+    const y=ids.reduce((s,i)=>s+p.tops[i]/3,0);
+    assert.ok(Number.isFinite(y));
+    assert.ok(Math.abs(platformTriangleHeight(p,x,z)-y)<.001,p.id);
+    triangles++;
+  }
+  assert.ok(triangles>20);
+  assert.ok(world.stationStairs.length>0,"No actual station stair accepted");
+  for(const s of world.stationStairs){
+    const f=world.roads.find(f=>f.osmId===s.id);
+    assert.ok(f&&!f.raisedApproach,s.id);
+    assert.ok(s.treads.length>1);
+    assert.ok(Math.abs(s.treads.at(-1).y-s.deck)<1e-6);
+    for(const t of s.treads){
+      const x=(t.a[0]+t.b[0])/2,z=(t.a[1]+t.b[1])/2;
+      assert.ok(Math.abs(stationStairAt(world,x,z,t.y)-t.y)<.001,s.id);
+      assert.ok(t.y-t.below<=.18+1e-8,s.id);
+    }
+  }
+  console.log("RL08 mapped stairs:",world.stationStairs.map(s=>s.id).join(", "));
 });
