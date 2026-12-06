@@ -6,6 +6,10 @@ import {canvas,textureFrom} from "./art.js";
 // Exact OSM IDs, not name matches (Guildhall shopping centre is not Guildhall).
 // Reference sources and limitations are recorded in docs/landmark-accuracy.md.
 export const LANDMARK_MODELS={
+ "way/1024956472":{key:"johnLewis",name:"John Lewis",front:[-3.52660,50.72551],roof:"flat",retainRetail:true},
+ "way/923930861":{key:"sidwellPoint",name:"St Sidwell’s Point",front:[-3.52402,50.72565],roof:"flat"},
+ "way/83891471":{key:"sidwellMethodist",name:"Sidwell Street Methodist Church",front:[-3.52529,50.72712],roof:"slate"},
+ "way/39537875":{key:"sidwellRetail",name:"Sidwell Street retail block",front:[-3.52634,50.72593],roof:"flat",retainRetail:true},
  "way/283406587":{key:"tuckers",name:"Tuckers Hall",front:[-3.53515755,50.72067875],roof:"slate"},
  "way/281565583":{key:"priory",name:"St Nicholas Priory",front:[-3.5350158,50.7218729],roof:"slate"},
  "way/177964269":{key:"maryarches",name:"St Mary Arches",tower:[-3.533945,50.722298],towerWidth:3.4,roof:"slate"},
@@ -36,6 +40,10 @@ export const LANDMARK_MODELS={
  "way/202550311":{key:"hele",name:"Exeter College Hele Building",front:[-3.53819,50.72823],roof:"lead"}
 };
 export const LANDMARK_COLOURS={
+ johnLewis:["#42525a","#c7c8c1","#e4e1d8","#6b929c"],
+ sidwellPoint:["#263849","#c8c8be","#e2e0d5","#385c7c"],
+ sidwellMethodist:["#786c59","#c1ad8d","#dfd0b4","#34414a"],
+ sidwellRetail:["#69534a","#a9937d","#d4c7b0","#43565c"],
  tuckers:["#674537","#a1684c","#d7c29e","#303a3b"],
  priory:["#765040","#a37b5e","#c4ae8b","#373d3d"],
  maryarches:["#665b51","#998678","#d2c2a9","#3b454b"],
@@ -105,7 +113,7 @@ export function namedLandmarkGeometries(f,world){
    clone.tags["roof:shape"]="gabled";clone.tags["roof:height"]=String(Math.min(3,Number(clone.tags.height)*.3));
  }
  if(["tuckers","priory"].includes(key)&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="gabled";
- if(key==="cornexchange"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="flat";
+ if(["cornexchange","johnLewis","sidwellPoint","sidwellRetail"].includes(key)&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="flat";
  if(key==="institution"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="hipped";
  if(key==="central"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="hipped";
  if(key==="stdavids")clone.tags["roof:shape"]="flat";
@@ -127,7 +135,31 @@ export function namedLandmarkGeometries(f,world){
  }
  const es=edges(f),front=landmarkFront(f,model),h=profile.base;
  const trim="lm-trim-"+key;
- if(key==="tuckers"&&front){
+ if(["johnLewis","sidwellPoint","sidwellRetail"].includes(key)){
+   const modern=key!=="sidwellRetail";
+   for(const e of es.filter(e=>e.len>.8)){
+     if(modern||e.len>3)facade(parts,e,"lm-front-"+key,h,.04);
+     strip(parts,e,h-.13,.24,.20,trim);
+     if(modern){
+       const band=key==="johnLewis"?h*.48:h*.68;
+       strip(parts,e,band,.32,.18,trim);
+       const bays=Math.max(1,Math.min(18,Math.round(e.len/1.25)));
+       for(let i=0;i<bays;i++){
+         const u=((i+.5)/bays-.5)*e.len;
+         box(parts,trim,.08,h*.83,.13,e.x+e.ux*u+e.nx*.09,h*.51,e.z+e.uz*u+e.nz*.09,-Math.atan2(e.uz,e.ux));
+       }
+     }else if(e.len>3)strip(parts,e,Math.min(3.3,h*.35),.22,.18,trim);
+   }
+   if(front&&modern)strip(parts,front,Math.min(3.5,h*.32),.18,.55,"lm-dark-"+key);
+ }else if(key==="sidwellMethodist"&&front){
+   facade(parts,front,"lm-front-"+key,h,.04);
+   const w=front.len*.94,angle=-Math.atan2(front.uz,front.ux);
+   for(const u of [-.43,-.25,.25,.43]){
+     box(parts,trim,.28,h*.86,.34,front.x+front.ux*u*w+front.nx*.12,h*.45,front.z+front.uz*u*w+front.nz*.12,angle);
+   }
+   strip(parts,front,h-.13,.25,.30,trim,w);
+   if(style.rise>.3)pediment(parts,front,h,Math.min(style.rise,2),w*.76,trim);
+ }else if(key==="tuckers"&&front){
    facade(parts,front,"lm-front-"+key,h,.04);
    const w=front.len*.96,angle=-Math.atan2(front.uz,front.ux);
    for(let i=0;i<=4;i++){
@@ -362,6 +394,27 @@ export function landmarkTexture(key,front=false){
      if(front&&key==="guildHigh"){rect(glass,0,8,128,84);for(let x=0;x<128;x+=16)rect(trim,x,8,2,84);for(let y=8;y<92;y+=21)rect(trim,0,y,128,2);}
    }
    return textureFrom(c,true);
+ }
+ if(["johnLewis","sidwellPoint","sidwellRetail"].includes(key)){
+   rect(body,0,0,128,128);
+   if(key==="johnLewis"){
+     for(const [y,height] of [[5,48],[60,45]]){rect(glass,0,y,128,height);for(let x=0;x<128;x+=12)rect(trim,x,y,1,height);rect(dark,0,y+height/2,128,1);}
+     rect(dark,0,109,128,19);for(let x=3;x<128;x+=20)rect(glass,x,111,17,17);
+   }else if(key==="sidwellPoint"){
+     rect(glass,0,15,128,29);rect(glass,0,53,128,32);rect(dark,0,103,128,25);
+     for(let x=0;x<128;x+=16){rect(dark,x,15,1,29);rect(dark,x,53,1,32);rect(glass,x+2,105,12,23);}
+     for(let y=0;y<128;y+=12)if(y<15||y>85&&y<103)rect(dark,0,y,128,1);
+   }else{
+     for(const y of [10,45])for(let x=5;x<128;x+=26)window(x,y,17,23);
+     rect(dark,0,88,128,40);for(let x=3;x<128;x+=25)rect(glass,x,96,21,32);
+   }
+   if(front&&key!=="sidwellRetail"){ctx.fillStyle=trim;ctx.fillRect(0,89,128,12);ctx.fillStyle=dark;ctx.font="bold 9px monospace";ctx.textAlign="center";ctx.fillText(key==="johnLewis"?"JOHN LEWIS":"ST SIDWELL’S POINT",64,98,122);}
+   return textureFrom(c,!front);
+ }
+ if(key==="sidwellMethodist"&&front){
+   window(40,14,48,65,true);for(const x of [8,98])window(x,37,22,37,true);
+   for(const x of [15,51,87])window(x,91,24,36,true);
+   rect(trim,0,82,128,4);return textureFrom(c,false);
  }
  if(key==="tuckers"&&front){
    for(let i=0;i<4;i++){window(i*32+5,15,21,37,true);window(i*32+5,76,21,35,true);rect(trim,i*32+15,23,1,27);}
