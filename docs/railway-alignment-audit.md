@@ -66,3 +66,10 @@ The existing Chrome smoke run now optionally captures nine 960 × 540 PNGs: top-
 
 ### Acceptance still open
 No screenshot was available for manual inspection when this PR was created. Compare each capture against the references; mark each site pass, defect or obscured, and do not claim a final visual pass until the images have been inspected. Prior RL09 CI confirms short uphill and downhill movement on six flights, not continuous station access. Prioritize confirmed footbridge architectural gaps and the covered entrance before declaring the railway finished.
+
+## RL11 — Station footbridge superstructures
+- Central west (32485831): concrete-panelled sides, regular panel joints and flat roof, following Historic England's Grade II description: https://historicengland.org.uk/listing/the-list/list-entry/1495589.
+- Central east (32485833): distinct open steel-panelled crossing near New North Road; retain existing access tags and corrected deck geometry. Reference: https://www.chiark.greenend.org.uk/~owend/I/R/stnpages/exetercentral.html.
+- St Davids north and south (215482624, 215482627): repeated lattice cross-bracing, glazing and covered roof form, based on https://kentrail.uk/exeter_st_davids_4.htm and https://www.chiark.greenend.org.uk/~owend/I/R/stnpages/exeterstdavids.html.
+
+New side meshes are generated only along the existing physical parapet segments, including RL08's stair openings. Roofs follow the original mitered deck outline at pedestrian headroom above the deck and use the existing camera cutaway. No new support foundations or changes to railway/bridge heights, path widths or access tags. Existing RL05 clearance and RL09 movement checks remain. Architecture proportions, colours and roof pitches are inferred, not surveyed. Lift tower footprints are not independently mapped in the bundled data; do not invent their placement across narrow platforms. Tower placement, covered entrance 215482630, canopy-to-bridge junctions and actual visual comparison remain outstanding.
