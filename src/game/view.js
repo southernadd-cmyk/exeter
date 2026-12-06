@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralTexture, pattern, canvas } from "../art.js";
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
-import { isBridge, isTunnel, roadDeckHalfWidth, roadDeckEdge, parkingSigns, carParkSurfaceAt } from "../elevation.js";
+import { isBridge, isTunnel, portalApproachSegment, roadDeckHalfWidth, roadDeckEdge, parkingSigns, carParkSurfaceAt } from "../elevation.js";
 import { subtractRailClearance, railSupportConflict } from "../railClearance.js";
 import { railTreeCrown, FENCE_HEIGHT } from "../railCorridor.js";
 import { NEW_NORTH_BRIDGE, newNorthMasonry, railCuttingPanels } from "../railMasonry.js";
@@ -416,6 +416,8 @@ export class CityView {
     const lifted = world.features.filter(
       (f) => f.kind === "rail" && !isBridge(f.tags) && f.tags.tunnel !== "yes" && !(Number(f.tags.layer)<0 && isTunnel(f.tags)) && f.heights?.some((_, i) => raised(f, i)),
     );
+    const nearPortal=(f,i)=>f.kind==="rail"&&!isBridge(f.tags)&&!isTunnel(f.tags)&&portalApproachSegment(world.railPortals,f.points[i-1],f.points[i],f.heights[i-1],f.heights[i]);
+    const approaches=world.features.filter(f=>f.kind==="rail"&&f.heights&&!lifted.includes(f)&&f.points.some((_,i)=>i>0&&nearPortal(f,i)));
     const railBridges = [...world.bridges.filter((f) => f.kind === "rail"), ...lifted];
     // What passes under a bridge: roads and paths at ground level, streams, water.
     const under = world.features.filter(
@@ -445,7 +447,7 @@ export class CityView {
       }
       return best;
     };
-    for (const f of [...world.bridges, ...lifted, ...(world.roadApproaches || [])]) {
+    for (const f of [...world.bridges, ...lifted, ...approaches, ...(world.roadApproaches || [])]) {
       const rail = f.kind === "rail",
         bridge = isBridge(f.tags);
       const deck = f.carParkInternal ? parking : out;
@@ -480,7 +482,8 @@ export class CityView {
               out.lines.push(...[poly[0], poly[k], poly[k + 1]].flatMap(([px, pz]) => [px, y, pz]));
         }
       for (let i = 1; i < P.length; i++) {
-        if (!f.carParkInternal && !bridge && !raised(f, i - 1) && !raised(f, i) && !(f.raisedApproach && (H[i - 1] > terrain.heightAt(...P[i - 1]) + 0.01 || H[i] > terrain.heightAt(...P[i]) + 0.01))) continue;
+        const portalApproach=nearPortal(f,i);
+        if (!portalApproach && !f.carParkInternal && !bridge && !raised(f, i - 1) && !raised(f, i) && !(f.raisedApproach && (H[i - 1] > terrain.heightAt(...P[i - 1]) + 0.01 || H[i] > terrain.heightAt(...P[i]) + 0.01))) continue;
         const [ax, az] = P[i - 1],
           [bx, bz] = P[i],
           dx = bx - ax,
@@ -519,6 +522,9 @@ export class CityView {
           const vN = 0.5 - halfN / 4.8,
             vP = 0.5 + halfP / 4.8;
           out.railUv.push(0, vN, l / 4, vN, l / 4, vP, 0, vN, l / 4, vP, 0, vP);
+          // Exposed portal approaches are cuttings, not viaducts. Their
+          // graded ballast surface and existing cutting walls suffice.
+          if(portalApproach)continue;
         } else {
           quad(deck.road, ar, br, bl, al);
           deck.roadUv.push(0, 0, l / 4, 0, l / 4, 1, 0, 0, l / 4, 1, 0, 1);
@@ -637,8 +643,10 @@ export class CityView {
       // Individual track alignments retain their real mouth positions.
       for(const t of f.tracks){
         const q=(d,side)=>[t.x-t.dx*d+t.dz*side,t.y+t.grade*d+.05,t.z-t.dz*d-t.dx*side];
-        quad(out.rail,q(-9,-2.2),q(depth,-2.2),q(depth,2.2),q(-9,2.2));
-        out.railUv.push(0,0,(depth+9)/4,0,(depth+9)/4,1,0,0,(depth+9)/4,1,0,1);
+        // Only draw the buried throat here. The exposed continuation is
+        // drawn from mapped points and heights, with no overlapping strip.
+        quad(out.rail,q(0,-2.4),q(depth,-2.4),q(depth,2.4),q(0,2.4));
+        out.railUv.push(0,0,depth/4,0,depth/4,1,0,0,depth/4,1,0,1);
       }
     }
     // RD05C: original landmark superstructures, attached to the surveyed

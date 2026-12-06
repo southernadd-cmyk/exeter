@@ -1,6 +1,6 @@
 import { canvas, pattern } from "../art.js";
 import { transportLayers } from "../transport.js";
-import { isBridge, isTunnel } from "../elevation.js";
+import { isBridge, isTunnel, portalApproachSegment } from "../elevation.js";
 import { arrowShapes, edgeLanes, laneLines } from "../lanes.js";
 
 function path(ctx, rings) {
@@ -340,9 +340,12 @@ function onGround(world, f) {
   const ok = f.points.map((p, i) => Math.abs(f.heights[i] - t.heightAt(p[0], p[1])) < 1.5);
   const runs = [];
   let run = [];
-  for (let i = 0; i < f.points.length; i++) {
-    if (ok[i]) run.push(f.points[i]);
-    else {
+  for (let i = 1; i < f.points.length; i++) {
+    const explicit=!isBridge(f.tags)&&!isTunnel(f.tags)&&portalApproachSegment(world.railPortals,f.points[i-1],f.points[i],f.heights[i-1],f.heights[i]);
+    if (ok[i-1]&&ok[i]&&!explicit) {
+      if(!run.length)run.push(f.points[i-1]);
+      run.push(f.points[i]);
+    } else {
       if (run.length > 1) runs.push(run);
       run = [];
     }
