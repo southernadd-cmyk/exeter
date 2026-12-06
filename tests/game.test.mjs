@@ -1022,6 +1022,6 @@ test("RL04: New North Road masonry follows the actual curved deck and leaves tra
   const panels=railCuttingPanels(world,terrain);
   for(const p of panels){
     assert.ok(p.top0>p.bottom0&&p.top1>p.bottom1);
-    assert.ok(!railSupportConflict(world,(p.p[0]+p.q[0])/2,(p.p[1]+p.q[1])/2,Math.min(p.bottom0,p.bottom1),Math.max(p.top0,p.top1),.6));
+    assert.ok(!railSupportConflict(world,(p.p[0]+p.q[0])/2,(p.p[1]+p.q[1])/2,Math.min(p.bottom0,p.bottom1),Math.max(p.top0,p.top1),(Math.hypot(p.q[0]-p.p[0],p.q[1]-p.p[1])/2+.32)/Math.SQRT2));
   }
 });
