@@ -71,7 +71,8 @@ export class MapImage {
     }
     for (const f of roads.filter((f) => !foot(f))) {
       line(f);
-      ctx.strokeStyle = ["primary", "trunk", "secondary"].includes(f.tags.highway) ? "#e9d48a" : "#d8d4c8";
+      // Reserve yellow exclusively for the active mission route and marker.
+      ctx.strokeStyle = ["primary", "trunk", "secondary"].includes(f.tags.highway) ? "#c5c7ca" : "#d8d9db";
       ctx.lineWidth = f.width + 2;
       ctx.stroke();
     }
