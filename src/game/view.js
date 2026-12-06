@@ -554,20 +554,49 @@ export class CityView {
     mesh(out.lines, null, new THREE.MeshLambertMaterial({ color: 0xe8e4d0, side: THREE.DoubleSide }));
     mesh(out.sides, null, new THREE.MeshLambertMaterial({ color: 0x8b857a, side: THREE.DoubleSide })).castShadow = true;
     // Railway walls: weathered red sandstone and brick, as Exeter's viaducts.
-    const parapetFaces=[], parapetCaps=[];
+    // Original procedural geometry, no photographic textures. The same
+    // collision line remains active for open railings and solid walls.
+    const styles={
+      stone:{face:0x80766a,cap:0xc4bbaa},
+      masonry:{face:0x906855,cap:0xc5b4a0},
+      concrete:{face:0x9c9b93,cap:0xc8c8c1,rail:0x616c70},
+      iron:{face:0x38574e,cap:0x52786c,rail:0x38574e},
+      modern:{face:0x828b8d,cap:0xc4c8c8,rail:0x6b777d},
+      suspension:{face:0x53605a,cap:0x829087,rail:0x53605a}
+    };
+    const buffers=Object.fromEntries(Object.keys(styles).map(k=>[k,{face:[],cap:[],rail:[]}]));
     for(const s of world.roadParapets || []){
       const dx=s.b[0]-s.a[0], dz=s.b[1]-s.a[1], l=Math.hypot(dx,dz);
       if(!l)continue;
-      const p=(end,side,y)=>{
-        const q=end?s.b:s.a, h=end?s.hb:s.ha;
-        return [q[0]+side*dz/l*.22,h+.12+y,q[1]-side*dx/l*.22];
+      const key=styles[s.style]?s.style:"stone", buf=buffers[key];
+      const p=(t,side,y)=>[s.a[0]+dx*t+side*dz/l,s.ha+(s.hb-s.ha)*t+.12+y,s.a[1]+dz*t-side*dx/l];
+      const box=(arr,t0,t1,w,y0,y1)=>{
+        for(const side of [-w,w])quad(arr,p(t0,side,y0),p(t1,side,y0),p(t1,side,y1),p(t0,side,y1));
+        for(const t of [t0,t1])quad(arr,p(t,-w,y0),p(t,w,y0),p(t,w,y1),p(t,-w,y1));
+        quad(arr,p(t0,-w,y1),p(t1,-w,y1),p(t1,w,y1),p(t0,w,y1));
       };
-      for(const side of [-1,1])quad(parapetFaces,p(0,side,0),p(1,side,0),p(1,side,1.15),p(0,side,1.15));
-      for(const end of [0,1])quad(parapetFaces,p(end,-1,0),p(end,1,0),p(end,1,1.15),p(end,-1,1.15));
-      quad(parapetCaps,p(0,-1,1.15),p(1,-1,1.15),p(1,1,1.15),p(0,1,1.15));
+      if(!styles[key].rail){
+        box(buf.face,0,1,.22,0,1.05);
+        box(buf.cap,0,1,.24,1.05,1.15);
+        continue;
+      }
+      const plinth=key==="concrete"?.48:.16;
+      box(buf.face,0,1,.22,0,plinth);
+      box(buf.rail,0,1,.055,1.06,1.15);
+      box(buf.rail,0,1,.035,plinth+.06,plinth+.12);
+      const spacing=key==="iron"?.17:key==="concrete"?1.25:.65;
+      const n=Math.max(1,Math.ceil(l/spacing));
+      for(let i=0;i<=n;i++){
+        const t=i/n,w=key==="iron"?.022:.045;
+        box(buf.rail,Math.max(0,t-w/l),Math.min(1,t+w/l),w,plinth,1.1);
+      }
+      if(key==="modern"||key==="suspension")
+        for(const y of [.42,.72])box(buf.rail,0,1,.025,y,y+.035);
     }
-    mesh(parapetFaces,null,new THREE.MeshLambertMaterial({color:0x80766a,side:THREE.DoubleSide})).castShadow=true;
-    mesh(parapetCaps,null,new THREE.MeshLambertMaterial({color:0xc4bbaa,side:THREE.DoubleSide})).castShadow=true;
+    for(const [key,style] of Object.entries(styles))
+      for(const part of ["face","cap","rail"])
+        if(buffers[key][part].length)
+          mesh(buffers[key][part],null,new THREE.MeshLambertMaterial({color:style[part],side:THREE.DoubleSide})).castShadow=true;
     mesh(out.walls, null, new THREE.MeshLambertMaterial({ color: 0x8a5442, side: THREE.DoubleSide })).castShadow = true;
     mesh(mouths, null, new THREE.MeshBasicMaterial({ color: 0x0b0a09, side: THREE.DoubleSide }));
   }
