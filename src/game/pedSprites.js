@@ -37,9 +37,11 @@ export function drawPed(ctx,look,frame){
   const run=frame>=5;
   const pose=frame===0?0:[2,0,-2,0][(frame-1)%4]*(run?2:1);
   const reach=run?2:0;
+  const passing=frame!==0 && ((frame-1)%4===1 || (frame-1)%4===3);
+  const lift=passing?((frame-1)%4===1?1:-1):0;
   // Feet and trousers extend in opposite directions on alternating steps.
   for(const [x,dy] of [[5,pose],[9,-pose]]){
-    const y=12+dy;
+    const y=12+dy+(x===5?lift:-lift);
     rect(black,x-1,y-1,4,5);
     rect(look.trousers,x,y,2,3);
     rect(shoe,x-1,y+3,4,2);
@@ -47,7 +49,7 @@ export function drawPed(ctx,look,frame){
   }
   // Arms swing against the opposite leg, with distinct hands.
   for(const [x,dy] of [[2,-pose],[11,pose]]){
-    const y=Math.max(2,Math.min(13,8+dy));
+    const y=Math.max(2,Math.min(13,8+dy+(x===2?-lift:lift)));
     rect(black,x-1,y-1,4,5+reach);
     rect(look.dark,x,y,2,4+reach);
     rect(look.light,x,y,1,2);
