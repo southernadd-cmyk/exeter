@@ -1,4 +1,4 @@
-import { hash, lineDistanceSq, segmentDistanceSq, SpatialIndex, pointInPolygon } from "./geo.js";
+import { hash, lineDistanceSq, segmentDistanceSq, SpatialIndex, pointInPolygon, circleTouchesPolygon } from "./geo.js";
 import { fillGaps, isWall } from "./walls.js";
 import { platformAt } from "./platforms.js";
 
@@ -115,7 +115,9 @@ export function applyElevation(world, terrain, elevation) {
   gradeRoadApproaches(roads, terrain);
   gradeGuildhallRamp(roads, terrain, decks);
   world.carParkRoads = gradeGuildhallAccess(roads, terrain);
-  world.carParkBayRows = parkingBayRows(world.carParkRoads,world.features.find(f=>f.osmId==="way/522644781"));
+  const parkingBuilding=world.features.find(f=>f.osmId==="way/522644781");
+  const parkingObstacles=parkingBuilding ? world.solid.query(parkingBuilding.bounds) : [];
+  world.carParkBayRows = parkingBayRows(world.carParkRoads,parkingBuilding,parkingObstacles);
   world.carParkRoads.push(...world.carParkBayRows);
   world.terrain = terrain;
   world.surveyedBuildings = surveyed;
@@ -308,7 +310,7 @@ export function carParkPassage(world,building,x,z,y,r=0){
 // Approximate marked parking rows beside the mapped level loops. No bay
 // survey is bundled: only add rectangular rows which fit the real building
 // footprint and stay clear of other lanes on the same level.
-export function parkingBayRows(roads,building){
+export function parkingBayRows(roads,building,obstacles=[]){
   if(!building?.points?.length)return [];
   const rows=[], bayWidth=2.5,depth=5.0,overlap=.8;
   for(const [level,id] of GUILDHALL_LEVELS.entries()){
@@ -326,6 +328,18 @@ export function parkingBayRows(roads,building){
         const clear=(t,o)=>{
           const p=at(t,o);
           if(!pointInPolygon(...p,building.points))return false;
+          // The car park overlaps smaller, independently mapped structures.
+          // Do not disable their collisions: leave a vehicle-sized clearance.
+          if(obstacles.some(g=>{
+            if(g.kind==="building"){
+              if(GUILDHALL_BUILDINGS.has(g.osmId)||["roof","bridge"].includes(g.tags.building)||
+                 Number.parseFloat(g.tags.layer)<0||(g.top!==undefined&&y>g.top))return false;
+              return circleTouchesPolygon(...p,1.25,g.points);
+            }
+            if(g.kind==="tree"||g.kind==="statue")return Math.hypot(p[0]-g.points[0],p[1]-g.points[1])<1.7;
+            if(g.kind==="barrier")return lineDistanceSq(...p,g.points)<1.7**2;
+            return false;
+          }))return false;
           return !roads.some(g=>g.points.slice(1).some((q,k)=>{
             if(g===f&&k===i-1)return false;
             const u=g.points[k],vx=q[0]-u[0],vz=q[1]-u[1],l2=vx*vx+vz*vz;
@@ -336,7 +350,7 @@ export function parkingBayRows(roads,building){
           }));
         };
         for(let t=6;t+bayWidth<=len-6;t+=bayWidth){
-          const ok=[t,t+bayWidth/2,t+bayWidth].every(s=>[inner,inner+1.5,(inner+outer)/2,outer].every(o=>clear(s,o)));
+          const ok=Array.from({length:6},(_,k)=>t+bayWidth*k/5).every(s=>Array.from({length:13},(_,k)=>inner+(outer-inner)*k/12).every(o=>clear(s,o)));
           if(!ok){start=null;count=0;continue;}
           if(start===null)start=t;
           count++;
