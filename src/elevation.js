@@ -637,7 +637,22 @@ export function railwayPortals(rails){
     for(const [i,j] of [[0,1],[f.points.length-1,f.points.length-2]]){
       const [x,z]=f.points[i],dx=x-f.points[j][0],dz=z-f.points[j][1],l=Math.hypot(dx,dz);
       if(l<.01)continue;
-      ends.push({name:f.tags.name,x,z,y:f.heights[i],dx:dx/l,dz:dz/l,grade:(f.heights[j]-f.heights[i])/l});
+      const end={name:f.tags.name,x,z,y:f.heights[i],dx:dx/l,dz:dz/l,grade:(f.heights[j]-f.heights[i])/l};
+      // Match the exposed continuation at the actual mouth, not a straight
+      // extrapolation of the buried grade.
+      let best=-Infinity;
+      for(const g of rails){
+        if(g===f||isTunnel(g.tags)||isBridge(g.tags)||!g.heights)continue;
+        for(const [a,b] of [[0,1],[g.points.length-1,g.points.length-2]]){
+          if(Math.hypot(g.points[a][0]-x,g.points[a][1]-z)>.2)continue;
+          const vx=g.points[b][0]-x,vz=g.points[b][1]-z,n=Math.hypot(vx,vz);
+          if(n<.01)continue;
+          const dot=(vx*end.dx+vz*end.dz)/n;
+          if(dot<.5||dot<=best)continue;
+          best=dot;end.approachGrade=(g.heights[b]-g.heights[a])/n;
+        }
+      }
+      ends.push(end);
     }
   }
   const used=new Set(),out=[];
@@ -653,6 +668,20 @@ export function railwayPortals(rails){
   }
   return out;
 }
+// Only exposed, level-compatible segments within the mapped mouth corridor
+// receive explicit approach ballast. Keep unrelated tracks and bridges out.
+export function portalApproachSegment(portals,a,b,ha,hb){
+  const vx=b[0]-a[0],vz=b[1]-a[1],l=Math.hypot(vx,vz);
+  if(l<.01)return false;
+  return (portals||[]).some(p=>p.tracks.some(t=>{
+    if(Math.abs(vx*t.dx+vz*t.dz)/l<.7)return false;
+    return [[a,ha],[b,hb]].some(([q,h])=>{
+      const dx=q[0]-t.x,dz=q[1]-t.z,d=dx*t.dx+dz*t.dz,side=Math.abs(dx*t.dz-dz*t.dx);
+      return d>=-.2&&d<=14&&side<2.5&&Math.abs(h-(t.y+(t.approachGrade??-t.grade)*d))<1.2;
+    });
+  }));
+}
+
 // The 4 m DTM cannot represent a vertical portal face. Excavate a short
 // approach/throat only, keeping the tunnel's buried interior untouched.
 // The renderer closes the far end with a recessed dark bore.
@@ -666,8 +695,20 @@ export function carvePortalThroats(portals,terrain){
     for(let iz=gz0;iz<=gz1;iz++)for(let ix=gx0;ix<=gx1;ix++){
       const x=x0+ix*step,z=z0+iz*step,dx=x-p.x,dz=z-p.z;
       const along=dx*p.dx+dz*p.dz,side=Math.abs(dx*p.ux+dz*p.uz);
-      if(along>14||along<-p.depth-step||side>p.half+step+6)continue;
-      const target=p.y-.15+Math.max(0,side-p.half-step*.75)*1.4+Math.max(0,along-8)*.8+Math.max(0,-along-p.depth)*1.8;
+      if(along>14+step||along<-p.depth-step*Math.SQRT2||side>p.half+step*Math.SQRT2+6)continue;
+      // Grid interpolation can pull high bank vertices across the opening.
+      // Keep one cell of margin around the bore and use the lowest nearby
+      // track grade, including a conservative allowance for interpolation.
+      const halo=step*Math.SQRT2;
+      const floor=Math.min(...p.tracks.map(t=>{
+        const d=(x-t.x)*t.dx+(z-t.z)*t.dz;
+        const inward=Math.max(0,Math.min(p.depth,d<0?-d:0));
+        const outward=Math.max(0,Math.min(14,d));
+        const g=t.approachGrade??-t.grade;
+        return t.y+t.grade*inward+g*outward-halo*Math.max(Math.abs(t.grade),Math.abs(g));
+      }));
+      const target=floor-.24+Math.max(0,side-p.half-halo)*1.4+
+        Math.max(0,along-10-halo)*.8+Math.max(0,-along-p.depth-halo)*1.8;
       const k=iz*width+ix;
       data[k]=Math.min(data[k],target);
     }
