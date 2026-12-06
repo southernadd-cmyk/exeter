@@ -290,3 +290,38 @@ test("trains and pedestrians carry on where one mapped way meets the next", () =
   }
   assert.ok(reached, "train runs on from the viaduct to St Thomas");
 });
+
+test("road bridge endpoints share a continuous ramp with connected roads, not roads underneath", async () => {
+  const { gradeRoadApproaches } = await import("../src/elevation.js");
+  const terrain = { heightAt: () => 0 };
+  const feature = (points, heights, bridge = false) => ({ kind: "road", points, heights, width: 8, tags: bridge ? { bridge: "yes" } : {} });
+  const a = feature([[-80,0],[0,0]], [0,0]);
+  const b = feature([[0,0],[20,0]], [5,5], true);
+  const c = feature([[20,0],[100,0]], [0,0]);
+  const under = feature([[10,-20],[10,20]], [0,0]);
+  gradeRoadApproaches([a,b,c,under], terrain);
+  assert.equal(a.heights.at(-1), b.heights[0]);
+  assert.equal(c.heights[0], b.heights.at(-1));
+  assert.equal(a.heights[0], 0);
+  assert.equal(c.heights.at(-1), 0);
+  assert.equal(under.raisedApproach, undefined);
+  const w = { terrain, bridgesNear: () => [a,b,c] };
+  let y = 0;
+  for (let x = -80; x <= 100; x += 0.5) {
+    const h = surfaceHeight(w, x, 0, y);
+    assert.ok(Math.abs(h - y) < 0.25, `height step at ${x}: ${y} -> ${h}`);
+    y = h;
+    if (x === 10) assert.equal(y, 5);
+  }
+  assert.equal(surfaceHeight(w, 10, 0, 0), 0);
+});
+
+test("walking collision resolves parked and moving vehicle bodies, including exact centre, but not other levels", async () => {
+  const { pushOutVehicles } = await import("../src/game/collide.js");
+  const car = { x: 0, z: 0, y: 0, heading: 0, spec: { width: 2, length: 4 } };
+  assert.ok(Math.abs(pushOutVehicles([car], 0.8, 0, 0, 0.35).x - 1.35) < 1e-8);
+  assert.ok(Math.abs(pushOutVehicles([car], 0, 0, 0, 0.35).x - 1.35) < 1e-8);
+  assert.deepEqual(pushOutVehicles([car], 0, 0, 5, 0.35), { x: 0, z: 0 });
+  car.heading = Math.PI / 2;
+  assert.ok(Math.abs(pushOutVehicles([car], 1.9, 0, 0, 0.35).x - 2.35) < 1e-8);
+});

@@ -2,9 +2,10 @@ import * as THREE from "three";
 import { personGeometry } from "./models.js";
 import { SpatialIndex } from "../geo.js";
 import { pushOut } from "./collide.js";
+import { surfaceHeight } from "../elevation.js";
 
 const SHIRTS = [0xc0392b, 0x2e86c1, 0xf1c40f, 0x27ae60, 0xe67e22, 0x8e44ad, 0xecf0f1, 0x34495e, 0xd35400, 0x16a085];
-const MAX = 140;
+const MAX = 240;
 
 // Pedestrians walk the mapped footways and the pavements beside roads.
 export class Pedestrians {
@@ -12,7 +13,7 @@ export class Pedestrians {
     this.game = game;
     this.net = network;
     this.list = [];
-    this.target = 70;
+    this.target = 160;
     this.timer = 0;
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.mesh = new THREE.InstancedMesh(personGeometry(), this.material, MAX);
@@ -33,7 +34,7 @@ export class Pedestrians {
   pose(p) {
     const q = this.net.at(p.edge, p.s),
       off = this.offset(p.edge) * p.side;
-    return { x: q.x + q.dz * off, z: q.z - q.dx * off, heading: Math.atan2(q.dx, -q.dz) };
+    return { x: q.x + q.dz * off, z: q.z - q.dx * off, y: q.y, heading: Math.atan2(q.dx, -q.dz) };
   }
   spawn(edge, s) {
     const p = {
@@ -56,6 +57,7 @@ export class Pedestrians {
     return p;
   }
   spawnFree(x, z) {
+    if (this.list.length >= MAX) return null;
     const hit = this.net.closest(x, z, 40);
     if (!hit) return null;
     const p = this.spawn(hit.edge, hit.s);
@@ -82,12 +84,16 @@ export class Pedestrians {
     if (this.timer <= 0) {
       this.timer = 0.5;
       this.list = this.list.filter((p) => Math.hypot(p.x - focus[0], p.z - focus[1]) < 260);
-      let attempts = 10;
+      let attempts = 24;
       while (this.list.length < this.target && attempts-- > 0) {
         const a = Math.random() * Math.PI * 2,
-          d = 60 + Math.random() * 170;
+          d = 45 + Math.random() * 150;
         const hit = this.net.closest(focus[0] + Math.cos(a) * d, focus[1] + Math.sin(a) * d, 40, (e) => e.length > 6);
-        if (hit) this.spawn(hit.edge, hit.s);
+        if (hit) {
+          const pos = this.net.at(hit.edge, hit.s);
+          if (Math.hypot(pos.x - focus[0], pos.z - focus[1]) < 35 || this.list.some((p) => Math.hypot(p.x - pos.x, p.z - pos.z) < 2)) continue;
+          this.spawn(hit.edge, hit.s);
+        }
       }
     }
     const player = this.game.player;
@@ -107,7 +113,7 @@ export class Pedestrians {
         const l = Math.hypot(dx, dz) || 1;
         dx /= l;
         dz /= l;
-        const r = pushOut(world, p.x + dx * 4.5 * dt, p.z + dz * 4.5 * dt, 0.3, { water: true });
+        const r = pushOut(world, p.x + dx * 4.5 * dt, p.z + dz * 4.5 * dt, 0.3, { water: true, y: p.y });
         p.x = r.x;
         p.z = r.z;
         p.heading = Math.atan2(dx, -dz);
@@ -132,8 +138,9 @@ export class Pedestrians {
         p.x += (q.x - p.x) * Math.min(1, dt * 6);
         p.z += (q.z - p.z) * Math.min(1, dt * 6);
         p.heading = q.heading;
+        p.y = q.y;
       }
-      p.y = world.terrain.heightAt(p.x, p.z);
+      p.y = surfaceHeight(world, p.x, p.z, p.y);
       p.bounds = [p.x, p.z, p.x, p.z];
       this.index.add(p);
     }

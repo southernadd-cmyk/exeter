@@ -111,14 +111,88 @@ export function applyElevation(world, terrain, elevation) {
   levelParallelDecks(rails.filter((f) => isBridge(f.tags)));
   gradeRails(rails);
   carveCuttings(rails, terrain);
+  gradeRoadApproaches(world.features.filter((f) => f.kind === "road" && f.heights), terrain);
   world.terrain = terrain;
   world.surveyedBuildings = surveyed;
   world.bridges = world.features.filter(
     (f) => (f.kind === "road" || f.kind === "rail") && isBridge(f.tags),
   );
   const index = new SpatialIndex(48);
-  for (const f of world.bridges) index.add(f);
+  world.roadApproaches = world.features.filter((f) => f.raisedApproach);
+  for (const f of [...world.bridges, ...world.roadApproaches]) index.add(f);
   world.bridgesNear = (x, z) => index.query([x - 1, z - 1, x + 1, z + 1]);
+}
+
+// Join the surveyed bridge ends to the actual connected roads. Propagate
+// the required elevation along shared road nodes, never across an unrelated
+// road below a crossing. Sample long approach segments so the ramp runs
+// back into the terrain instead of extending as a floating slab.
+export function gradeRoadApproaches(roads, terrain) {
+  const grade = 0.12;
+  const nodes = new Map();
+  const node = (p) => {
+    const k = `${Math.round(p[0] * 20)},${Math.round(p[1] * 20)}`;
+    if (!nodes.has(k)) nodes.set(k, { h: terrain.heightAt(...p), links: [] });
+    return nodes.get(k);
+  };
+  const approaches = roads.filter((f) => !isBridge(f.tags) && !isTunnel(f.tags));
+  const bridges = roads.filter((f) => isBridge(f.tags));
+  for (const f of approaches)
+    for (let i = 1; i < f.points.length; i++) {
+      const a = node(f.points[i - 1]), b = node(f.points[i]);
+      const d = Math.hypot(f.points[i][0] - f.points[i - 1][0], f.points[i][1] - f.points[i - 1][1]);
+      a.links.push([b, d]); b.links.push([a, d]);
+    }
+  const seeds = new Set();
+  for (const f of bridges)
+    for (const i of [0, f.points.length - 1]) {
+      const n = node(f.points[i]);
+      n.h = Math.max(n.h, f.heights[i]);
+      seeds.add(n);
+    }
+  const heap = new MaxHeap([...seeds].map((n) => [n.h, n]));
+  while (heap.size) {
+    const [h, n] = heap.pop();
+    if (h < n.h || n.done) continue;
+    n.done = true;
+    for (const [m, d] of n.links) {
+      const floor = h - grade * d;
+      if (floor > m.h && !m.done) {
+        m.h = floor;
+        heap.push([floor, m]);
+      }
+    }
+  }
+  for (const f of bridges) {
+    for (const i of [0, f.points.length - 1]) f.heights[i] = node(f.points[i]).h;
+    f.base = Math.min(...f.heights);
+  }
+  for (const f of approaches) {
+    const lifted = f.points.map((p, i) => node(p).h > f.heights[i] + 0.01);
+    if (!lifted.some(Boolean)) continue;
+    const points = [f.points[0]], heights = [Math.max(f.heights[0], node(f.points[0]).h)];
+    for (let i = 1; i < f.points.length; i++) {
+      const a = f.points[i - 1], b = f.points[i];
+      const ha = Math.max(f.heights[i - 1], node(a).h), hb = Math.max(f.heights[i], node(b).h);
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const steps = lifted[i - 1] || lifted[i] ? Math.max(1, Math.ceil(d / 2)) : 1;
+      for (let k = 1; k < steps; k++) {
+        const t = k / steps, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        points.push(p);
+        heights.push(Math.max(terrain.heightAt(...p), ha - grade * d * t, hb - grade * d * (1 - t)));
+      }
+      points.push(b); heights.push(hb);
+    }
+    f.points = points;
+    f.heights = heights;
+    f.base = Math.min(...heights);
+    f.raisedApproach = true;
+  }
+}
+
+// Keep the collision surface as wide as the visible road deck, including pavements.
+export function roadDeckHalfWidth(f) {
+  return f.width / 2 + (f.tags.highway?.match(/foot|path|cycle|steps/) ? 0.3 : 1.6);
 }
 
 // Railways climb gently (Exeter's steepest, St Davids to Central, is about
@@ -335,23 +409,25 @@ class MaxHeap {
 export function surfaceHeight(world, x, z, y = null) {
   const ground = world.terrain.heightAt(x, z);
   let best = ground;
-  for (const f of world.bridgesNear(x, z)) {
-    const half = (f.kind === "rail" ? 2.2 : f.width / 2) + 0.6;
+  for (const f of world.bridgesNear?.(x, z) || []) {
+    const half = f.kind === "rail" ? 2.8 : roadDeckHalfWidth(f);
+    let nearest = Infinity, level = null;
     for (let i = 1; i < f.points.length; i++) {
-      const a = f.points[i - 1],
-        b = f.points[i];
-      if (segmentDistanceSq(x, z, a, b) > half * half) continue;
-      const dx = b[0] - a[0],
-        dz = b[1] - a[1],
-        t = Math.max(
-          0,
-          Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)),
-        );
-      const h = f.heights[i - 1] + (f.heights[i] - f.heights[i - 1]) * t;
-      // Only step onto a deck when arriving at (roughly) its level.
-      if (h > ground + 0.5 && (y === null || Math.abs(h - y) < 2.5))
-        best = Math.max(best, h);
+      const a = f.points[i - 1], b = f.points[i];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz);
+      if (!len) continue;
+      const raw = ((x - a[0]) * dx + (z - a[1]) * dz) / (len * len);
+      // Do not extend a deck beyond its terminal cross-section: that would
+      // let a car climb onto it before the ramp actually reaches the end.
+      if (f.kind === "road" && ((i === 1 && raw < -0.01 / len) || (i === f.points.length - 1 && raw > 1 + 0.01 / len))) continue;
+      const t = Math.max(0, Math.min(1, raw));
+      const d = (x - a[0] - dx * t) ** 2 + (z - a[1] - dz * t) ** 2;
+      if (d > half * half || d >= nearest) continue;
+      nearest = d;
+      level = f.heights[i - 1] + (f.heights[i] - f.heights[i - 1]) * t;
     }
+    if (level !== null && level > ground && (y === null || Math.abs(level - y) < 2.5)) best = Math.max(best, level);
   }
   // Railway platforms: up the 0.9 m step from the track bed or the ground.
   const platform = platformAt(world, x, z);

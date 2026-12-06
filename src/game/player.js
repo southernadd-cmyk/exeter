@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { personGeometry } from "./models.js";
-import { pushOut, inWater } from "./collide.js";
+import { pushOut, inWater, pushOutVehicles } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 import { wrap } from "./vehicles.js";
 
@@ -30,7 +30,7 @@ export class Player {
     let best = null,
       bestD = 3.5;
     for (const v of this.game.vehicles) {
-      if (v.wrecked || v.sinking) continue;
+      if (v.wrecked || v.sinking || Math.abs(v.y - this.y) > 1.8) continue;
       const d = Math.hypot(v.x - this.x, v.z - this.z) - v.spec.length / 2;
       if (d < bestD) {
         bestD = d;
@@ -58,7 +58,8 @@ export class Player {
     // Get out on the driver's side (right-hand drive).
     let x = v.x - fz * (v.spec.width / 2 + 0.7),
       z = v.z + fx * (v.spec.width / 2 + 0.7);
-    const r = pushOut(this.game.world, x, z, 0.35, { water: true });
+    const r = pushOut(this.game.world, x, z, 0.35, { water: true, y: v.y });
+    this.y = v.y;
     this.x = r.x;
     this.z = r.z;
     this.heading = v.heading;
@@ -112,8 +113,10 @@ export class Player {
       const slope = world.terrain.slope(this.x, this.z, mx, mz);
       const s = speed * (1 - Math.max(0, slope) * 1.5);
       const r = pushOut(world, this.x + mx * s * dt, this.z + mz * s * dt, 0.35, { water: true, y: this.y });
-      this.x = r.x;
-      this.z = r.z;
+      const body = pushOutVehicles(this.game.vehicles, r.x, r.z, this.y, 0.35);
+      const safe = pushOut(world, body.x, body.z, 0.35, { water: true, y: this.y });
+      this.x = safe.x;
+      this.z = safe.z;
       if (input.turn === undefined) {
         const target = Math.atan2(mx, -mz);
         this.heading = wrap(this.heading + wrap(target - this.heading) * Math.min(1, dt * 14));
@@ -124,6 +127,15 @@ export class Player {
     if (inWater(world, this.x, this.z) && this.y < world.terrain.heightAt(this.x, this.z) + 0.5) this.hurt(dt * 20);
     this.mesh.position.set(this.x, this.y + Math.abs(Math.sin(this.phase)) * 0.1, this.z);
     this.mesh.rotation.set(0, -this.heading, 0);
+  }
+  resolveCars() {
+    if (this.vehicle) return;
+    const r = pushOutVehicles(this.game.vehicles, this.x, this.z, this.y, 0.35);
+    if (r.x === this.x && r.z === this.z) return;
+    const safe = pushOut(this.game.world, r.x, r.z, 0.35, { water: true, y: this.y });
+    this.x = safe.x; this.z = safe.z;
+    this.y = surfaceHeight(this.game.world, this.x, this.z, this.y);
+    this.mesh.position.set(this.x, this.y, this.z);
   }
   hurt(n) {
     this.health = Math.max(0, this.health - n);

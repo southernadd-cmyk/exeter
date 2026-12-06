@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralTexture, pattern, canvas } from "../art.js";
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
-import { isBridge, isTunnel } from "../elevation.js";
+import { isBridge, isTunnel, roadDeckHalfWidth } from "../elevation.js";
 import { arrowShapes, laneLines } from "../lanes.js";
 import { isWall, wallColour, wallProfile } from "../walls.js";
 import { inWater } from "./collide.js";
@@ -289,7 +289,7 @@ export class CityView {
       }
       return best;
     };
-    for (const f of [...world.bridges, ...lifted]) {
+    for (const f of [...world.bridges, ...lifted, ...(world.roadApproaches || [])]) {
       const rail = f.kind === "rail",
         bridge = isBridge(f.tags);
       const P = f.points,
@@ -317,7 +317,7 @@ export class CityView {
               out.lines.push(...[poly[0], poly[k], poly[k + 1]].flatMap(([px, pz]) => [px, y, pz]));
         }
       for (let i = 1; i < P.length; i++) {
-        if (!bridge && !raised(f, i - 1) && !raised(f, i)) continue;
+        if (!bridge && !raised(f, i - 1) && !raised(f, i) && !(f.raisedApproach && (H[i - 1] > terrain.heightAt(...P[i - 1]) + 0.01 || H[i] > terrain.heightAt(...P[i]) + 0.01))) continue;
         const [ax, az] = P[i - 1],
           [bx, bz] = P[i],
           dx = bx - ax,
@@ -329,7 +329,7 @@ export class CityView {
           hb = H[i] + (rail ? 0.05 : 0.12);
         // Half-widths each side (+ is the (ux, uz) side). Rail decks meet a
         // neighbouring track halfway instead of overlapping it.
-        let halfP = rail ? 2.4 : f.width / 2 + (f.tags.highway?.match(/foot|path|cycle|steps/) ? 0.3 : 1.6),
+        let halfP = rail ? 2.4 : roadDeckHalfWidth(f),
           halfN = halfP,
           wallP = true,
           wallN = true;
@@ -381,8 +381,8 @@ export class CityView {
         quad(out.sides, down(al), down(bl), bl, al);
         quad(out.sides, ar, br, down(br), down(ar));
         quad(out.sides, down(ar), down(br), down(bl), down(al));
-        if (wallP) quad(out.walls, al, bl, up(bl), up(al));
-        if (wallN) quad(out.walls, up(ar), up(br), br, ar);
+        if (wallP && (bridge || rail)) quad(out.walls, al, bl, up(bl), up(al));
+        if (wallN && (bridge || rail)) quad(out.walls, up(ar), up(br), br, ar);
         if (rail) {
           // Walls down to the ground in ~1 m steps, open over streets and water.
           const steps = Math.max(1, Math.round(l));
@@ -407,7 +407,7 @@ export class CityView {
               quad(out.walls, [p0[0], g0, p0[1]], [p1[0], g1, p1[1]], [p1[0], y1, p1[1]], [p0[0], y0, p0[1]]);
             }
           }
-        } else if (i % 2 === 0) {
+        } else if (bridge && i % 2 === 0) {
           // Road bridges: piers every other vertex where the deck is high.
           const g = terrain.heightAt(ax, az);
           if (ha - g > 2.5) {
