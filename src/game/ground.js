@@ -125,23 +125,27 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
       return [{side,w:w>0&&w<=8?w:1.8}];
     });
   };
-  // An offset stroke with a round join, bounded at each mapped way end.
-  // All paved bands are painted before the asphalt union so adjoining
-  // carriageways open the junction mouths.
-  const pavementStroke=(f,part,style)=>{
-    for(const {side,w} of sidewalks(f)){
-      const kerb=part==="kerb"||part==="shadow";
-      const width=kerb?(part==="kerb"?.75:.32):w+(part==="edge"?.6:0);
-      const offset=side*(f.width/2+(kerb?0:w/2));
-      offsetLine(ctx,f.points,offset);
-      ctx.strokeStyle=style;ctx.lineWidth=width;ctx.stroke();
-    }
-  };
+  // Offset with the intersection of adjacent segment normals, not the
+  // chord across the bend. Keep the requested width on ordinary bends;
+  // bevel very acute turns rather than producing a long miter spike.
   const casing=roads=>{
-    for(const f of roads)pavementStroke(f,"edge","#646358");
-    for(const f of roads)pavementStroke(f,"paving",pattern(ctx,"paving"));
-    for(const f of roads)pavementStroke(f,"kerb","#c7c2b1");
-    for(const f of roads)pavementStroke(f,"shadow","#827e72");
+    const edge=new Path2D(),paving=new Path2D(),kerb=new Path2D(),shadow=new Path2D();
+    for(const f of roads)for(const {side,w} of sidewalks(f)){
+      const half=f.width/2;
+      const centre=offsetPoints(f.points,side*(half+w/2));
+      addCapsules(edge,{points:centre,width:w+.6});
+      addCapsules(paving,{points:centre,width:w});
+      const boundary=offsetPoints(f.points,side*(half+.12));
+      addCapsules(kerb,{points:boundary,width:.55});
+      addCapsules(shadow,{points:offsetPoints(f.points,side*(half+.30)),width:.12});
+    }
+    // Paint each layer as one union. The subsequent carriageway union
+    // removes all pavement and kerb material from junction mouths.
+    for(const [shape,style] of [[edge,"#646358"],[paving,pattern(ctx,"paving")],
+      [kerb,"#c7c2b1"],[shadow,"#827e72"]]){
+      ctx.fillStyle=style;
+      ctx.fill(shape,"nonzero");
+    }
   };
   // Surface tags apply to vehicular ways too: e.g. Brunel Close and
   // Mildmay Close near St David's are mapped as paving stones.
@@ -313,18 +317,31 @@ function laneArrows(ctx, f) {
       ctx.fill();
     }
 }
-function offsetLine(ctx, points, d) {
-  ctx.beginPath();
-  for (let i = 0; i < points.length; i++) {
-    const a = points[Math.max(0, i - 1)],
-      b = points[Math.min(points.length - 1, i + 1)],
-      dx = b[0] - a[0],
-      dz = b[1] - a[1],
-      l = Math.hypot(dx, dz) || 1,
-      x = points[i][0] + (dz / l) * d,
-      z = points[i][1] - (dx / l) * d;
-    i ? ctx.lineTo(x, z) : ctx.moveTo(x, z);
+// Shared bounded offset for pavement centre lines and road markings.
+export function offsetPoints(points,d){
+  const clean=points.filter((p,i)=>i===0||Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1])>1e-6);
+  if(clean.length<2)return clean;
+  const normals=[];
+  for(let i=1;i<clean.length;i++){
+    const dx=clean[i][0]-clean[i-1][0],dz=clean[i][1]-clean[i-1][1],l=Math.hypot(dx,dz);
+    normals.push([dz/l,-dx/l]);
   }
+  const out=[];
+  const put=(p,n,k=1)=>out.push([p[0]+n[0]*d*k,p[1]+n[1]*d*k]);
+  put(clean[0],normals[0]);
+  for(let i=1;i<clean.length-1;i++){
+    const a=normals[i-1],b=normals[i],dot=a[0]*b[0]+a[1]*b[1];
+    if(dot<-.5){
+      put(clean[i],a);put(clean[i],b);
+    }else{
+      put(clean[i],[a[0]+b[0],a[1]+b[1]],1/(1+dot));
+    }
+  }
+  put(clean.at(-1),normals.at(-1));
+  return out;
+}
+function offsetLine(ctx, points, d) {
+  line(ctx,offsetPoints(points,d));
 }
 
 // Stop lines, give-way lines and crossings at the mapped junction controls.
