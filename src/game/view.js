@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralTexture, pattern, canvas } from "../art.js";
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
 import { isBridge, isTunnel, roadDeckHalfWidth, roadDeckEdge, parkingSigns, carParkSurfaceAt } from "../elevation.js";
-import { subtractRailClearance } from "../railClearance.js";
+import { subtractRailClearance, railSupportConflict } from "../railClearance.js";
 import { arrowShapes, laneLines } from "../lanes.js";
 import { isWall, wallColour, wallProfile } from "../walls.js";
 import { inWater } from "./collide.js";
@@ -321,7 +321,7 @@ export class CityView {
     // is drawn the same way: a raised deck with walls down to the ground.
     const raised = (f, i) => f.heights[i] - terrain.heightAt(...f.points[i]) > 0.4;
     const lifted = world.features.filter(
-      (f) => f.kind === "rail" && !isBridge(f.tags) && f.heights?.some((_, i) => raised(f, i)),
+      (f) => f.kind === "rail" && !isBridge(f.tags) && f.tags.tunnel !== "yes" && !(Number(f.tags.layer)<0 && isTunnel(f.tags)) && f.heights?.some((_, i) => raised(f, i)),
     );
     const railBridges = [...world.bridges.filter((f) => f.kind === "rail"), ...lifted];
     // What passes under a bridge: roads and paths at ground level, streams, water.
@@ -484,6 +484,8 @@ export class CityView {
             ]) {
               const top = ha - thick,
                 bot = g - 1;
+              // Never put a procedural concrete pier in an active rail bore.
+              if(railSupportConflict(world,px,pz,bot,top,pw))continue;
               const c = [
                 [px - pw, pz - pw],
                 [px + pw, pz - pw],
