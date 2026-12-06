@@ -11,6 +11,7 @@ import { buildingGeometries } from "../buildings.js";
 import { groundTile } from "./ground.js";
 import { daylight } from "./daylight.js";
 import { retroSize } from "./retro.js";
+import { cameraStep,cameraHeight,applyOcclusionMaterial } from "./cameraRig.js";
 
 export const CHUNK = 128;
 const GRID = 4;
@@ -107,6 +108,10 @@ export class CityView {
     this.edgeMaterial = new THREE.LineBasicMaterial({ color: "#2f3530", transparent: true, opacity: 0.55 });
     this.treeGeometries = Array.from({ length: 4 }, (_, i) => canopyGeometry(i));
     this.treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.occlusionUniforms={exeterSubject:{value:new THREE.Vector3()},exeterCamera:{value:new THREE.Vector3()},exeterRadius:{value:0}};
+    for(const [key,material] of this.materials)if(/^(slate|red|flat|lead|wall-|canopy|chimney|equipment|cathedral)/.test(key))applyOcclusionMaterial(material,this.occlusionUniforms);
+    applyOcclusionMaterial(this.treeMaterial,this.occlusionUniforms);
+    applyOcclusionMaterial(this.edgeMaterial,this.occlusionUniforms);
     this.chunks = new Map();
     this.chunkFeatures = new Map();
     for (const f of world.features) {
@@ -119,7 +124,7 @@ export class CityView {
     }
     this.pending = [];
     this.frame = 0;
-    this.viewHeight = 48;
+    this.viewHeight = cameraHeight(false);this.cameraState=null;
     this.focus = new THREE.Vector3();
     this.buildBridges();
     this.buildWalls();
@@ -709,24 +714,26 @@ export class CityView {
       this.headlight.target.position.set(vehicle.x+fx*14,vehicle.y,vehicle.z+fz*14);
     }
   }
-  render(target, dt, { height = 48, lead = [0, 0] } = {}) {
+  render(target, dt, { driving=false,speed=0,vx=0,vz=0,shake=0,subjectHeight=1.5 } = {}) {
     this.frame++;
-    const k = 1 - Math.exp(-dt * 2.5);
-    this.viewHeight += (height - this.viewHeight) * k;
-    const fx = target[0] + lead[0],
-      fz = target[2] + lead[1];
-    const kf = 1 - Math.exp(-dt * 6);
-    this.focus.x += (fx - this.focus.x) * kf;
-    this.focus.y += (target[1] - this.focus.y) * kf;
-    this.focus.z += (fz - this.focus.z) * kf;
-    this.camera.position.set(this.focus.x, this.focus.y + this.viewHeight, this.focus.z + 0.01);
-    this.camera.lookAt(this.focus.x, this.focus.y, this.focus.z);
+    this.cameraState=cameraStep(this.cameraState,target,dt,{driving,speed,vx,vz,aspect:this.camera.aspect});
+    const c=this.cameraState;
+    this.viewHeight=c.height;
+    this.focus.set(c.x,c.y,c.z);
+    // Shake is applied only to the rendered camera, not its follow state.
+    const sx=Math.sin(this.frame*2.4)*shake*.55,sz=Math.cos(this.frame*1.7)*shake*.55;
+    this.camera.position.set(c.x+sx,c.y+c.height,c.z+sz+.01);
+    this.camera.lookAt(c.x+sx,c.y,c.z+sz);
+    this.occlusionUniforms.exeterSubject.value.set(target[0],target[1]+subjectHeight,target[2]);
+    this.occlusionUniforms.exeterCamera.value.copy(this.camera.position);
+    this.occlusionUniforms.exeterRadius.value=driving?4.4:2.5;
     this.sun.position.copy(this.focus).add(this.sunOffset);
     this.sun.target.position.copy(this.focus);
-    this.updateChunks(this.focus.x, this.focus.z);
-    this.renderer.render(this.scene, this.camera);
+    this.updateChunks(this.focus.x,this.focus.z);
+    this.renderer.render(this.scene,this.camera);
   }
   snap(target) {
+    this.cameraState=null;this.viewHeight=cameraHeight(false,0,this.camera.aspect);
     this.focus.set(target[0], target[1], target[2]);
     this.updateChunks(target[0], target[2], true);
   }
