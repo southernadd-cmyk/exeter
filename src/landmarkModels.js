@@ -44,6 +44,7 @@ export const LANDMARK_COLOURS={
  sidwellPoint:["#263849","#c8c8be","#e2e0d5","#385c7c"],
  sidwellParish:["#8b7659","#c7ad82","#e0cdb0","#34464a"],
  johnLewisTower:["#586064","#c7c5b9","#e0ded2","#547782"],
+ sidwellBell:["#48565b","#726757","#68787d","#536e5b"],
  sidwellRetail:["#69534a","#a9937d","#d4c7b0","#43565c"],
  tuckers:["#674537","#a1684c","#d7c29e","#303a3b"],
  priory:["#765040","#a37b5e","#c4ae8b","#373d3d"],
@@ -174,6 +175,17 @@ export function namedLandmarkGeometries(f,world){
        const rise=surveyed-h;
        box(parts,"lm-wall-johnLewisTower",w,rise,d,x,h+rise/2,z,angle);
        box(parts,"lm-trim-johnLewisTower",w,.20,d,x,surveyed-.10,z,angle);
+       // Pale perimeter frame and continuous vertical mullions on the upper storeys.
+       for(const side of [-1,1]){
+         for(let i=0;i<=Math.max(2,Math.floor(w/1.25));i++){
+           const u=(i/Math.max(2,Math.floor(w/1.25))-.5)*w,v=side*d/2;
+           box(parts,"lm-trim-johnLewisTower",.10,rise,.12,x+u*Math.cos(angle)+v*Math.sin(angle),h+rise/2,z-u*Math.sin(angle)+v*Math.cos(angle),angle);
+         }
+         for(let i=0;i<=Math.max(2,Math.floor(d/1.25));i++){
+           const u=side*w/2,v=(i/Math.max(2,Math.floor(d/1.25))-.5)*d;
+           box(parts,"lm-trim-johnLewisTower",.12,rise,.10,x+u*Math.cos(angle)+v*Math.sin(angle),h+rise/2,z-u*Math.sin(angle)+v*Math.cos(angle),angle);
+         }
+       }
      }
    }
  }else if(key==="sidwellParish"&&front){
@@ -185,6 +197,33 @@ export function namedLandmarkGeometries(f,world){
    strip(parts,front,h-.13,.25,.30,trim,w);
    if(style.rise>.3)pediment(parts,front,h,Math.min(style.rise,2),w*.76,trim);
    for(const e of es.filter(e=>e.len>5&&e!==front))facade(parts,e,"lm-front-"+key,h,.04);
+   // Geograph photo 8288103 records the subject at SX 92446 93046
+   // (50.7270467, -3.525205); frame dimensions estimated from the photograph.
+   const [x,z]=project([-3.525205,50.7270467]);
+   const ground=world?.terrain?.heightAt(x,z);
+   if(Number.isFinite(ground)&&Number.isFinite(f.base)&&!pointInPolygon(x,z,f.points)){
+     const y=ground-f.base,steel="lm-trim-sidwellBell",wood="lm-wall-sidwellBell",bronze="lm-dark-sidwellBell";
+     for(const dx of [-1,1])for(const dz of [-1,1]){
+       const a=new THREE.Vector3(x+dx*.85,y,z+dz*.85),b=new THREE.Vector3(x+dx*.56,y+4.8,z+dz*.56);
+       const g=new THREE.BoxGeometry(.13,a.distanceTo(b),.13).toNonIndexed();
+       g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize()));
+       const c=a.clone().add(b).multiplyScalar(.5);g.translate(c.x,c.y,c.z);parts.push({material:steel,geometry:g});
+     }
+     for(const yy of [2.15,3.12,4.78]){
+       for(const side of [-1,1]){
+         box(parts,steel,1.40,.12,.13,x,y+yy,z+side*.62);
+         box(parts,steel,.13,.12,1.40,x+side*.62,y+yy,z);
+       }
+     }
+     // Raised slatted enclosure; the bottom remains open, as in the 2024 photo.
+     for(const side of [-1,1]){
+       box(parts,wood,1.36,.93,.06,x,y+2.63,z+side*.64);
+       box(parts,wood,.06,.93,1.36,x+side*.64,y+2.63,z);
+     }
+     const bell=new THREE.LatheGeometry([[.02,0],[.55,0],[.52,.12],[.37,.30],[.28,.68],[.22,.88],[.08,.94]].map(p=>new THREE.Vector2(...p)),16).toNonIndexed();
+     bell.translate(x,y+3.58,z);parts.push({material:bronze,geometry:bell});
+     box(parts,steel,.12,.32,.12,x,y+4.65,z);
+   }
  }else if(key==="tuckers"&&front){
    facade(parts,front,"lm-front-"+key,h,.04);
    const w=front.len*.96,angle=-Math.atan2(front.uz,front.ux);
@@ -437,6 +476,7 @@ export function landmarkTexture(key,front=false){
    if(front&&key!=="sidwellRetail"){ctx.fillStyle=trim;ctx.fillRect(0,89,128,12);ctx.fillStyle=dark;ctx.font="bold 9px monospace";ctx.textAlign="center";ctx.fillText(key==="johnLewis"?"JOHN LEWIS":"ST SIDWELL’S POINT",64,98,122);}
    return textureFrom(c,!front);
  }
+ if(key==="sidwellBell"){rect("#726757",0,0,128,128);for(let x=0;x<128;x+=9)rect("#484b49",x,0,2,128);return textureFrom(c,true);}
  if(key==="johnLewisTower"){
    rect(body,0,0,128,128);
    for(let y=0;y<128;y+=32){rect(dark,0,y,128,1);for(let x=6;x<128;x+=32){rect(glass,x,y+5,9,22);rect(trim,x+10,y+4,2,24);}}
