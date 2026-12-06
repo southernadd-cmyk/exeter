@@ -1194,3 +1194,15 @@ test("RL12: canopy trimming preserves outside geometry and clears a crossing",as
   assert.equal(clipStationCanopy(inside,[v]).length,0);
   assert.ok(world.stationCanopyPassages.length>=4);
 });
+
+test("RL12: St Davids south bridge rejects the roof return before clearance grading",()=>{
+  const f=world.roads.find(f=>f.osmId==="way/215482627");
+  assert.ok(f.stationRoofReturn,"expected mapped roof-return correction");
+  assert.equal(f.stationRoofReturn.raw,23.64);
+  assert.ok(f.stationRoofReturn.corrected<20);
+  const report=world.railDeckAudit.find(r=>r.road===f.osmId);
+  assert.ok(report&&report.after>=4.95-1e-6,"corrected footbridge still clears the railway");
+  const s=world.stationStairs.find(s=>s.id==="way/215482630");
+  assert.ok(s&&Math.abs(s.deck-f.heights.at(-1))<1e-8);
+  console.log("RL12 corrected bridge and stair",JSON.stringify({roofReturn:f.stationRoofReturn,deck:f.heights,landing:s.landing}));
+});

@@ -119,6 +119,7 @@ export function applyElevation(world, terrain, elevation) {
   carvePortalThroats(world.railPortals,terrain);
   attachRailClearance(world);
   const roads = world.features.filter((f) => f.kind === "road" && f.heights);
+  correctStationRoofReturn(roads,world.features,terrain,decks);
   world.railDeckAudit = correctRailDecks(roads, rails, roadDeckHalfWidth, roadDeckEdge);
   gradeRoadApproaches(roads, terrain);
   // Recheck after shared approach nodes have been reconciled.
@@ -156,6 +157,27 @@ export function applyElevation(world, terrain, elevation) {
     parapets.add(segment);
   }
   world.parapetsNear = (x, z, r) => parapets.query([x-r, z-r, x+r, z+r]);
+}
+
+// St Davids south footbridge terminates in the covered station staircase.
+ // The final DSM return is from the station roof rather than the deck.
+ // Identify this exact anomalous sample before the normal rail headroom solve.
+export function correctStationRoofReturn(roads,features,terrain,decks){
+  const f=roads.find(f=>f.osmId==="way/215482627");
+  const station=features.find(f=>f.osmId==="way/28602973");
+  const measured=decks["way/215482627"];
+  if(!f||!station||f.points.length!==3||measured?.length!==3||!measured.every(Number.isFinite))return;
+  const [a,b,c]=measured;
+  if(Math.abs(b-a)>2||c-b<3||Math.abs(c-station.top)>1.5)return;
+  const d0=Math.hypot(f.points[1][0]-f.points[0][0],f.points[1][1]-f.points[0][1]);
+  const d1=Math.hypot(f.points[2][0]-f.points[1][0],f.points[2][1]-f.points[1][1]);
+  if(d0<1||d1<1)return;
+  const slope=Math.max(-.03,Math.min(.03,(b-a)/d0));
+  const y=Math.max(b+slope*d1,terrain.heightAt(...f.points[2])+.2);
+  if(y>=f.heights[2]-1)return;
+  f.stationRoofReturn={raw:c,corrected:y};
+  f.heights[2]=y;
+  f.base=Math.min(...f.heights);
 }
 
 // Join the surveyed bridge ends to the actual connected roads. Propagate
