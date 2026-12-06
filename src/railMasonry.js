@@ -109,7 +109,7 @@ export function railCuttingPanels(world,terrain){
         const top0=Math.min(h0+5,terrain.heightAt(...point(t,7.5))),top1=Math.min(h1+5,terrain.heightAt(...point(v,7.5)));
         if(top0-g0<.7||top1-g1<.7||Math.min(top0-h0,top1-h1)<2)continue;
         if([p,q,c].some(r=>occupied(...r)))continue;
-        const radius=Math.hypot(q[0]-p[0],q[1]-p[1])/2+.2;
+        const radius=Math.hypot(q[0]-p[0],q[1]-p[1])/2+.32;
         if(railSupportConflict(world,...c,Math.min(g0,g1)-.3,Math.max(top0,top1),radius/Math.SQRT2))continue;
         panels.push({p,q,bottom0:g0-.3,bottom1:g1-.3,top0,top1,normal:[nx*side,nz*side]});
       }
