@@ -7,7 +7,7 @@ import { mergeRoadTags, edgeLanes, turnLanes, turnKind } from "../src/lanes.js";
 import { isWall, wallProfile } from "../src/walls.js";
 import { buildPlatforms, stationStops, nearestRail, PLATFORM_HEIGHT } from "../src/platforms.js";
 import { Terrain } from "../src/terrain.js";
-import { applyElevation, surfaceHeight, isBridge } from "../src/elevation.js";
+import { applyElevation, surfaceHeight, isBridge, carvePortalThroats } from "../src/elevation.js";
 import { Network, canDrive, canWalk } from "../src/game/network.js";
 import { project, pointInPolygon } from "../src/geo.js";
 import { pushOut } from "../src/game/collide.js";
@@ -874,6 +874,35 @@ test("ENG14 approach from bonnet or boot, and dispatch after changing vehicles",
  assert.equal(dispatchNeeded([],Array(4).fill({}),3,false),false);
  assert.equal(dispatchNeeded([],Array(4).fill({}),3,true),true);
  assert.equal(dispatchNeeded([{},{}],Array(4).fill({}),3,true),false);
+});
+
+test("named railway tunnels have four grouped, aligned portals with continuous track",()=>{
+  assert.equal(world.railPortals.length,4);
+  for(const name of ["St David's Tunnel","Blackboy Tunnel"]){
+    const portals=world.railPortals.filter(p=>p.name===name);
+    assert.equal(portals.length,2);
+    for(const p of portals){
+      assert.equal(p.tracks.length,2);
+      assert.ok(p.half>3&&p.half<6);
+      assert.ok(Math.abs(Math.hypot(p.dx,p.dz)-1)<1e-6);
+      assert.ok(terrain.heightAt(p.x,p.z)<=p.y+.6,"portal mouth must not be buried");
+      for(const t of p.tracks){
+        assert.ok(Math.abs(t.grade)<.1);
+        assert.ok(terrain.heightAt(t.x,t.z)<=t.y+1,"track mouth must be clear");
+      }
+    }
+  }
+});
+test("portal excavation is local and preserves terrain above the buried tunnel",()=>{
+  const t={width:41,height:41,x0:-80,z0:-80,step:4,data:new Float32Array(41*41).fill(20)};
+  const p={x:0,z:0,y:10,dx:1,dz:0,ux:0,uz:-1,half:4.5,depth:7};
+  carvePortalThroats([p],t);
+  const at=(x,z)=>t.data[((z+80)/4)*41+(x+80)/4];
+  assert.ok(at(0,0)<10);
+  assert.ok(at(-4,0)<10);
+  assert.equal(at(-24,0),20);
+  assert.equal(at(0,24),20);
+  assert.equal(at(24,0),20);
 });
 
 test("Guildhall parking rows fit the actual building footprint and retain their floor",()=>{

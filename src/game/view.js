@@ -481,51 +481,40 @@ export class CityView {
         }
       }
     }
-    // Tunnel mouths cut into a hillside: a stone headwall with a dark arch.
-    // Ends of side-by-side tunnels within 6 m share one wider portal.
-    const mouths = [],
-      ends = [];
-    for (const f of world.features) {
-      if (f.kind !== "rail" || !f.heights || !isTunnel(f.tags)) continue;
-      for (const [end, next] of [
-        [0, 1],
-        [f.points.length - 1, f.points.length - 2],
-      ]) {
-        const [x, z] = f.points[end],
-          track = f.heights[end];
-        const dx = x - f.points[next][0],
-          dz = z - f.points[next][1],
-          l = Math.hypot(dx, dz) || 1;
-        // A mouth where the ground over the first 40 m of tunnel rises at
-        // least 3 m above the track: a hill (St David's Tunnel rises gently,
-        // only 1 m at 8 m in but 5 m at 40 m), not a road bridge mapped as a
-        // short tunnel over level ground.
-        let cover = -Infinity;
-        for (let d = 4; d <= 40; d += 4) cover = Math.max(cover, terrain.heightAt(x - (dx / l) * d, z - (dz / l) * d) - track);
-        if (cover < 3) continue;
-        ends.push({ x, z, track, dx: dx / l, dz: dz / l });
+    // Recessed railway bores: masonry surrounds, a short open track throat,
+    // and a dark back face below the hill rather than a black panel at the mouth.
+    const mouths=[],portalBrick=[],portalTrim=[];
+    for(const f of world.railPortals||[]){
+      const {x,z,y,dx,dz,ux,uz,half,depth}=f;
+      const spring=3.4,rise=1.65,wall=1.1;
+      const P=(side,h,d=0)=>[x+ux*side+dx*d,y+h,z+uz*side+dz*d];
+      const arch=(t,extra=0)=>[(half+extra)*Math.cos(t),spring+(rise+extra)*Math.sin(t)];
+      const n=16;
+      for(let i=0;i<n;i++){
+        const a=i*Math.PI/n,b=(i+1)*Math.PI/n;
+        const A=arch(a),B=arch(b),C=arch(b,.55),D=arch(a,.55);
+        quad(portalTrim,P(...A),P(...B),P(...C),P(...D));
+        quad(portalBrick,P(...D),P(...C),P(C[0],spring+rise+wall),P(D[0],spring+rise+wall));
+        // Inner barrel: the underside recedes into the hillside.
+        quad(portalBrick,P(...A),P(...B),P(B[0],B[1],-depth),P(A[0],A[1],-depth));
+        mouths.push(...P(0,spring,-depth),...P(A[0],A[1],-depth),...P(B[0],B[1],-depth));
       }
-    }
-    const used = new Set();
-    for (const e of ends) {
-      if (used.has(e)) continue;
-      const group = ends.filter((o) => !used.has(o) && Math.hypot(o.x - e.x, o.z - e.z) < 6);
-      group.forEach((o) => used.add(o));
-      const x = group.reduce((s, o) => s + o.x, 0) / group.length,
-        z = group.reduce((s, o) => s + o.z, 0) / group.length,
-        track = Math.min(...group.map((o) => o.track)),
-        { dx, dz } = e,
-        ux = dz,
-        uz = -dx,
-        spread = Math.max(...group.map((o) => Math.abs((o.x - x) * ux + (o.z - z) * uz))),
-        o = 2.4 + spread, // opening half-width
-        w = o + 2.2,
-        top = Math.max(track + 5.6, terrain.heightAt(x - dx * 8, z - dz * 8) + 0.6);
-      const P = (side, y, out = 0) => [x + ux * side + dx * out, y, z + uz * side + dz * out];
-      quad(out.walls, P(-w, track - 0.5), P(-o, track - 0.5), P(-o, top), P(-w, top));
-      quad(out.walls, P(o, track - 0.5), P(w, track - 0.5), P(w, top), P(o, top));
-      quad(out.walls, P(-o, track + 4.8), P(o, track + 4.8), P(o, top), P(-o, top));
-      quad(mouths, P(-o, track - 0.5, -0.3), P(o, track - 0.5, -0.3), P(o, track + 4.8, -0.3), P(-o, track + 4.8, -0.3));
+      for(const side of [-1,1]){
+        const a=side*half,b=side*(half+.55),c=side*(half+wall+1.2);
+        quad(portalTrim,P(a,-.35),P(b,-.35),P(b,spring),P(a,spring));
+        quad(portalBrick,P(b,-.35),P(c,-.35),P(c,spring+rise+wall),P(b,spring+rise+wall));
+        quad(portalBrick,P(a,-.35),P(a,spring),P(a,spring,-depth),P(a,-.35,-depth));
+        // Wing walls continue down the cutting rather than floating on grass.
+        const d=10,outer=side*(half+1.4);
+        quad(portalBrick,P(a,-.35),P(outer,-.35,d),P(outer,Math.max(.4,terrain.heightAt(x+ux*outer+dx*d,z+uz*outer+dz*d)-y),d),P(a,2.4));
+      }
+      quad(mouths,P(-half,-.35,-depth),P(half,-.35,-depth),P(half,spring,-depth),P(-half,spring,-depth));
+      // Individual track alignments retain their real mouth positions.
+      for(const t of f.tracks){
+        const q=(d,side)=>[t.x-t.dx*d+t.dz*side,t.y+t.grade*d+.05,t.z-t.dz*d-t.dx*side];
+        quad(out.rail,q(-9,-2.2),q(depth,-2.2),q(depth,2.2),q(-9,2.2));
+        out.railUv.push(0,0,(depth+9)/4,0,(depth+9)/4,1,0,0,(depth+9)/4,1,0,1);
+      }
     }
     // RD05C: original landmark superstructures, attached to the surveyed
     // deck rather than changing its height or traffic graph. References:
@@ -704,7 +693,9 @@ export class CityView {
           mesh(buffers[key][part],null,mat).castShadow=true;
         }
     mesh(out.walls, null, new THREE.MeshLambertMaterial({ color: 0x8a5442, side: THREE.DoubleSide })).castShadow = true;
-    mesh(mouths, null, new THREE.MeshBasicMaterial({ color: 0x0b0a09, side: THREE.DoubleSide }));
+    if(portalBrick.length)mesh(portalBrick,null,new THREE.MeshLambertMaterial({color:0x78665a,side:THREE.DoubleSide})).castShadow=true;
+    if(portalTrim.length)mesh(portalTrim,null,new THREE.MeshLambertMaterial({color:0xa99c88,side:THREE.DoubleSide})).castShadow=true;
+    if(mouths.length)mesh(mouths, null, new THREE.MeshBasicMaterial({ color: 0x0b0a09, side: THREE.DoubleSide }));
   }
   buildParkingSigns(){
     for(const s of parkingSigns(this.world.carParkRoads||[])){
