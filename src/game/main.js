@@ -273,8 +273,8 @@ async function init() {
 
 function setupEvents() {
   const ev = game.events;
-  ev.on("meleeHit",({target})=>game.police.crime(target.onFoot&&target.driver==="police"?1.2:.65));
-  ev.on("npcMeleeHit",()=>{game.effects.shake=Math.max(game.effects.shake,.12);game.combatAudio.play("fists",true);});
+  ev.on("meleeHit",({target,weapon})=>{game.police.crime(target.onFoot&&target.driver==="police"?1.2:.65);game.effects.shake=Math.max(game.effects.shake,weapon==="fists"?.12:.25);});
+  ev.on("npcMeleeHit",({weapon})=>{game.effects.shake=Math.max(game.effects.shake,.18);game.combatAudio.play(weapon||"fists",true);});
   ev.on("meleeSwing",({weapon,hit})=>game.combatAudio.play(weapon,hit));
   ev.on("weaponPickup",({id})=>{message("Picked up "+MELEE.find(w=>w.id===id).name,2);game.combatAudio.play("pickup");});
   ev.on("pedKilled", ({playerCaused}) => {

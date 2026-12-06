@@ -80,11 +80,13 @@ export class Effects {
     mesh.position.set(v.x+fx*v.spec.length*.32,v.y+v.spec.height*.9,v.z+fz*v.spec.length*.32);this.scene.add(mesh);
     this.items.push({mesh,age:0,life:1.05,v:[v.vx*.1,1.4,v.vz*.1],baseScale:.16,grow:.62,gravity:-.6});
   }
-  meleeImpact(x,y,z){
-    for(let i=0;i<5;i++){
-      const a=i*Math.PI*2/5,m=new THREE.Mesh(this.fireGeometry,new THREE.MeshBasicMaterial({color:0xffe6aa,transparent:true}));
+  meleeImpact(x,y,z,weapon="fists",heading=0){
+    if(this.items.length>160)return;
+    const count=weapon==="fists"?4:7;
+    for(let i=0;i<count;i++){
+      const a=heading+(i/(count-1)-.5)*2.4,m=new THREE.Mesh(this.fireGeometry,new THREE.MeshBasicMaterial({color:i%2?0xffe6aa:0xffffff,transparent:true}));
       m.position.set(x,y+1.55,z);m.scale.setScalar(.16);this.scene.add(m);
-      this.items.push({mesh:m,age:0,life:.18,v:[Math.cos(a)*2,0,Math.sin(a)*2],grow:-.2,baseScale:.18});
+      this.items.push({mesh:m,age:0,life:.13+i*.012,v:[Math.sin(a)*3,.4,-Math.cos(a)*3],grow:-.15,baseScale:.17});
     }
   }
   splash(x, y, z) {
