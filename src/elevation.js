@@ -114,6 +114,7 @@ export function applyElevation(world, terrain, elevation) {
   const roads = world.features.filter((f) => f.kind === "road" && f.heights);
   gradeRoadApproaches(roads, terrain);
   gradeGuildhallRamp(roads, terrain, decks);
+  world.carParkRoads = gradeGuildhallAccess(roads, terrain);
   world.terrain = terrain;
   world.surveyedBuildings = surveyed;
   world.bridges = world.features.filter(
@@ -126,7 +127,7 @@ export function applyElevation(world, terrain, elevation) {
   const parapets = new SpatialIndex(48);
   world.roadParapets = [];
   for (const f of [...world.bridges, ...world.roadApproaches]) {
-    if (f.kind !== "road") continue;
+    if (f.kind !== "road" || f.carParkInternal) continue;
     for (const segment of roadParapets(f, terrain)) {
       world.roadParapets.push(segment);
       parapets.add(segment);
@@ -147,7 +148,7 @@ export function gradeRoadApproaches(roads, terrain) {
     if (!nodes.has(k)) nodes.set(k, { h: terrain.heightAt(...p), links: [] });
     return nodes.get(k);
   };
-  const approaches = roads.filter((f) => !isBridge(f.tags) && !isTunnel(f.tags));
+  const approaches = roads.filter((f) => !isBridge(f.tags) && !isTunnel(f.tags) && !GUILDHALL_ACCESS_IDS.has(f.osmId));
   // Do not propagate an elevated car-park deck onto the public street network.
   const bridges = roads.filter((f) => isBridge(f.tags) && !isGuildhallRamp(f));
   for (const f of approaches)
@@ -234,9 +235,73 @@ export function gradeGuildhallRamp(roads, terrain, decks) {
   }
 }
 
+// The bundled OSM snapshot explicitly connects three parking loops by
+// short service roads. Their internal elevations are estimates, not DSM
+// roof heights. Keep all endpoints identical at the shared mapped nodes.
+const GUILDHALL_LEVELS = ["way/191449761", "way/1303736883", "way/1303736881"];
+const GUILDHALL_LINKS = ["way/1303736884", "way/1303736882", "way/1303736880"];
+const GUILDHALL_ENTRY = "way/64880057";
+const GUILDHALL_ACCESS_IDS = new Set([...GUILDHALL_LEVELS,...GUILDHALL_LINKS,GUILDHALL_ENTRY,"way/1303736878"]);
+const GUILDHALL_BUILDINGS = new Set(["way/7972912","way/522644781","way/1303738410"]);
+export function gradeGuildhallAccess(roads, terrain) {
+  const byId = new Map(roads.map(f => [f.osmId,f]));
+  const a = byId.get("way/191449774"), b = byId.get("way/1303736885");
+  if (!a?.carParkRamp || !b?.carParkRamp ||
+      ![...GUILDHALL_LEVELS,...GUILDHALL_LINKS,GUILDHALL_ENTRY].every(id => byId.has(id))) return [];
+  const first = b.heights.at(-1), levels = [first,first+2.6,first+5.2];
+  const result = [a,b];
+  const set = (id,start,end,internal=true) => {
+    const f = byId.get(id);
+    if (!f) return;
+    const d = cumulative(f.points), total = d.at(-1) || 1;
+    f.heights = d.map(s => start+(end-start)*s/total);
+    f.base = Math.min(...f.heights);
+    f.cumulative = d;
+    f.carParkInternal = internal;
+    f.carParkAccess = true;
+    f.raisedApproach = true;
+    result.push(f);
+  };
+  const entry = byId.get(GUILDHALL_ENTRY);
+  set(GUILDHALL_ENTRY,terrain.heightAt(...entry.points[0]),a.heights[0],false);
+  // Link 6884 runs into level 1; 6882 climbs from 1 to 2; 6880 from 2 to 3.
+  set(GUILDHALL_LINKS[0],first,first);
+  set(GUILDHALL_LINKS[1],levels[0],levels[1]);
+  set(GUILDHALL_LINKS[2],levels[1],levels[2]);
+  GUILDHALL_LEVELS.forEach((id,i)=>set(id,levels[i],levels[i]));
+  set("way/1303736878",levels[2],levels[2]);
+  return result;
+}
+
+// Select the nearest reachable parking surface, rather than the highest
+// overlapping deck. A street underneath cannot snap up to a parking floor.
+export function carParkSurfaceAt(world,x,z,y=null,margin=0) {
+  let best=null, score=Infinity;
+  for (const f of world.carParkRoads || []) {
+    const half=roadDeckHalfWidth(f)+margin;
+    for(let i=1;i<f.points.length;i++){
+      const a=f.points[i-1],b=f.points[i],dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz;
+      if(!l2)continue;
+      const raw=((x-a[0])*dx+(z-a[1])*dz)/l2;
+      if((i===1&&raw<-.01/Math.sqrt(l2))||(i===f.points.length-1&&raw>1+.01/Math.sqrt(l2)))continue;
+      const t=Math.max(0,Math.min(1,raw)),d=Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);
+      if(d>half)continue;
+      const h=f.heights[i-1]+(f.heights[i]-f.heights[i-1])*t;
+      if(y!==null&&Math.abs(h-y)>1.25)continue;
+      const s=y===null?d:Math.abs(h-y)*4+d;
+      if(s<score){score=s;best=h;}
+    }
+  }
+  return best;
+}
+export function carParkPassage(world,building,x,z,y,r=0){
+  return GUILDHALL_BUILDINGS.has(building.osmId)&&y!==null&&
+    carParkSurfaceAt(world,x,z,y,Math.min(r,.5))!==null;
+}
+
 // Keep the collision surface as wide as the visible road deck, including pavements.
 export function roadDeckHalfWidth(f) {
-  if (isGuildhallRamp(f)) return f.width / 2 + 0.25; // no invented pavement
+  if (isGuildhallRamp(f) || f.carParkAccess) return f.width / 2 + 0.25; // no invented pavement
   return f.width / 2 + (f.tags.highway?.match(/foot|path|cycle|steps/) ? 0.3 : 1.6);
 }
 
@@ -501,8 +566,11 @@ class MaxHeap {
 // a bridge deck if one is underneath and within reach, otherwise the ground.
 export function surfaceHeight(world, x, z, y = null) {
   const ground = world.terrain.heightAt(x, z);
+  const parking = carParkSurfaceAt(world,x,z,y);
+  if (parking !== null && (y !== null || parking > ground)) return parking;
   let best = ground;
   for (const f of world.bridgesNear?.(x, z) || []) {
+    if (world.carParkRoads?.includes(f)) continue;
     const half = f.kind === "rail" ? 2.8 : roadDeckHalfWidth(f);
     let nearest = Infinity, level = null;
     for (let i = 1; i < f.points.length; i++) {
