@@ -125,6 +125,7 @@ export class Vehicle {
           this.vz *= 0.8;
         }
       }
+      if (!this.sinking) this.y = surfaceHeight(world, this.x, this.z, this.y);
     }
     if (impact > 4) {
       this.damage(impact * (impact > 12 ? 3 : 1.4));
@@ -182,7 +183,7 @@ export class Traffic {
     this.game = game;
     this.net = network;
     this.cars = [];
-    this.target = 34;
+    this.target = 76;
     this.timer = 0;
     this.lanes = new Map();
   }
@@ -237,6 +238,8 @@ export class Traffic {
     car.speed = 0;
     const p = this.pose(car);
     car.place(p.x, p.z, p.heading);
+    car.y = p.y;
+    car.sync(0);
     this.cars.push(car);
     this.game.vehicles.push(car);
     return car;
@@ -252,16 +255,16 @@ export class Traffic {
     if (this.timer <= 0) {
       this.timer = 0.4;
       for (const car of [...this.cars])
-        if (car.driver !== "player" && Math.hypot(car.x - focus[0], car.z - focus[1]) > 460) this.remove(car);
-      let attempts = 6;
+        if (car.driver !== "player" && Math.hypot(car.x - focus[0], car.z - focus[1]) > 340) this.remove(car);
+      let attempts = 14;
       while (this.cars.filter((c) => c.driver === "ai").length < this.target && attempts-- > 0) {
         const a = Math.random() * Math.PI * 2,
-          d = 170 + Math.random() * 230;
+          d = 80 + Math.random() * 200;
         const hit = this.net.closest(focus[0] + Math.cos(a) * d, focus[1] + Math.sin(a) * d, 60, (e) => e.length > 12 && !e.busOnly);
         if (!hit) continue;
         const pos = this.net.at(hit.edge, hit.s);
-        if (Math.hypot(pos.x - focus[0], pos.z - focus[1]) < 140) continue;
-        if (this.cars.some((c) => Math.hypot(c.x - pos.x, c.z - pos.z) < 12)) continue;
+        if (Math.hypot(pos.x - focus[0], pos.z - focus[1]) < 65) continue;
+        if (this.game.vehicles.some((c) => Math.abs(c.y - pos.y) < 2 && Math.hypot(c.x - pos.x, c.z - pos.z) < 12)) continue;
         this.spawn(hit.edge, hit.s);
       }
     }

@@ -383,6 +383,7 @@ function step(dt) {
   for (const v of game.vehicles)
     if (!v.driver && (Math.abs(v.vx) + Math.abs(v.vz) > 0.05 || v.sinking)) v.drive({ throttle: 0, steer: 0, handbrake: true }, dt);
   collisions(dt);
+  player.resolveCars();
   game.missions.update(dt);
   game.effects.update(dt);
   if (player.health <= 0) respawn("WASTED", -Math.min(game.cash, 200));
@@ -409,7 +410,7 @@ function collisions(dt) {
   const physical = game.vehicles.filter((v) => v.driver === "player" || v.driver === "police" || (!v.driver && v.speed));
   for (const a of physical)
     for (const b of game.vehicles) {
-      if (a === b || Math.abs(a.x - b.x) > 14 || Math.abs(a.z - b.z) > 14) continue;
+      if (a === b || Math.abs(a.y - b.y) > 2 || Math.abs(a.x - b.x) > 14 || Math.abs(a.z - b.z) > 14) continue;
       for (const [ax, az] of a.circles())
         for (const [bx, bz] of b.circles()) {
           const dx = ax - bx,
@@ -449,7 +450,7 @@ function collisions(dt) {
   for (const v of physical) {
     if (Math.abs(v.speed) < 3) continue;
     for (const p of [...game.peds.near(v.x, v.z, 6)]) {
-      if (v.circles().some(([cx, cz]) => Math.hypot(p.x - cx, p.z - cz) < v.radius + 0.35)) {
+      if (Math.abs(v.y - p.y) < 1.8 && v.circles().some(([cx, cz]) => Math.hypot(p.x - cx, p.z - cz) < v.radius + 0.35)) {
         if (v.driver === "player") game.peds.kill(p, v.vx, v.vz);
         else p.panic = 2;
       }

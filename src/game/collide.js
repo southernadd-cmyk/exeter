@@ -1,5 +1,5 @@
 import { pointInPolygon, lineDistanceSq } from "../geo.js";
-import { isTunnel } from "../elevation.js";
+import { isTunnel, surfaceHeight } from "../elevation.js";
 
 const BLOCKING_BARRIERS = new Set(["wall", "city_wall", "retaining_wall", "fence", "hedge", "guard_rail", "cable_barrier"]);
 
@@ -95,7 +95,7 @@ export function pushOut(world, x, z, r, { water = false, y = null } = {}) {
       pz += (dz / d) * (rr - d);
       hit = f;
     } else if (water && f.kind === "water") {
-      if (y !== null && world.terrain && y > world.terrain.heightAt(x, z) + 1) continue;
+      if (y !== null && world.terrain && surfaceHeight(world, x, z, y) > world.terrain.heightAt(x, z) + 0.3) continue;
       const inside = pointInPolygon(x, z, f.points);
       const { point, distance } = closestOnRings(x, z, f.points);
       if (!point || (!inside && distance >= r)) continue;
@@ -128,4 +128,27 @@ export function inWater(world, x, z) {
   for (const f of world.solid.query([x - 0.5, z - 0.5, x + 0.5, z + 0.5]))
     if (f.kind === "water" && pointInPolygon(x, z, f.points)) return true;
   return false;
+}
+
+// Circle against the oriented body of a car, including its corners.
+// Separate on the nearest face when already inside, including exact centre.
+export function pushOutVehicles(vehicles, x, z, y, radius, ignore = null) {
+  for (let pass = 0; pass < 3; pass++)
+    for (const v of vehicles) {
+      if (v === ignore || v.sinking > 1 || Math.abs(v.y - y) > 1.8) continue;
+      if (Math.hypot(x - v.x, z - v.z) > v.spec.length / 2 + v.spec.width / 2 + radius) continue;
+      const fx = Math.sin(v.heading), fz = -Math.cos(v.heading), rx = -fz, rz = fx;
+      const dx = x - v.x, dz = z - v.z;
+      let u = dx * rx + dz * rz, w = dx * fx + dz * fz;
+      const a = v.spec.width / 2, b = v.spec.length / 2;
+      const cu = Math.max(-a, Math.min(a, u)), cw = Math.max(-b, Math.min(b, w));
+      const du = u - cu, dw = w - cw, d = Math.hypot(du, dw);
+      if (d >= radius) continue;
+      if (d > 1e-8) {
+        u = cu + du * radius / d; w = cw + dw * radius / d;
+      } else if (a - Math.abs(u) < b - Math.abs(w)) u = (Math.sign(u) || 1) * (a + radius);
+      else w = (Math.sign(w) || 1) * (b + radius);
+      x = v.x + u * rx + w * fx; z = v.z + u * rz + w * fz;
+    }
+  return { x, z };
 }
