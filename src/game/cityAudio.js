@@ -71,8 +71,9 @@ export class CityAudio extends CombatAudio{
   }
   param(param,value,tau=.07){if(param&&Number.isFinite(value))param.setTargetAtTime(value,this.ctx.currentTime,tau);}
   enable(active){
-    this.active=!!active&&!this.muted;
-    if(this.ready)this.param(this.master.gain,this.active?.65:0,.025);
+    const next=!!active&&!this.muted;
+    if(this.active!==next&&this.ready)this.param(this.master.gain,next?.65:0,.025);
+    this.active=next;
   }
   pan(source,listener){return clamp((source.x-listener.x)/35,-1,1);}
   tick(dt,game,active){
