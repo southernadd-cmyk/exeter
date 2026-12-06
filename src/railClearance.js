@@ -89,3 +89,32 @@ export function subtractRailClearance(triangles,volumes,base){
   }
   return pieces.flatMap(poly=>poly.slice(1,-1).map((p,i)=>[poly[0],p,poly[i+2]]));
 }
+
+
+// A bridge support is a vertical square prism. Compare its circumscribed
+// radius to the mapped track envelope, and require a vertical overlap.
+// A road above a tunnel does not conflict unless its support reaches the bore.
+export function railSupportConflict(world,x,z,bottom,top,halfWidth=.9){
+  const reach=halfWidth*Math.SQRT2+2.1;
+  // The general world index is clipped at the map boundary, even for
+  // railway ways extending beyond it. The complete rail list is small.
+  const candidates=world.railSupportRails ?? world.features?.filter(f=>f.kind==="rail") ?? world.index.query([x-reach,z-reach,x+reach,z+reach]);
+  for(const rail of candidates){
+    if(rail.kind!=="rail"||rail.polygon||!rail.heights)continue;
+    const b=rail.bounds;
+    if(b&&(b[0]>x+reach||b[2]<x-reach||b[1]>z+reach||b[3]<z-reach))continue;
+    for(let i=1;i<rail.points.length;i++){
+      const a=rail.points[i-1],b=rail.points[i],ha=rail.heights[i-1],hb=rail.heights[i];
+      if(!Number.isFinite(ha)||!Number.isFinite(hb))continue;
+      if(segmentDistanceSq(x,z,a,b)>reach*reach)continue;
+      const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(len<.01)continue;
+      const along=((x-a[0])*dx+(z-a[1])*dz)/len;
+      const t0=Math.max(0,Math.min(1,(along-reach)/len));
+      const t1=Math.max(0,Math.min(1,(along+reach)/len));
+      const h0=ha+(hb-ha)*t0,h1=ha+(hb-ha)*t1;
+      if(top>=Math.min(h0,h1)-.35&&bottom<=Math.max(h0,h1)+4.8)return true;
+    }
+  }
+  return false;
+}
