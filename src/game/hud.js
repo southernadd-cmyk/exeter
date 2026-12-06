@@ -85,7 +85,25 @@ export class MapImage {
   }
 }
 
-export function drawMinimap(ctx, map, player, size, { target = null, heading = 0, vehicles = [], trains = [], police = [] } = {}) {
+export function drawRoute(ctx, route, toScreen) {
+  if (!route || route.length < 2) return;
+  ctx.save();
+  ctx.beginPath();
+  route.forEach(([x,z],i) => {
+    const p=toScreen(x,z);
+    if(i) ctx.lineTo(...p); else ctx.moveTo(...p);
+  });
+  ctx.lineJoin = ctx.lineCap = "round";
+  ctx.strokeStyle = "#4b3900";
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.strokeStyle = "#ffdf24";
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawMinimap(ctx, map, player, size, { target = null, route = [], heading = 0, vehicles = [], trains = [], police = [] } = {}) {
   const [px, , pz] = player;
   const zoom = 1.1; // canvas px per map px
   ctx.save();
@@ -100,6 +118,7 @@ export function drawMinimap(ctx, map, player, size, { target = null, heading = 0
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(map.canvas, mx - size / 2 / zoom, mz - size / 2 / zoom, size / zoom, size / zoom, 0, 0, size, size);
   const toScreen = (x, z) => [size / 2 + (x - px) * map.scale * zoom, size / 2 + (z - pz) * map.scale * zoom];
+  drawRoute(ctx, route, toScreen);
   for (const t of trains)
     for (const b of t.boxes || []) {
       const [sx, sz] = toScreen(b.x, b.z);
