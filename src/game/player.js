@@ -2,6 +2,7 @@ import { personSprite, setPedFrame, gaitFrame, gaitState, PLAYER_LOOK } from "./
 import { pushOut, inWater, pushOutVehicles } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 import { wrap } from "./vehicles.js";
+import { MeleeState,meleeTarget } from "./melee.js";
 import { ACCESS_SPEED, accessPoint, approachPath, bodyDistance, accessTimeline } from "./vehicleAccess.js";
 
 // On foot: turning rate (rad/s) and walking-backwards speed (m/s).
@@ -23,6 +24,7 @@ export class Player {
     this.phase = 0;
     this.dead = 0;
     this.access=null;
+    this.melee=new MeleeState();
   }
   get position() {
     return this.vehicle ? [this.vehicle.x, this.vehicle.y, this.vehicle.z] : [this.x, this.y, this.z];
@@ -72,7 +74,7 @@ export class Player {
       this.x=r.x;this.z=r.z;this.y=v.y;this.heading=v.heading;
       v.driver=null;v.ai=null;v.vx*=.3;v.vz*=.3;
     }
-    this.vehicle=null;this.mesh.visible=true;setPedFrame(this.mesh,0);
+    this.vehicle=null;this.melee.cancel();this.mesh.visible=true;setPedFrame(this.mesh,0);
     this.mesh.position.set(this.x,this.y,this.z);
   }
   cancelAccess(){
@@ -132,6 +134,7 @@ export class Player {
   }
   update(input, dt) {
     const world = this.game.world;
+    if(this.access||this.vehicle)this.melee.cancel();
     if(this.access){this.updateAccess(dt);return;}
     if (this.vehicle) {
       const v = this.vehicle;
@@ -151,6 +154,7 @@ export class Player {
     // On foot. Keys: left and right turn on the spot, up walks the way you
     // face, down steps backwards; Shift runs. The touch stick moves
     // screen-relative.
+    if(input.weaponCycle)this.melee.cycle(input.weaponCycle);
     let mx = 0,
       mz = 0,
       back = false;
@@ -170,7 +174,7 @@ export class Player {
     if (l > 0) {
       mx /= l;
       mz /= l;
-      const speed = back ? BACK : input.run ? 7 : 3.2;
+      const speed = this.melee.swing?1.4:back ? BACK : input.run ? 7 : 3.2;
       const slope = world.terrain.slope(this.x, this.z, mx, mz);
       const s = speed * (1 - Math.max(0, slope) * 1.5);
       const r = pushOut(world, this.x + mx * s * dt, this.z + mz * s * dt, 0.35, { water: true, y: this.y });
@@ -187,9 +191,29 @@ export class Player {
     if (inWater(world, this.x, this.z) && this.y < world.terrain.heightAt(this.x, this.z) + 0.5) this.hurt(dt * 20);
     const moved=Math.hypot(this.x-oldX,this.z-oldZ);
     this.phase+=back?-moved:moved;
-    setPedFrame(this.mesh,gaitFrame(this.phase,gaitState(moved,dt)));
+    this.melee.update(dt,input.attack,weapon=>this.strike(weapon));
+    setPedFrame(this.mesh,this.melee.frame??gaitFrame(this.phase,gaitState(moved,dt)));
     this.mesh.position.set(this.x,this.y,this.z);
     this.mesh.rotation.set(0, -this.heading, 0);
+  }
+  strike(weapon){
+    const game=this.game;
+    const target=meleeTarget(this,game.peds.list,weapon,(a,b)=>{
+      const d=Math.hypot(a.x-b.x,a.z-b.z),n=Math.ceil(d/.25);
+      for(let i=1;i<n;i++){
+        const f=i/n,x=a.x+(b.x-a.x)*f,z=a.z+(b.z-a.z)*f;
+        if(pushOut(game.world,x,z,.12,{y:a.y}).hit)return true;
+        const r=pushOutVehicles(game.vehicles,x,z,a.y,.12);
+        if(Math.hypot(r.x-x,r.z-z)>.03)return true;
+      }
+      return false;
+    });
+    if(target){
+      game.peds.hit(target,weapon.damage,this);
+      game.effects.meleeImpact(target.x,target.y,target.z);
+      game.events.emit("meleeHit",{weapon:weapon.id,target});
+    }
+    game.events.emit("meleeSwing",{weapon:weapon.id,hit:!!target});
   }
   resolveCars() {
     if (this.vehicle || this.access?.stage==="door") return;

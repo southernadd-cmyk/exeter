@@ -11,7 +11,7 @@
   </head>
   <body>
     <main id="app">
-      <canvas id="city" tabindex="0" aria-label="Exeter. WASD or arrows to move or drive, F to get in or out of a car, Space handbrake, M map, Escape pause."></canvas>
+      <canvas id="city" tabindex="0" aria-label="Exeter. WASD or arrows to move or drive, F to get in or out of a car, Space attack or handbrake, Z/X select melee weapon, M map, Escape pause."></canvas>
 
       <div id="hud">
         <div class="hud-place">
@@ -24,6 +24,7 @@
           <div id="cash">£0</div>
           <div id="stars" aria-label="Wanted level">☆☆☆☆</div>
           <div id="wantedState" hidden></div>
+          <div id="weaponHud">FISTS</div>
           <div class="bar"><div id="health"></div></div>
         </div>
         <div id="mission" hidden>
@@ -44,7 +45,8 @@
           <div id="stick"><div id="stickKnob"></div></div>
           <div class="touch-buttons">
             <button data-key="KeyF">IN/OUT</button>
-            <button data-key="Space">BRAKE</button>
+            <button id="attackTouch" data-key="Space">ATTACK</button>
+            <button id="weaponTouch" data-key="KeyX">WEAPON</button>
             <button data-key="KeyM">MAP</button>
             <button id="talkTouch" data-key="KeyE" hidden>TALK</button>
           </div>
@@ -70,7 +72,8 @@
           <dt>WASD / arrows</dt><dd>Walk · drive</dd>
           <dt>Shift</dt><dd>Run</dd>
           <dt>F / Enter</dt><dd>Get in or steal a car · get out</dd>
-          <dt>Space</dt><dd>Handbrake</dd>
+          <dt>Space</dt><dd>Attack on foot · handbrake in car</dd>
+          <dt>Z / X</dt><dd>Previous / next melee weapon</dd>
           <dt>E</dt><dd>Talk to mission contact</dd>
           <dt>M</dt><dd>City map</dd>
           <dt>Esc</dt><dd>Pause</dd>
@@ -78,7 +81,8 @@
         <dl class="controls touch-only">
           <dt>Stick</dt><dd>Walk · drive (up to go, down to brake)</dd>
           <dt>IN/OUT</dt><dd>Get in or steal a car · get out</dd>
-          <dt>BRAKE</dt><dd>Handbrake</dd>
+          <dt>ATTACK / BRAKE</dt><dd>Melee attack · handbrake in car</dd>
+          <dt>WEAPON</dt><dd>Cycle melee weapon</dd>
           <dt>TALK</dt><dd>Talk to mission contact</dd>
           <dt>MAP</dt><dd>City map</dd>
           <dt>II</dt><dd>Pause</dd>

@@ -20,6 +20,8 @@ export const CONTACT_LOOKS={
 };
 export const PED_FRAMES=9; // crowd: idle, four walk poses, four run poses
 export const ACCESS_FRAMES=3; // reach, lean, climb
+export const MELEE_FRAMES=9; // wind-up, contact, recovery for each weapon
+export const KNOCKED_FRAME=21;
 export function gaitFrame(distance,state){
   if(state==="idle")return 0;
   const cycle=state==="run"?2.15:1.25;
@@ -35,7 +37,7 @@ export function drawPed(ctx,look,frame){
   const rect=(c,x,y,a,b)=>{ctx.fillStyle=c;ctx.fillRect(x,y,a,b);};
   const black="#24232a",shoe="#1a1b23";
   ctx.clearRect(0,0,w,h);
-  const run=frame>=5;
+  const run=frame>=5&&frame<9;
   const pose=frame===0?0:[2,0,-2,0][(frame-1)%4]*(run?2:1);
   const reach=run?2:0;
   const passing=frame!==0 && ((frame-1)%4===1 || (frame-1)%4===3);
@@ -69,7 +71,7 @@ export function drawPed(ctx,look,frame){
   rect(look.skin,10,3,1,1);
   // Nose/front highlight gives the rotating sprite a readable direction.
   rect(look.skin,7,2,2,2);rect(look.shade,7,2,1,1);
-  if(frame>=9){
+  if(frame>=9&&frame<12){
     // Side-reaching hand and a tucked/crouched silhouette for climbing.
     ctx.clearRect(0,0,w,h);
     const crouch=frame-9;
@@ -81,6 +83,30 @@ export function drawPed(ctx,look,frame){
     rect(look.hair,5,4+crouch,5,3);
     rect(black,7,1+crouch,4,4);rect(look.skin,8,1+crouch,2,3);
     rect(look.dark,3,8+crouch,2,4);
+  }
+  if(frame>=12&&frame<21){
+    const weapon=Math.floor((frame-12)/3),pose=(frame-12)%3;
+    ctx.clearRect(0,0,w,h);
+    // Feet planted, shoulders turned, then the striking arm extends north.
+    rect(black,4,12,4,6);rect(look.trousers,5,13,2,3);rect(shoe,4,16,4,2);
+    rect(black,9,12,4,5);rect(look.trousers,10,13,2,2);rect(shoe,9,15,4,2);
+    rect(black,4,6,8,8);rect(look.shirt,5,7,6,6);rect(look.light,5,7,5,1);
+    rect(black,2,6,4,6);rect(look.dark,3,7,2,4);rect(look.skin,3,6,2,2);
+    const armX=pose===0?12:pose===1?10:11,armY=pose===0?8:pose===1?2:5;
+    rect(black,armX-1,armY,4,7);rect(look.dark,armX,armY+1,2,5);rect(look.skin,armX,armY,2,2);
+    rect(black,5,3,6,6);rect(look.skin,6,3,4,5);rect(look.hair,5,4,6,3);
+    if(weapon){
+      const colour=weapon===1?"#ac7950":"#8d9bab",edge=weapon===1?"#56371f":"#454b56";
+      if(pose===0){rect(edge,13,2,2,8);rect(colour,13,2,1,7);}
+      else if(pose===1){rect(edge,10,0,6,2);rect(colour,10,0,5,1);}
+      else {rect(edge,12,1,2,7);rect(colour,12,1,1,6);}
+      if(weapon===2)rect(edge,pose===1?15:12,pose===1?1:0,2,2);
+    }
+  }else if(frame===KNOCKED_FRAME){
+    ctx.clearRect(0,0,w,h);
+    rect(black,1,7,14,6);rect(look.trousers,2,8,5,4);rect(look.shirt,7,8,4,4);
+    rect(look.skin,11,8,3,4);rect(look.hair,13,8,2,4);rect(shoe,1,7,2,6);
+    rect(look.dark,8,5,4,3);rect(look.skin,11,5,2,2);
   }
   return {width:w,height:h};
 }
@@ -97,7 +123,7 @@ const banks=new WeakMap();
 function framesFor(look){
   if(!banks.has(look)){
     const frames=[];
-    for(let i=0;i<PED_FRAMES+ACCESS_FRAMES;i++){
+    for(let i=0;i<PED_FRAMES+ACCESS_FRAMES+MELEE_FRAMES+1;i++){
       const canvas=document.createElement("canvas");canvas.width=16;canvas.height=20;
       drawPed(canvas.getContext("2d"),look,i);
       const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;
@@ -126,8 +152,8 @@ export function setPedFrame(mesh,frame){
 // combinations, not the number of pedestrians. Empty batches are invisible.
 export class PedSpriteCrowd {
   constructor(scene,max){
-    this.batches=PED_LOOKS.map(look=>Array.from({length:PED_FRAMES},(_,frame)=>{
-      const mesh=new THREE.InstancedMesh(pedGeometry(),pedMaterial(look,frame),max);
+    this.batches=PED_LOOKS.map(look=>Array.from({length:PED_FRAMES+1},(_,frame)=>{
+      const mesh=new THREE.InstancedMesh(pedGeometry(),pedMaterial(look,frame===PED_FRAMES?KNOCKED_FRAME:frame),max);
       mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;
       mesh.castShadow=true;mesh.receiveShadow=true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -139,7 +165,7 @@ export class PedSpriteCrowd {
     for(const row of this.batches)for(const mesh of row){mesh.count=0;mesh.visible=false;}
     const d=this.dummy;
     for(const p of list.slice(0,this.max)){
-      const mesh=this.batches[p.look][gaitFrame(p.phase,p.gait)];
+      const mesh=this.batches[p.look][p.knocked>0?PED_FRAMES:gaitFrame(p.phase,p.gait)];
       d.position.set(p.x,p.y,p.z);d.rotation.set(0,-p.heading,0);
       d.updateMatrix();mesh.setMatrixAt(mesh.count++,d.matrix);mesh.visible=true;
     }

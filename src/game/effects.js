@@ -65,6 +65,13 @@ export class Effects {
     this.scene.add(light);
     this.items.push({ mesh: light, age: 0, life: 0.6, light: true });
   }
+  meleeImpact(x,y,z){
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*2/5,m=new THREE.Mesh(this.fireGeometry,new THREE.MeshBasicMaterial({color:0xffe6aa,transparent:true}));
+      m.position.set(x,y+1.55,z);m.scale.setScalar(.16);this.scene.add(m);
+      this.items.push({mesh:m,age:0,life:.18,v:[Math.cos(a)*2,0,Math.sin(a)*2],grow:-.2,baseScale:.18});
+    }
+  }
   splash(x, y, z) {
     for (let i = 0; i < 10; i++) {
       const m = new THREE.Mesh(this.fireGeometry, new THREE.MeshBasicMaterial({ color: 0xcfe8f0, transparent: true }));
@@ -86,7 +93,7 @@ export class Effects {
         it.mesh.position.y += it.v[1] * dt;
         it.mesh.position.z += it.v[2] * dt;
         it.v[1] -= 6 * dt;
-        it.mesh.scale.setScalar(0.4 + it.grow * k);
+        it.mesh.scale.setScalar(Math.max(.04,(it.baseScale??.4) + it.grow * k));
         it.mesh.material.opacity = 1 - k;
       }
     }

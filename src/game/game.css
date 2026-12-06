@@ -457,3 +457,5 @@ html:not(.touch) .touch-only,
 #wantedState{font-size:10px;font-weight:800;letter-spacing:.07em;color:#ffe096;margin-top:2px;text-align:right}#wantedState.arrest{color:#ff6969}#wantedState[hidden]{display:none}
 
 #missionProgress{font:700 10px monospace;letter-spacing:.08em;color:#ffdf24;margin-bottom:3px}#missionProgress[hidden]{display:none}#briefStages{font:13px/1.4 system-ui;padding-left:20px;margin:8px 0 16px;color:#ddd}#briefStages li{margin:4px 0}
+
+#weaponHud{font:700 11px monospace;letter-spacing:.05em;color:#ffdf24;margin:4px 0;text-align:right}#weaponHud[hidden],#weaponTouch[hidden]{display:none!important}
