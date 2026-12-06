@@ -82,3 +82,16 @@ References:
 - Corn Exchange: https://www.gethinthomas.blog/post/exeter-photo-walk-5
 
 Live visual checks and the detailed street-by-street roof and tenant survey remain outstanding. No navigation, terrain, collision or gameplay changes.
+
+## Pass 07 — Sidwell Street
+
+Four mapped outlines receive individual models: John Lewis (way/1024956472, retail outline at Paris Street/Sidwell Street corner), St Sidwell’s Point (way/923930861), Sidwell Street Methodist Church (way/83891471, church outline), and the adjacent retail block (way/39537875). John Lewis uses pale cladding, glazing and vertical mullions along its existing curved perimeter; St Sidwell’s Point uses broad dark-blue glazing bands and pale panels. The Methodist chapel uses an approximate arched frontage. The adjacent retail block retains mapped shop signs and uses illustrative upper windows; no new tenant names are assigned.
+
+References (not bundled):
+- https://www.howells.uk/projects/john-lewis-exeter
+- https://www.geograph.org.uk/photo/3840142
+- https://www.swegon.com/uk/references-and-insights/references/other-properties/st-sidwells-point-leisure-centre/
+- https://historicengland.org.uk/listing/the-list/list-entry/1224385
+- https://sidwellstreetmethodist.org.uk/about-us/tour-of-the-church/
+
+The shop outline is not a surveyed multipart model; separate tower and lower entrance heights remain to be resolved. Signage and repeated glazing are stylised. St Sidwell’s former parish church/community centre is distinct from the Methodist chapel and is not reconstructed here because its exact outline has not been established. Full shop-by-shop survey and live visual checks remain outstanding. Existing footprint, surveyed height inputs, terrain and collisions are unchanged.
