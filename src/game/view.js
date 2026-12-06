@@ -8,6 +8,7 @@ import { inWater } from "./collide.js";
 import { landmarkParts, cathedralGeometries } from "../landmarks.js";
 import { propGeometries } from "../details.js";
 import { buildingGeometries } from "../buildings.js";
+import {retailAtlas,retailGeometries} from "../retail.js";
 import {namedLandmarkGeometries,landmarkTexture,LANDMARK_COLOURS} from "../landmarkModels.js";
 import {architectureFacade,architecturalRoof,awningTexture,TYPE_PALETTES} from "../architectureArt.js";
 import { groundTile } from "./ground.js";
@@ -106,6 +107,7 @@ export class CityView {
       this.materials.set("lm-dark-"+key,new THREE.MeshLambertMaterial({color:colours[3]}));
     }
     this.materials.set("lm-green",new THREE.MeshLambertMaterial({color:0x62958b}));
+    retailAtlas(world.retailUnits||[]).forEach((map,i)=>this.materials.set("retail-atlas-"+i,new THREE.MeshLambertMaterial({map,side:THREE.DoubleSide})));
     this.materials.set("arch-stone",new THREE.MeshLambertMaterial({color:0xc5b79d}));
     this.materials.set(
       "canopy",
@@ -129,7 +131,7 @@ export class CityView {
     this.treeGeometries = Array.from({ length: 4 }, (_, i) => canopyGeometry(i));
     this.treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true,flatShading:true });
     this.occlusionUniforms={exeterSubject:{value:new THREE.Vector3()},exeterCamera:{value:new THREE.Vector3()},exeterRadius:{value:0}};
-    for(const [key,material] of this.materials)if(/^(slate|red|flat|lead|wall-|arch-|lm-|canopy|chimney|equipment|cathedral)/.test(key))applyOcclusionMaterial(material,this.occlusionUniforms);
+    for(const [key,material] of this.materials)if(/^(slate|red|flat|lead|wall-|arch-|lm-|retail-|canopy|chimney|equipment|cathedral)/.test(key))applyOcclusionMaterial(material,this.occlusionUniforms);
     applyOcclusionMaterial(this.treeMaterial,this.occlusionUniforms);
     applyOcclusionMaterial(this.edgeMaterial,this.occlusionUniforms);
     this.chunks = new Map();
@@ -631,6 +633,7 @@ export class CityView {
         continue;
       }
       const b = namedLandmarkGeometries(f,this.world)||buildingGeometries(f,this.world);
+      if(f.retailUnits?.length&&!b.model)b.parts.push(...retailGeometries(f,this.world,b.style));
       // Canopies (platform roofs, petrol stations) are a raised roof only.
       const canopy = f.tags.building === "roof";
       for (const { material, geometry } of b.parts) {

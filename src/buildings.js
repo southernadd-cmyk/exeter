@@ -248,7 +248,7 @@ export function buildingGeometries(feature,world=null) {
   ];
   // Small street-facing architectural overhangs read from directly above.
   // These are visual estimates, not new collision geometry.
-  if(front>=0&&["shop","pub"].includes(type)&&profile.base>2.8){
+  if(front>=0&&["shop","pub"].includes(type)&&profile.base>2.8&&!feature.retailUnits?.length){
     const a=rings[0][front],b=rings[0][(front+1)%rings[0].length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
     if(len>3.5){
       const dir=area(rings[0])>0?1:-1,nx=dir*dz/len,nz=-dir*dx/len;
