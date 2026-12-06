@@ -15,9 +15,19 @@ export const LANDMARK_MODELS={
  "way/28602910":{key:"central",name:"Exeter Central Station",front:[-3.53301,50.72582],cupola:[-3.53308,50.72581],roof:"slate"},
  "way/1346430261":{key:"davidchurch",name:"St David’s Church",tower:[-3.53799,50.72745],roof:"slate"},
  "way/177964268":{key:"marysteps",name:"St Mary Steps",tower:[-3.53478,50.71989],roof:"slate"},
+ "way/287694614":{key:"mols",name:"Mol’s Coffee House",front:[-3.53000985,50.7233746],roof:"slate"},
+ "way/287694283":{key:"institution",name:"Devon and Exeter Institution",front:[-3.52933975,50.7230501],roof:"slate"},
+ "way/177964266":{key:"stmartin",name:"St Martin’s Church",tower:[-3.529994,50.723481],roof:"slate",towerWidth:3.2},
+ "way/50365318":{key:"ststephen",name:"St Stephen’s Church",tower:[-3.529987,50.724038],roof:"slate",towerWidth:3.2},
+ "way/1029023092":{key:"stpetrock",name:"St Petrock’s Church",tower:[-3.532245,50.722766],roof:"slate",towerWidth:3.2},
  "way/202550311":{key:"hele",name:"Exeter College Hele Building",front:[-3.53819,50.72823],roof:"lead"}
 };
 export const LANDMARK_COLOURS={
+ mols:["#292b2a","#ece7d8","#f3eee0","#272d32"],
+ institution:["#a39c8d","#d3ccbc","#eee5d4","#384954"],
+ stmartin:["#795241","#a37c63","#e9ddc3","#344047"],
+ ststephen:["#78503e","#a17157","#d8c5a1","#344047"],
+ stpetrock:["#705348","#a0876d","#d7cbb2","#343f42"],
  guildhall:["#8d8876","#c6bdab","#eee4ce","#293938"],
  ramm:["#785143","#a56e55","#dfc6a1","#35404b"],
  customhouse:["#713a30","#a64832","#f1e6d3","#293e58"],
@@ -68,6 +78,7 @@ export function namedLandmarkGeometries(f,world){
    clone.tags.height=String(Math.min(surveyed*.65,Math.max(5,Number.parseFloat(f.tags["roof:height"])||surveyed*.51)));
    clone.tags["roof:shape"]="gabled";clone.tags["roof:height"]=String(Math.min(3,Number(clone.tags.height)*.3));
  }
+ if(key==="institution"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="hipped";
  if(key==="central"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="hipped";
  if(key==="stdavids")clone.tags["roof:shape"]="flat";
  if(!clone.tags["roof:material"])clone.tags["roof:material"]=model.roof==="lead"?"lead":"slate";
@@ -80,7 +91,39 @@ export function namedLandmarkGeometries(f,world){
  }
  const es=edges(f),front=landmarkFront(f,model),h=profile.base;
  const trim="lm-trim-"+key;
- if(key==="guildhall"&&front){
+ if(key==="mols"&&front){
+   facade(parts,front,"lm-front-"+key,h);
+   const angle=-Math.atan2(front.uz,front.ux),w=front.len*.94,dark="lm-dark-"+key;
+   // The projecting black timber bays and gallery distinguish this narrow historic frontage.
+   for(const y of [h*.36,h*.66,h*.82])strip(parts,front,y,.19,.32,dark,w);
+   for(const side of [-1,1]){
+     const u=side*w*.27,x=front.x+front.ux*u+front.nx*.18,z=front.z+front.uz*u+front.nz*.18;
+     box(parts,trim,w*.37,h*.20,.44,x,h*.52,z,angle);
+     for(let i=0;i<4;i++)box(parts,dark,.08,h*.16,.48,x+front.ux*(i-1.5)*w*.08,h*.53,z+front.uz*(i-1.5)*w*.08,angle);
+   }
+   // Stepped approximation to the curved Dutch-style gable, bounded by roof height.
+   const rise=Math.max(.35,style.rise);
+   for(let i=0;i<5;i++){
+     const width=w*(1-i*.18),y=h+(i+.5)*rise/5;
+     box(parts,trim,width,rise/5+.02,.20,front.x+front.nx*.05,y,front.z+front.nz*.05,angle);
+     box(parts,dark,width,.09,.24,front.x+front.nx*.07,y+rise/10,front.z+front.nz*.07,angle);
+   }
+   for(let i=0;i<13;i++){const u=(i/12-.5)*w;box(parts,dark,.055,h*.11,.08,front.x+front.ux*u+front.nx*.40,h*.86,front.z+front.uz*u+front.nz*.40,angle);}
+   strip(parts,front,h*.92,.10,.46,dark,w);
+ }else if(key==="institution"&&front){
+   facade(parts,front,"lm-front-"+key,h);
+   strip(parts,front,h-.12,.22,.25,trim);
+   // Two library lanterns and the smaller front lantern, positioned approximately within the mapped footprint.
+   for(const [lon,lat,radius] of [[-3.52923,50.723075,1.35],[-3.52915,50.72310,1.25],[-3.52934,50.723113,.75]]){
+     const [x,z]=project([lon,lat]);
+     if(!pointInPolygon(x,z,f.points))continue;
+     const y=profile.heightAt([x,z]);
+     const base=new THREE.CylinderGeometry(radius,radius,.32,8).toNonIndexed();base.translate(x,y+.13,z);parts.push({material:trim,geometry:base});
+     const glazing=new THREE.CylinderGeometry(radius*.88,radius*.88,.56,8).toNonIndexed();glazing.translate(x,y+.52,z);parts.push({material:"lm-dark-"+key,geometry:glazing});
+     for(let i=0;i<8;i++){const a=i*Math.PI/4;box(parts,trim,.09,.6,.09,x+Math.cos(a)*radius*.84,y+.52,z+Math.sin(a)*radius*.84);}
+     const cap=new THREE.SphereGeometry(radius*.94,8,4,0,Math.PI*2,0,Math.PI/2).toNonIndexed();cap.scale(1,.56,1);cap.translate(x,y+.80,z);parts.push({material:"lm-green",geometry:cap});
+   }
+ }else if(key==="guildhall"&&front){
    facade(parts,front,"lm-front-"+key,h);
    // Four granite piers and the projecting two-storey High Street portico.
    const w=front.len*.96,angle=-Math.atan2(front.uz,front.ux),floor=Math.min(3.5,h*.43);
@@ -142,16 +185,23 @@ export function namedLandmarkGeometries(f,world){
    }}
  }else if(model.tower){
    const [x,z]=project(model.tower),max=surveyed,low=style.height*.65;
-   let w=key==="davidchurch"?7:4.6;
+   let w=model.towerWidth||(key==="davidchurch"?7:4.6);
+   const quarter=["stmartin","ststephen","stpetrock"].includes(key);
+   if(quarter)for(const e of es.filter(e=>e.len>3)){facade(parts,e,"lm-front-"+key,h);strip(parts,e,h-.18,.18,.15,trim);}
    while(w>1.5&&![-1,1].every(a=>[-1,1].every(b=>pointInPolygon(x+a*w/2,z+b*w/2,f.points))))w*=.85;
    if(w>1.5&&pointInPolygon(x,z,f.points)){
      const top=Math.max(low+1,max-.55);box(parts,"lm-wall-"+key,w,top,w,x,top/2,z);
+     if(key==="stpetrock"){
+       const oct=new THREE.CylinderGeometry(w*.43,w*.51,.65,8).toNonIndexed();oct.translate(x,top-.15,z);parts.push({material:trim,geometry:oct});
+       const cap=new THREE.CylinderGeometry(w*.17,w*.24,.32,8).toNonIndexed();cap.translate(x,top+.3,z);parts.push({material:"lm-dark-"+key,geometry:cap});
+     }
      for(let i=0;i<4;i++){
        const ang=i*Math.PI/2,ux=Math.cos(ang),uz=Math.sin(ang),nx=-uz,nz=ux;
        const e={a:[x-ux*w/2+nx*w/2,z-uz*w/2+nz*w/2],len:w,ux,uz,nx,nz,x:x+nx*w/2,z:z+nz*w/2};
        const before=parts.length;facade(parts,e,"lm-front-"+key,top);parts[before].geometry.translate(0,0,0);
        strip(parts,e,top-.1,.32,.3,trim);strip(parts,e,top*.62,.18,.18,trim);
-       for(let j=0;j<4;j++){const u=(j/3-.5)*w*.9;box(parts,trim,w*.15,.55,w*.15,e.x+ux*u,max-.28,e.z+uz*u,-ang);}
+       if(key==="stmartin")strip(parts,e,max-.28,.40,.22,trim);
+       else for(let j=0;j<4;j++){const u=(j/3-.5)*w*.9;box(parts,trim,w*.15,.55,w*.15,e.x+ux*u,max-.28,e.z+uz*u,-ang);}
      }
      for(const dx of [-1,1])for(const dz of [-1,1])box(parts,trim,.38,top*.88,.38,x+dx*w*.47,top*.47,z+dz*w*.47);
    }
@@ -186,6 +236,20 @@ export function landmarkTexture(key,front=false){
    if(arch)for(let i=0;i<Math.floor(w/2);i++){const n=Math.floor(w/2)-i;rect(body,x-2,y+i-2,n+1,1);rect(body,x+w-n+1,y+i-2,n+1,1);}
    rect("#98abb1",x+2,y+4,Math.max(1,w*.2),h*.65);
    rect(trim,x+w/2,y,1,h);rect(trim,x,y+h*.52,w,1);
+ }
+ if(key==="mols"){
+   rect("#eee9dc",0,0,128,128);rect(dark,0,0,128,5);
+   for(const y of [16,46,80]){rect(dark,0,y-3,128,4);for(const x of [7,32,72,97]){window(x,y,23,23);for(let k=4;k<23;k+=5)rect(dark,x+k,y,1,23);}}
+   rect(dark,0,105,128,5);window(8,109,42,19);window(77,109,42,19);rect(glass,57,108,14,20);
+   rect(dark,55,42,18,28);rect("#bba55c",60,48,8,10);return textureFrom(c,!front);
+ }
+ if(front&&["stmartin","ststephen","stpetrock"].includes(key)){
+   for(const x of [8,48,88])window(x,24,31,65,true);
+   rect(trim,0,0,128,5);rect(trim,0,94,128,3);return textureFrom(c,false);
+ }
+ if(front&&key==="institution"){
+   rect(body,0,0,128,128);for(const y of [12,50,88])for(const x of [8,40,72,104])window(x,y,15,27);
+   rect(trim,0,43,128,3);rect(trim,0,81,128,3);rect(glass,57,94,17,34);return textureFrom(c,false);
  }
  if(!front&&key==="hele"){rect("#e6e9e1",0,0,128,128);rect(body,0,35,128,66);for(let x=0;x<128;x+=5)rect(dark,x,35,1,66);for(let x=4;x<128;x+=28)window(x,12,20,17);for(let x=4;x<128;x+=28)window(x,60,23,18);return textureFrom(c,true);}
  if(!front){for(let y=12;y<128;y+=42)for(let x=10;x<128;x+=32)window(x,y,12,24,key==="pancras"||key==="ramm");return textureFrom(c,true);}
