@@ -4,7 +4,8 @@ import { VEHICLE_TYPES, vehicleMesh, paintFor, pickWeighted } from "./models.js"
 import { pushOut, inWater } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 
-import { driveMotion, wallImpulse, refreshSpeed } from "./driving.js";
+import { driveMotion, wallImpulse, refreshSpeed,handling } from "./driving.js";
+import {nextLane,lanePoint,laneProgress,trafficGoal,trafficControls,stoppingSpeed,recoveryControls} from "./trafficMotion.js";
 import {wallDamage} from "./collisionSolver.js";
 import { sameLevel,laneGap,exitBlocked,nearestOnEdge } from "./trafficIntelligence.js";
 // Bus route directions (indices into busRoutes) that run along this edge its way.
@@ -331,29 +332,40 @@ export class Traffic {
     if(ai.recovering){
       ai.recoveryWait=(ai.recoveryWait||0)+dt;
       const bus=car.type==="bus"||car.type==="decker";
-      const hit=this.net.closest(car.x,car.z,14,e=>{
-        if(e.busOnly&&!bus)return false;
-        const q=nearestOnEdge(this.net,e,car.x,car.z);
-        return q&&sameLevel(car,q)&&Math.cos(Math.atan2(q.dx,-q.dz)-car.heading)>-0.25;
-      });
-      car.vx=car.vz=car.yaw=car.speed=0;
-      if(!hit)return;
-      const q=this.net.at(hit.edge,hit.s),lane=Math.min(ai.lane||0,edgeLanes(hit.edge).n-1),off=laneOffset(hit.edge,lane);
-      const x=q.x+q.dz*off,z=q.z-q.dx*off;
-      if(!laneGap(car,this.game.vehicles,x,z,q.y))return;
-      const d=Math.hypot(x-car.x,z-car.z),f=Math.min(1,dt*2.5/(d||1));
-      const nx=car.x+(x-car.x)*f,nz=car.z+(z-car.z)*f;
-      if(!laneGap(car,this.game.vehicles,nx,nz,car.y,0.2))return;
-      if(car.circles().some(([cx,cz])=>pushOut(this.game.world,cx+nx-car.x,cz+nz-car.z,car.radius,{y:car.y}).hit))return;
-      car.x=nx;car.z=nz;car.y=surfaceHeight(this.game.world,nx,nz,car.y);
-      car.heading=wrap(car.heading+wrap(Math.atan2(q.dx,-q.dz)-car.heading)*Math.min(1,dt*3));
-      car.sync(dt);
-      if(d<0.3&&Math.abs(wrap(Math.atan2(q.dx,-q.dz)-car.heading))<0.15)
-        Object.assign(ai,{edge:hit.edge,s:hit.s,next:null,after:null,lane,off,recovering:false,recoveryWait:0,wait:0});
-      return;
+      if(!ai.recoveryGoal||!ai.recoveryGoal.edge||ai.recoveryWait-(ai.recoveryScan||0)>2){
+        ai.recoveryScan=ai.recoveryWait;
+        const hit=this.net.closest(car.x,car.z,22,e=>{
+          if(e.busOnly&&!bus)return false;
+          const q=nearestOnEdge(this.net,e,car.x,car.z);
+          return q&&sameLevel(car,q);
+        });
+        ai.recoveryGoal=hit;
+      }
+      const hit=ai.recoveryGoal;
+      if(!hit){car.drive({throttle:0,steer:0,serviceBrake:1},dt);return;}
+      const lane=Math.min(ai.lane||0,edgeLanes(hit.edge).n-1),off=laneOffset(hit.edge,lane);
+      const progress=laneProgress(this.net,hit.edge,car.x,car.z,off,hit.s,25);
+      const q=lanePoint(this.net,hit.edge,Math.min(hit.edge.length,progress.s+4),off);
+      const aligned=lanePoint(this.net,hit.edge,progress.s,off);
+      if(progress.distance<.8&&Math.abs(wrap(Math.atan2(aligned.dx,-aligned.dz)-car.heading))<.35&&car.speed>=-.1){
+        Object.assign(ai,{edge:hit.edge,s:progress.s,next:null,after:null,lane,off,recovering:false,recoveryWait:0,recoveryGoal:null,wait:0,stuck:0});
+        return;
+      }
+      const [fx,fz]=car.forward,backX=car.x-fx*(car.spec.length/2+2.5),backZ=car.z-fz*(car.spec.length/2+2.5);
+      const rearClear=laneGap(car,this.game.vehicles,backX,backZ,car.y,.1)&&!pushOut(this.game.world,backX,backZ,car.radius,{y:car.y}).hit;
+      const inputs=recoveryControls(car,q,rearClear);
+      if(inputs.throttle>=0&&!laneGap(car,this.game.vehicles,car.x+fx*(car.spec.length/2+1),car.z+fz*(car.spec.length/2+1),car.y,.1)){
+        car.drive({throttle:0,steer:0,serviceBrake:1},dt);return;
+      }
+      car.drive(inputs,dt);return;
     }
+    // Synchronise the route cursor with actual motion before consulting
+    // stop lines. The route never moves the car directly.
+    const projection=laneProgress(this.net,ai.edge,car.x,car.z,ai.off,ai.s);
+    ai.s=projection.s;
+    if(projection.distance>Math.max(5,ai.edge.width*.65)&&ai.edge.length-ai.s>8){ai.recovering=true;return;}
     if (!ai.next) ai.next = this.nextEdge(car, ai.edge);
-    const limit = Math.min(ai.edge.speed * ai.cruise, car.spec.speed * 0.5);
+    const limit = Math.min(ai.edge.speed * ai.cruise, handling(car.spec,car.type).top*.8);
     let target = limit;
     // Slow for the corner at the end of this edge.
     const remaining = ai.edge.length - ai.s;
@@ -361,14 +373,20 @@ export class Traffic {
       const a = this.net.at(ai.edge, ai.edge.length),
         b = this.net.at(ai.next, Math.min(4, ai.next.length));
       const dot = a.dx * b.dx + a.dz * b.dz;
-      const corner = dot > 0.9 ? limit : dot > 0.3 ? 7 : dot > -0.5 ? 4.5 : 3;
-      target = Math.min(target, corner + remaining * 0.35);
+      const heavy=car.spec.mass>=3;
+      const corner = dot > .9 ? limit : dot > .3 ? (heavy?5:7) : dot > -.5 ? (heavy?2.6:4) : (heavy?1.8:2.6);
+      target=Math.min(target,Math.sqrt(corner*corner+2*3.5*Math.max(0,remaining-5)));
     }
+    if(!ai.next)target=Math.min(target,stoppingSpeed(remaining-1));
+    // Also slow for bends inside a mapped polyline, not just junction nodes.
+    const tangent=this.net.at(ai.edge,ai.s),ahead=this.net.at(ai.edge,Math.min(ai.edge.length,ai.s+Math.max(5,car.speed*.8)));
+    const bend=tangent.dx*ahead.dx+tangent.dz*ahead.dz;
+    if(bend<.8)target=Math.min(target,bend<.2?3.8:6.5);
     // Junction controls: lights, give-way, zebra crossings, level crossings.
     const junctions = this.game.junctions;
     const stopFor = (distance) => {
       // Ease to a halt ~1 m before the line.
-      target = Math.min(target, Math.sqrt(2 * 4 * Math.max(0, distance - 1)));
+      target = Math.min(target, stoppingSpeed(distance-1,4));
     };
     const control = junctions?.ahead(ai.edge, ai.s, ai.next);
     if (control) {
@@ -407,7 +425,7 @@ export class Traffic {
     const [fx, fz] = car.forward,
       rx = -fz,
       rz = fx;
-    const look = 5 + car.spec.length / 2 + Math.max(0, car.speed) * 1.1;
+    const look = 6 + car.spec.length / 2 + Math.max(0, car.speed) * 1.25 + car.speed*car.speed/12;
     let blocked = Infinity,
       blocker = null;
     const check = (x, z, w, who = null) => {
@@ -415,51 +433,44 @@ export class Traffic {
         dz = z - car.z,
         along = dx * fx + dz * fz,
         side = Math.abs(dx * rx + dz * rz);
-      if (along > 0.5 && along < look && side < 1.4 + w && along < blocked) (blocked = along), (blocker = who);
+      if (along > 0.2 && along < look && side < car.spec.width/2+.22+w && along < blocked) (blocked = along), (blocker = who);
     };
     for (const other of this.game.vehicles)
-      if (other !== car && sameLevel(other,car) && Math.abs(other.x - car.x) < 30 && Math.abs(other.z - car.z) < 30)
+      if (other !== car && sameLevel(other,car) && Math.abs(other.x - car.x) < look+8 && Math.abs(other.z - car.z) < look+8)
         // Oncoming traffic in the other lane is not in our way.
-        check(other.x, other.z, Math.cos(other.heading - car.heading) < -0.5 ? other.spec.width / 2 - 1.3 : other.spec.width / 2, other);
+        check(other.x, other.z, other.spec.width/2, other);
     ai.blocker = blocker;
     // Never ignore a physical blocker to break a standoff.
     const player = this.game.player;
     if (!player.vehicle && sameLevel(player,car)) check(player.x, player.z, 0.3);
-    for (const ped of this.game.peds.near(car.x, car.z, 20)) if(sameLevel(ped,car)) check(ped.x, ped.z, 0.3);
+    for (const ped of this.game.peds.near(car.x, car.z, Math.min(50,look+4))) if(sameLevel(ped,car)) check(ped.x, ped.z, 0.3);
     if (blocked < Infinity) {
       const gap = blocked - car.spec.length / 2 - (blocker ? blocker.spec.length/2 : 0.35) - 1.5;
-      target = Math.min(target, Math.max(0, gap * 0.8));
+      target=Math.min(target,stoppingSpeed(gap,4.5),Math.max(0,(blocker?Math.max(0,blocker.speed):0)+gap*.7));
       ai.wait += target < 0.5 ? dt : 0;
       if (ai.wait > 6 && Math.random() < dt) car.mesh.userData.honk = true;
     } else ai.wait = 0;
-    const rate = target > car.speed ? car.spec.accel * 0.5 : 9;
-    car.speed += Math.sign(target - car.speed) * Math.min(Math.abs(target - car.speed), rate * dt);
-    ai.s += car.speed * dt;
-    while (ai.s > ai.edge.length) {
-      ai.s -= ai.edge.length;
-      const was = edgeLanes(ai.edge).n,
-        lane = ai.lane || 0;
-      ai.edge = ai.next || ai.edge.twin || ai.edge;
-      // The exit already chosen while getting in lane, if any.
-      ai.next = ai.after?.from === ai.edge.to ? ai.after : this.nextEdge(car, ai.edge);
-      ai.after = null;
-      // Lanes line up from the kerb on the side the car is on: a car in the
-      // right-hand lanes stays right where lanes are added or dropped.
-      const now = edgeLanes(ai.edge).n;
-      ai.lane = Math.max(0, Math.min(now - 1, lane > (was - 1) / 2 ? now - (was - lane) : lane));
+    this.chooseLane(car,dt);
+    const want=laneOffset(ai.edge,ai.lane);
+    ai.off+=Math.sign(want-ai.off)*Math.min(Math.abs(want-ai.off),Math.max(0,Math.min(1.4,car.speed*.25))*dt);
+    const goal=trafficGoal(this.net,ai,Math.max(0,car.speed),car.spec.length);
+    const oldX=car.x,oldZ=car.z;
+    car.drive(trafficControls(car,goal,target),dt);
+    const moved=Math.hypot(car.x-oldX,car.z-oldZ);
+    const current=laneProgress(this.net,ai.edge,car.x,car.z,ai.off,ai.s);
+    ai.s=current.s;
+    if(ai.next&&ai.edge.length-ai.s<Math.max(7,ai.edge.width)){
+      const lane=nextLane(ai.edge,ai.next,ai.lane||0),off=laneOffset(ai.next,lane);
+      const next=laneProgress(this.net,ai.next,car.x,car.z,off,0,20);
+      const q=this.net.at(ai.next,next.s);
+      if(next.s>.7&&next.distance<Math.max(1.5,car.spec.width)&&next.distance<=current.distance+.2&&Math.cos(Math.atan2(q.dx,-q.dz)-car.heading)>.65){
+        ai.edge=ai.next;ai.s=next.s;ai.lane=lane;ai.off=off;
+        ai.next=ai.after?.from===ai.edge.to?ai.after:this.nextEdge(car,ai.edge);ai.after=null;
+      }
     }
-    this.chooseLane(car, dt);
-    const want = laneOffset(ai.edge, ai.lane);
-    ai.off += Math.sign(want - ai.off) * Math.min(Math.abs(want - ai.off), (car.speed > 1 ? 1.4 : 0.3) * dt);
-    const p = this.pose(car);
-    const dh = wrap(p.heading - car.heading);
-    car.heading = wrap(car.heading + dh * Math.min(1, dt * 8));
-    car.x += (p.x - car.x) * Math.min(1, dt * 10);
-    car.z += (p.z - car.z) * Math.min(1, dt * 10);
-    car.y = p.y;
-    const [newFx,newFz]=car.forward;
-    car.vx=newFx*car.speed;car.vz=newFz*car.speed;car.yaw=0;
-    car.sync(dt);
+    ai.stuck=target>1.2&&moved<dt*.12?(ai.stuck||0)+dt:0;
+    if(ai.stuck>3.5){ai.recovering=true;ai.recoveryWait=0;ai.recoveryGoal=null;ai.stuck=0;}
+
   }
 }
 export { wrap };

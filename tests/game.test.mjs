@@ -743,3 +743,23 @@ test("ENG05 damage scales with severity and vehicle mass",async()=>{
  assert.ok(wallDamage(20)>wallDamage(8));
  assert.ok(wallDamage(100)<=85);
 });
+
+test("ENG06 lane progress follows real position and service brake never selects reverse",async()=>{
+ const {laneProgress,trafficControls}=await import("../src/game/trafficMotion.js");
+ const {driveMotion}=await import("../src/game/driving.js");
+ const {VEHICLE_TYPES}=await import("../src/game/models.js");
+ const edge={points:[[0,0],[0,-30]],cum:[0,30],length:30};
+ const q=laneProgress(null,edge,-1.5,-12,1.5,10);
+ assert.equal(q.s,12);assert.ok(q.distance<1e-8);
+ const car={type:"hatch",spec:VEHICLE_TYPES.hatch,health:100,heading:0,x:0,z:0,vx:0,vz:-8,speed:8,yaw:0};
+ for(let i=0;i<180;i++)driveMotion(car,trafficControls(car,{x:0,z:-10},0),1/60);
+ assert.ok(car.speed>=0&&car.speed<.1);
+});
+test("ENG06 steering follows lane goals and stops for zero target",async()=>{
+ const {trafficControls,stoppingSpeed,recoveryControls}=await import("../src/game/trafficMotion.js");
+ const car={heading:0,x:0,z:0,speed:5,spec:{mass:1}};
+ assert.ok(trafficControls(car,{x:5,z:-4},8).steer>0);
+ assert.ok(trafficControls(car,{x:0,z:-4},0).serviceBrake>0);
+ assert.equal(stoppingSpeed(-1),0);
+ assert.ok(recoveryControls(car,{x:0,z:4},true).throttle<0);
+});
