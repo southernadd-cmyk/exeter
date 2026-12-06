@@ -39,3 +39,17 @@ Tower placement and lower nave heights are reference-informed estimates within m
 The bundled snapshot identifies Marks & Spencer, Tesco Express, Bang & Olufsen, Mol's Coffee House, Sainsbury's, Aldi, Waitrose, Poundland and numerous named pubs and cafés. Exact building IDs and contained mapped POIs receive individual text signage, category-aware pixel windows and street-facing sloping fascias. Multi-unit frontages are estimated; no shop is assigned using name/address proximity alone. The atlas is shared across chunks to avoid a draw call or texture per business.
 
 Initial `retail.geojson` contains 42 existing mapped nightlife point records, not a newly downloaded shop census. `npm run map:retail` imports additional named retail nodes from `.cache/exeter-osm.json` (created by `npm run map:fetch`); upper-floor-only nodes are excluded. The raw OSM API was inaccessible during implementation, so unmapped High Street shops remain generic. Current tenancy and brand colours are not surveyed; artwork is approximate. Real frontage dimensions and sign visibility still require a live visual check.
+
+## Pass 04 — Cathedral Quarter
+
+Five additional exact mapped building IDs receive original landmark models: Mol's Coffee House (way/287694614), Devon and Exeter Institution (way/287694283), St Martin's (way/177964266), St Stephen's (way/50365318), and St Petrock's (way/1029023092). Mol's has black-and-white bay windows, gallery and stepped approximation of the curved gable. The Institution has three approximate domed roof lanterns. The churches have individual masonry palettes, window patterns, and estimated tower details. St Martin's has a plain parapet; St Stephen's and St Petrock's have battlements, with an octagonal detail on St Petrock's. Footprints are unchanged. Tower and lantern positions and dimensions are approximate; no photogrammetric measurements or new survey data are claimed. Existing street collisions are unchanged, including the covered passage at St Stephen's; it is not reconstructed in this pass. No photo textures are included.
+
+References:
+- Cathedral and surrounding roofscape: https://www.gettyimages.com/ (aerial photograph by Thomas Faull; visual context only)
+- Mol's: https://historicengland.org.uk/listing/the-list/list-entry/1104060
+- Mol's and St Martin's photograph: https://www.visitchurches.org.uk/visit/our-churches/exeter
+- Institution roof lanterns: https://devonandexeterinstitution.org/light-on-the-green-appeal-launch/
+- St Stephen's: https://historicengland.org.uk/listing/the-list/list-entry/1170488
+- St Petrock's: https://historicengland.org.uk/listing/the-list/list-entry/1333409
+
+Visual inspection from the live game camera is outstanding. This pass is not a full High Street roof-by-roof reconstruction; the Royal Clarence redevelopment is excluded pending current references.
