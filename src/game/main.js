@@ -20,7 +20,7 @@ import { Equipment,loadOwned,STOCK } from "./equipment.js";
 import { MeleeState,MELEE } from "./melee.js";
 import { CombatAudio } from "./combatAudio.js";
 import { MapImage, drawMinimap, drawRoute } from "./hud.js";
-import { missionRoute, cameraHeight } from "./navigation.js";
+import { missionRoute } from "./navigation.js";
 import { Missions } from "./missions.js";
 import { createContacts } from "./contacts.js";
 import { CityMap } from "./citymap.js";
@@ -423,15 +423,13 @@ function loop(now, manual = false, manualDt = null) {
   const actual=game.player.position,mesh=game.player.vehicle?.mesh||game.player.mesh;
   const pos=[mesh.position.x,mesh.position.y,mesh.position.z];
   const v = game.player.vehicle;
-  const speed = v ? Math.abs(v.speed) : 0;
-  const lead = v ? [v.vx * 0.45, v.vz * 0.45] : [0, 0];
+  const speed = v ? Math.hypot(v.vx,v.vz) : 0;
   const shake = game.effects.shake;
   game.effects.shake = Math.max(0, shake - dt * 2);
   game.view.setTime(game.hour,v);
   try{game.view.render(
-    [pos[0] + (Math.random() - 0.5) * shake * 2, pos[1], pos[2] + (Math.random() - 0.5) * shake * 2],
-    dt,
-    { height: cameraHeight(Boolean(v), speed), lead },
+    pos,dt,
+    { driving:!!v,speed,vx:v?.vx??0,vz:v?.vz??0,shake,subjectHeight:v?v.spec.height*.82:1.48 },
   );}finally{restore();}
   hudTimer -= dt;
   if (hudTimer <= 0) {

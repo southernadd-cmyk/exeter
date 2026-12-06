@@ -349,10 +349,11 @@ test("mission routing respects a forbidden turn", async () => {
 
 test("camera remains closer on foot and at speed", async () => {
   const { cameraHeight } = await import("../src/game/navigation.js");
-  assert.equal(cameraHeight(false),48);
-  assert.equal(cameraHeight(true,0),60);
-  assert.ok(cameraHeight(true,20)>60);
-  assert.equal(cameraHeight(true,100),112);
+  assert.equal(cameraHeight(false),34);
+  assert.equal(cameraHeight(true,0),44);
+  assert.ok(cameraHeight(true,20)>44);
+  assert.equal(cameraHeight(true,100),92);
+  assert.ok(cameraHeight(false,0,.5)>34);
 });
 
 test("day/night simulation wraps midnight, pauses at zero dt, and starts facing the car", async () => {
@@ -649,4 +650,23 @@ test("ENG01 render interpolation takes shortest turn and restores physics transf
  mesh.position.set(2,0,0);mesh.rotation.set(0,-3.1,0);
  const restore=i.apply([mesh],.5);assert.equal(mesh.position.x,1);restore();
  assert.equal(mesh.position.x,2);assert.equal(mesh.rotation.y,-3.1);
+});
+
+test("ENG02 camera lead follows momentum but remains bounded in narrow viewports",async()=>{
+ const {cameraStep,cameraLead}=await import("../src/game/cameraRig.js");
+ assert.deepEqual(cameraLead(0,0),[0,0]);
+ assert.equal(Math.hypot(...cameraLead(100,0)),10);
+ let state=cameraStep(null,[0,0,0],0,{aspect:.5});
+ for(let i=0;i<120;i++)state=cameraStep(state,[i*.5,0,0],1/60,{driving:true,speed:30,vx:30,vz:0,aspect:.5});
+ assert.ok(Math.abs(state.x-59.5)<=state.height*.384*.5*.48+1e-8);
+ const reset=cameraStep(state,[1000,5,2000],1/60);
+ assert.equal(reset.x,1000);assert.equal(reset.z,2000);assert.equal(reset.height,34);
+});
+test("ENG02 occlusion corridor follows the actual camera ray and only hides overhead geometry",async()=>{
+ const {occlusionDistance,occlusionRadius}=await import("../src/game/cameraRig.js");
+ assert.equal(occlusionDistance([5,10,0],[0,0,0],[10,20,0]),0);
+ assert.equal(occlusionDistance([8,10,0],[0,0,0],[10,20,0]),3);
+ assert.equal(occlusionDistance([0,-1,0],[0,0,0],[10,20,0]),Infinity);
+ assert.equal(occlusionRadius(10,0,20,4),2);
+ assert.equal(occlusionRadius(0,0,20,4),0);
 });

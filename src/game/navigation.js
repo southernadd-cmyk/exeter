@@ -95,7 +95,5 @@ export function missionRoute(net, position, target, {bus=false, targetY=null}={}
   return points;
 }
 
-// Tighter GTA-style framing; still eases out slightly at speed.
-export function cameraHeight(driving, speed=0) {
-  return driving ? Math.min(112, 60+Math.abs(speed)*1.35) : 48;
-}
+// Kept as a public export for existing callers.
+export { cameraHeight } from "./cameraRig.js";
