@@ -1,4 +1,4 @@
-import { hash, lineDistanceSq, segmentDistanceSq, SpatialIndex } from "./geo.js";
+import { hash, lineDistanceSq, segmentDistanceSq, SpatialIndex, pointInPolygon, circleTouchesPolygon } from "./geo.js";
 import { fillGaps, isWall } from "./walls.js";
 import { platformAt } from "./platforms.js";
 
@@ -117,6 +117,10 @@ export function applyElevation(world, terrain, elevation) {
   gradeRoadApproaches(roads, terrain);
   gradeGuildhallRamp(roads, terrain, decks);
   world.carParkRoads = gradeGuildhallAccess(roads, terrain);
+  const parkingBuilding=world.features.find(f=>f.osmId==="way/522644781");
+  const parkingObstacles=parkingBuilding ? world.solid.query(parkingBuilding.bounds) : [];
+  world.carParkBayRows = parkingBayRows(world.carParkRoads,parkingBuilding,parkingObstacles);
+  world.carParkRoads.push(...world.carParkBayRows);
   world.terrain = terrain;
   world.surveyedBuildings = surveyed;
   world.bridges = world.features.filter(
@@ -135,7 +139,7 @@ export function applyElevation(world, terrain, elevation) {
       parapets.add(segment);
     }
   }
-  for(const segment of parkingGuardrails(world.carParkRoads)) {
+  for(const segment of [...parkingGuardrails(world.carParkRoads),...parkingBayEndGuards(world.carParkBayRows)]) {
     world.roadParapets.push(segment);
     parapets.add(segment);
   }
@@ -303,6 +307,77 @@ export function carParkSurfaceAt(world,x,z,y=null,margin=0) {
 export function carParkPassage(world,building,x,z,y,r=0){
   return GUILDHALL_BUILDINGS.has(building.osmId)&&y!==null&&
     carParkSurfaceAt(world,x,z,y,Math.min(r,.5))!==null;
+}
+
+// Approximate marked parking rows beside the mapped level loops. No bay
+// survey is bundled: only add rectangular rows which fit the real building
+// footprint and stay clear of other lanes on the same level.
+export function parkingBayRows(roads,building,obstacles=[]){
+  if(!building?.points?.length)return [];
+  const rows=[], bayWidth=2.5,depth=5.0,overlap=.8;
+  for(const [level,id] of GUILDHALL_LEVELS.entries()){
+    const f=roads.find(g=>g.osmId===id);
+    if(!f)continue;
+    let best=null;
+    const y=f.heights[0],half=roadDeckHalfWidth(f),inner=half-overlap,outer=half+depth;
+    for(let i=1;i<f.points.length;i++){
+      const a=f.points[i-1],b=f.points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(len<15)continue;
+      for(const side of [-1,1]){
+        const ux=dx/len,uz=dz/len,nx=side*uz,nz=-side*ux;
+        const at=(t,o)=>[a[0]+ux*t+nx*o,a[1]+uz*t+nz*o];
+        let start=null,count=0;
+        const clear=(t,o)=>{
+          const p=at(t,o);
+          if(!pointInPolygon(...p,building.points))return false;
+          // The car park overlaps smaller, independently mapped structures.
+          // Do not disable their collisions: leave a vehicle-sized clearance.
+          if(obstacles.some(g=>{
+            if(g.kind==="building"){
+              if(GUILDHALL_BUILDINGS.has(g.osmId)||["roof","bridge"].includes(g.tags.building)||
+                 Number.parseFloat(g.tags.layer)<0||(g.top!==undefined&&y>g.top))return false;
+              return circleTouchesPolygon(...p,1.25,g.points);
+            }
+            if(g.kind==="tree"||g.kind==="statue")return Math.hypot(p[0]-g.points[0],p[1]-g.points[1])<1.7;
+            if(g.kind==="barrier")return lineDistanceSq(...p,g.points)<1.7**2;
+            return false;
+          }))return false;
+          return !roads.some(g=>g.points.slice(1).some((q,k)=>{
+            if(g===f&&k===i-1)return false;
+            const u=g.points[k],vx=q[0]-u[0],vz=q[1]-u[1],l2=vx*vx+vz*vz;
+            if(!l2)return false;
+            const s=Math.max(0,Math.min(1,((p[0]-u[0])*vx+(p[1]-u[1])*vz)/l2));
+            const h=g.heights[k]+(g.heights[k+1]-g.heights[k])*s;
+            return Math.abs(h-y)<1.25&&segmentDistanceSq(...p,u,q)<(roadDeckHalfWidth(g)+.8)**2;
+          }));
+        };
+        for(let t=6;t+bayWidth<=len-6;t+=bayWidth){
+          const ok=Array.from({length:6},(_,k)=>t+bayWidth*k/5).every(s=>Array.from({length:13},(_,k)=>inner+(outer-inner)*k/12).every(o=>clear(s,o)));
+          if(!ok){start=null;count=0;continue;}
+          if(start===null)start=t;
+          count++;
+          if(count>=3&&(!best||count>best.count)){
+            const end=t+bayWidth,mid=(inner+outer)/2;
+            const points=[at(start,mid),at(end,mid)];
+            best={kind:"road",osmId:"parking-bays-"+(level+1),tags:{highway:"service"},points,heights:[y,y],
+              width:outer-inner-.5,carParkInternal:true,carParkAccess:true,carParkBayRow:true,
+              count,level:level+1,inner:[at(start,inner),at(end,inner)],outer:[at(start,outer),at(end,outer)]};
+          }
+          if(count>=12){start=null;count=0;}
+        }
+      }
+    }
+    if(best)rows.push(best);
+  }
+  return rows;
+}
+export function parkingBayEndGuards(rows){
+  return rows.flatMap(f=>[0,1].map(i=>{
+    const b=f.outer[i],q=f.inner[i],d=Math.hypot(b[0]-q[0],b[1]-q[1]);
+    const a=[q[0]+(b[0]-q[0])*1.2/d,q[1]+(b[1]-q[1])*1.2/d],y=f.heights[0];
+    return {kind:"bridgeParapet",a,b,ha:y,hb:y,center:[(f.points[0][0]+f.points[1][0])/2,(f.points[0][1]+f.points[1][1])/2],style:"parkingGuard",
+      bounds:[Math.min(a[0],b[0])-.25,Math.min(a[1],b[1])-.25,Math.max(a[0],b[0])+.25,Math.max(a[1],b[1])+.25]};
+  }));
 }
 
 // Short internal guard segments follow the actual lane edge. Leave openings

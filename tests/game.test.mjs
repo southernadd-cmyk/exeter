@@ -9,7 +9,8 @@ import { buildPlatforms, stationStops, nearestRail, PLATFORM_HEIGHT } from "../s
 import { Terrain } from "../src/terrain.js";
 import { applyElevation, surfaceHeight, isBridge, carvePortalThroats } from "../src/elevation.js";
 import { Network, canDrive, canWalk } from "../src/game/network.js";
-import { project } from "../src/geo.js";
+import { project, pointInPolygon } from "../src/geo.js";
+import { pushOut } from "../src/game/collide.js";
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url));
 const mapData = JSON.parse(read("../public/data/exeter.geojson"));
@@ -902,4 +903,40 @@ test("portal excavation is local and preserves terrain above the buried tunnel",
   assert.equal(at(-24,0),20);
   assert.equal(at(0,24),20);
   assert.equal(at(24,0),20);
+});
+
+test("Guildhall parking rows fit the actual building footprint and retain their floor",()=>{
+  const building=world.features.find(f=>f.osmId==="way/522644781");
+  const rows=world.carParkBayRows;
+  assert.deepEqual(rows.map(r=>r.level),[1,2,3]);
+  for(const f of rows){
+    assert.ok(f.count>=3&&f.count<=12);
+    const y=f.heights[0];
+    assert.ok(!world.roads.includes(f),"parking bays must not become through traffic routes");
+    for(const p of [...f.inner,...f.outer])assert.ok(pointInPolygon(...p,building.points));
+    for(let i=0;i<f.count;i++){
+      const t=(i+.5)/f.count;
+      for(const u of [.15,.5,.8]){
+        const p=f.inner[0].map((v,j)=>v+(f.inner[1][j]-v)*t+(f.outer[0][j]-v)*u);
+        assert.ok(Math.abs(surfaceHeight(world,...p,y)-y)<.01,"bay floor height");
+        const resolved=pushOut(world,p[0],p[1],.34,{y});
+        assert.ok(Math.hypot(resolved.x-p[0],resolved.z-p[1])<.05,`level ${f.level}, bay ${i+1}, depth ${u}: ${resolved.hit?.osmId||resolved.hit?.kind||resolved.hit||"clear"}`);
+      }
+    }
+    const x=(f.points[0][0]+f.points[1][0])/2,z=(f.points[0][1]+f.points[1][1])/2;
+    const p=pushOut(world,x,z,.34,{y});
+    assert.ok(Math.hypot(p.x-x,p.z-z)<.05,`level ${f.level} bay centre should not be blocked: ${p.hit?.osmId||p.hit?.kind||p.hit||"clear"}`);
+  }
+});
+test("Guildhall mapped access routes hold the selected floor throughout each segment",()=>{
+  for(const f of world.carParkRoads.filter(f=>!f.carParkBayRow)){
+    for(let i=1;i<f.points.length;i++){
+      const a=f.points[i-1],b=f.points[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const n=Math.max(1,Math.ceil(length/1));
+      for(let k=0;k<=n;k++){
+        const t=k/n,x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t,y=f.heights[i-1]+(f.heights[i]-f.heights[i-1])*t;
+        assert.ok(Math.abs(surfaceHeight(world,x,z,y)-y)<.05,f.osmId+" at "+i+"/"+k);
+      }
+    }
+  }
 });
