@@ -1,6 +1,7 @@
 import { hash, lineDistanceSq, segmentDistanceSq, SpatialIndex, pointInPolygon, circleTouchesPolygon } from "./geo.js";
 import { fillGaps, isWall } from "./walls.js";
 import { platformAt } from "./platforms.js";
+import { attachRailClearance } from "./railClearance.js";
 
 // Fallback when a building was not measurable in the LIDAR survey.
 export function estimatedHeight(feature) {
@@ -113,6 +114,7 @@ export function applyElevation(world, terrain, elevation) {
   world.railPortals = railwayPortals(rails);
   carveCuttings(rails, terrain);
   carvePortalThroats(world.railPortals,terrain);
+  attachRailClearance(world);
   const roads = world.features.filter((f) => f.kind === "road" && f.heights);
   gradeRoadApproaches(roads, terrain);
   gradeGuildhallRamp(roads, terrain, decks);
