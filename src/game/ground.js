@@ -332,6 +332,8 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
 // a dip next to a bridge, is drawn elsewhere (or not at all), not painted
 // over the hillside or the hollow.
 function onGround(world, f) {
+  // Buried railway is never painted on the hillside. RL01 draws its short portal throat.
+  if(f.tags.tunnel==="yes" || (Number(f.tags.layer)<0&&isTunnel(f.tags)))return [];
   const t = world.terrain;
   if (!f.heights || !t) return [f.points];
   const ok = f.points.map((p, i) => Math.abs(f.heights[i] - t.heightAt(p[0], p[1])) < 1.5);
@@ -349,6 +351,10 @@ function onGround(world, f) {
 }
 export function drawRail(ctx, f) {
   line(ctx, f.points);
+  // Ballast shoulder surrounds sleepers instead of leaving grass against the rails.
+  ctx.strokeStyle = "#8c887d";
+  ctx.lineWidth = 4.8;
+  ctx.stroke();
   ctx.strokeStyle = "#7a7464";
   ctx.lineWidth = 3.4;
   ctx.stroke();
