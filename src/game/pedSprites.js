@@ -222,7 +222,7 @@ export class PedSpriteCrowd {
     for(const p of list){
       if(!inRenderBounds(p,bounds))continue;
       const frame=reactionFrame(p)??p.attackFrame??gaitFrame(p.phase,p.gait);
-      const mesh=this.batches[p.look][Math.max(0,this.frameIds.indexOf(frame))];
+      const mesh=this.batches[p.look][Math.max(0,this.frameIds.indexOf(frame))];if(mesh.count>=this.max)continue;
       const q=pedestrianRenderPose(p,alpha);
       d.position.set(q.x,q.y,q.z);d.rotation.set(0,-q.heading,0);
       d.updateMatrix();mesh.setMatrixAt(mesh.count++,d.matrix);mesh.visible=true;

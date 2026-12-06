@@ -446,7 +446,7 @@ function loop(now, manual = false, manualDt = null) {
   game.view.setTime(game.hour,v);
   game.combatAudio.tick(dt,game,!game.paused&&!document.hidden);
   const c=game.view.cameraState;
-  game.peds.render(game.paused?1:result.alpha,renderBounds(c?.x??pos[0],c?.z??pos[2],Math.max(game.view.viewHeight,40),game.view.camera.aspect));
+  game.peds.render(game.paused?1:result.alpha,renderBounds(c?.x??pos[0],c?.z??pos[2],Math.max(game.view.viewHeight,v?100:45),game.view.camera.aspect));
   try{game.view.render(
     pos,dt,
     { driving:!!v,speed,vx:v?.vx??0,vz:v?.vz??0,shake,subjectHeight:v?v.spec.height*.82:1.48 },
@@ -642,7 +642,8 @@ function updateHud() {
   $("#weaponHud").hidden=!!v;
   $("#weaponHud").textContent=player.melee.weapon.name.toUpperCase();
   $("#attackTouch").textContent=v?"BRAKE":"ATTACK";
-  $("#weaponTouch").hidden=!!v;
+  $("#weaponTouch").hidden=!!v;$("#hornTouch").hidden=!v;
+  $("#accessTouch").textContent=v?"EXIT":"ENTER";
   $("#speed").textContent = v ? `${Math.round(Math.hypot(v.vx,v.vz) * 2.237)}` : "—";
   $("#vehicleHealth").style.width = v ? `${Math.max(0, (v.health / v.maxHealth) * 100)}%` : "0%";
   $("#speedo").classList.toggle("on-foot", !v);
