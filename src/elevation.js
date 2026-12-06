@@ -1,6 +1,6 @@
 import { hash, lineDistanceSq, segmentDistanceSq, SpatialIndex, pointInPolygon, circleTouchesPolygon } from "./geo.js";
 import { fillGaps, isWall } from "./walls.js";
-import { platformAt, stationStairAt } from "./platforms.js";
+import { platformAt, stationStairAt, STATION_STAIRS } from "./platforms.js";
 import { attachRailClearance } from "./railClearance.js";
 import { prepareRailFences } from "./railCorridor.js";
 import { correctRailDecks, auditRailDeck } from "./railDecks.js";
@@ -170,7 +170,7 @@ export function gradeRoadApproaches(roads, terrain) {
     if (!nodes.has(k)) nodes.set(k, { h: terrain.heightAt(...p), links: [] });
     return nodes.get(k);
   };
-  const approaches = roads.filter((f) => !isBridge(f.tags) && !isTunnel(f.tags) && !GUILDHALL_ACCESS_IDS.has(f.osmId));
+  const approaches = roads.filter((f) => !isBridge(f.tags) && !isTunnel(f.tags) && !GUILDHALL_ACCESS_IDS.has(f.osmId) && !STATION_STAIRS.has(f.osmId));
   // Do not propagate an elevated car-park deck onto the public street network.
   const bridges = roads.filter((f) => isBridge(f.tags) && !isGuildhallRamp(f));
   for (const f of approaches)
@@ -498,7 +498,7 @@ export function roadParapets(f, terrain) {
       const a=edge[i-1],b=edge[i];
       if(!isBridge(f.tags) && Math.max(H[i-1]-terrain.heightAt(...a),H[i]-terrain.heightAt(...b))<0.65)continue;
       const center=[(P[i-1][0]+P[i][0])/2,(P[i-1][1]+P[i][1])/2];
-      out.push({kind:"bridgeParapet",a,b,ha:H[i-1],hb:H[i],center, style: isGuildhallRamp(f) ? "carPark" : bridgeParapetStyle(f.tags),
+      out.push({kind:"bridgeParapet",roadId:f.osmId,a,b,ha:H[i-1],hb:H[i],center, style: isGuildhallRamp(f) ? "carPark" : bridgeParapetStyle(f.tags),
         bounds:[Math.min(a[0],b[0])-.25,Math.min(a[1],b[1])-.25,Math.max(a[0],b[0])+.25,Math.max(a[1],b[1])+.25]});
     }
   }

@@ -120,6 +120,7 @@ export function buildPlatforms(world, data) {
   world.platforms = platforms;
   world.platformIndex = index;
   buildStationAccess(world);
+  openStationStairParapets(world);
   return platforms;
 }
 
@@ -161,7 +162,7 @@ export function buildStationAccess(world) {
     const ends=[P[0],P.at(-1)];
     const joints=ends.map(p=>{
       for(const b of bridges)for(let i=0;i<b.points.length;i++)
-        if(Math.hypot(b.points[i][0]-p[0],b.points[i][1]-p[1])<.05)return b.heights[i];
+        if(Math.hypot(b.points[i][0]-p[0],b.points[i][1]-p[1])<.05)return {height:b.heights[i],id:b.osmId};
       return null;
     });
     if((joints[0]===null)===(joints[1]===null))continue;
@@ -170,11 +171,12 @@ export function buildStationAccess(world) {
     // the mapped terrain landing, without extending the route across tracks.
     const q=ends[low];
     const landing=platformAt(world,...q)??world.terrain?.heightAt(...q);
-    if(!Number.isFinite(landing)||joints[high]-landing<.3||joints[high]-landing>12)continue;
+    const deck=joints[high].height;
+    if(!Number.isFinite(landing)||deck-landing<.3||deck-landing>12)continue;
     const points=low===0?P:[...P].reverse();
     const distances=[0];
     for(let i=1;i<points.length;i++)distances.push(distances.at(-1)+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
-    const length=distances.at(-1),rise=joints[high]-landing;
+    const length=distances.at(-1),rise=deck-landing;
     if(length<1||rise/length>1.5)continue;
     const count=Math.max(2,Math.ceil(rise/.18),Math.ceil(length/.35));
     const pointAt=t=>{
@@ -191,13 +193,54 @@ export function buildStationAccess(world) {
       treads.push({a,b,y:landing+rise*(i+1)/count,below:landing+rise*i/count});
     }
     const b=boundsOf(points);
-    stairs.push({id:f.osmId,treads,half,landing,deck:joints[high],bounds:[b[0]-half,b[1]-half,b[2]+half,b[3]+half]});
+    stairs.push({id:f.osmId,bridgeId:joints[high].id,treads,half,landing,deck,bounds:[b[0]-half,b[1]-half,b[2]+half,b[3]+half]});
   }
   const index=new SpatialIndex(16);
   for(const s of stairs)index.add(s);
   world.stationStairs=stairs;world.stationStairIndex=index;
   return stairs;
 }
+// Open only the section of the connected bridge's railing that crosses a
+// stair flight near deck level. Rendering and collision share the result.
+export function openStationStairParapets(world) {
+  if(!world.roadParapets)return;
+  const stairs=world.stationStairs||[];
+  const out=[];
+  for(const p of world.roadParapets){
+    const candidates=stairs.filter(s=>s.bridgeId&&s.bridgeId===p.roadId);
+    const len=Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1]);
+    if(!candidates.length||len<.001){out.push(p);continue;}
+    const at=t=>p.a.map((v,k)=>v+(p.b[k]-v)*t);
+    const height=t=>p.ha+(p.hb-p.ha)*t;
+    const n=Math.ceil(len/.2);
+    const blocked=t=>{
+      const [x,z]=at(t),y=height(t);
+      return candidates.some(s=>s.treads.some(q=>
+        Math.abs(q.y-y)<1.6&&Math.abs(s.deck-y)<.8&&
+        segmentDistanceSq(x,z,q.a,q.b)<(s.half+.45)**2));
+    };
+    const cuts=[];
+    for(let i=0;i<n;i++)if(blocked((i+.5)/n))cuts.push(i);
+    if(!cuts.length){out.push(p);continue;}
+    const omit=new Set(cuts);
+    let start=null;
+    const emit=(a,b)=>{
+      if(b<=a)return;
+      const A=at(a/n),B=at(b/n);
+      out.push({...p,a:A,b:B,ha:height(a/n),hb:height(b/n),
+        bounds:[Math.min(A[0],B[0])-.25,Math.min(A[1],B[1])-.25,Math.max(A[0],B[0])+.25,Math.max(A[1],B[1])+.25]});
+    };
+    for(let i=0;i<=n;i++){
+      if(i<n&&!omit.has(i)){if(start===null)start=i;}
+      else if(start!==null){emit(start,i);start=null;}
+    }
+  }
+  const index=new SpatialIndex(48);
+  for(const p of out)index.add(p);
+  world.roadParapets=out;
+  world.parapetsNear=(x,z,r)=>index.query([x-r,z-r,x+r,z+r]);
+}
+
 export function stationStairAt(world,x,z,y) {
   if(y===null||!Number.isFinite(y))return null;
   let best=null;

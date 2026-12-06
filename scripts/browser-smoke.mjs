@@ -127,6 +127,33 @@ try{
   });
   assert.equal(access.error,undefined,JSON.stringify(access));assert.ok(access.speed>.1,JSON.stringify(access));assert.equal(access.exited,true);assert.equal(access.visible,true);assert.equal(access.door,false);
   console.log("PASS entry, driving and exit",access);
+  // Exercise the production player update on actual mapped station stairs.
+  // Report each flight rather than silently treating a mesh as walkable.
+  const rail=await run(()=>{
+    const g=window.exeterGame,p=g.player,w=g.world;
+    const before={x:p.x,z:p.z,y:p.y,heading:p.heading};
+    const reports=[];
+    for(const s of w.stationStairs||[]){
+      const t=s.treads[Math.floor(s.treads.length*.25)];
+      const dx=t.b[0]-t.a[0],dz=t.b[1]-t.a[1],len=Math.hypot(dx,dz);
+      p.x=(t.a[0]+t.b[0])/2;p.z=(t.a[1]+t.b[1])/2;p.y=t.y;
+      p.heading=Math.atan2(dx,-dz);p.resetMotion();
+      const x=p.x,z=p.z,y=p.y;
+      for(let i=0;i<24;i++)p.update({turn:0,move:1},1/60);
+      const progress=((p.x-x)*dx+(p.z-z)*dz)/len;
+      reports.push({id:s.id,progress,rise:p.y-y,finite:[p.x,p.y,p.z].every(Number.isFinite)});
+    }
+    const valid=reports.find(r=>r.progress>.25&&r.rise>.025&&r.finite);
+    if(valid)g.view.snap(p.position);
+    g.frame(17);
+    Object.assign(p,before);p.resetMotion();p.mesh.position.set(p.x,p.y,p.z);
+    g.view.snap(p.position);
+    return {portals:w.railPortals?.length||0,platforms:w.platforms?.length||0,reports};
+  });
+  console.log("RL08 production railway checks",JSON.stringify(rail));
+  assert.ok(rail.portals>=4&&rail.platforms>=12,JSON.stringify(rail));
+  assert.ok(rail.reports.length>0&&rail.reports.every(r=>r.finite),JSON.stringify(rail));
+  assert.ok(rail.reports.some(r=>r.progress>.25&&r.rise>.025),"No actual mapped stair flight could be climbed: "+JSON.stringify(rail));
   await cdp("Emulation.setDeviceMetricsOverride",{width:844,height:390,deviceScaleFactor:1,mobile:true});
   await sleep(250);
   const layout=await run(()=>{
