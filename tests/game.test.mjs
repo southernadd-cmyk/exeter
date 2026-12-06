@@ -603,3 +603,17 @@ test("GTA10 police exit only for nearby visible suspects on foot",async()=>{
  assert.equal(footArrest(1,1,{...target,speed:7},[officer]),0);
  assert.equal(footArrest(1,1,target,[{...officer,knocked:2}]),0);
 });
+
+test("GTA11 inventory only cycles owned weapons and purchases cannot duplicate or overspend",async()=>{
+ const {MeleeState}=await import("../src/game/melee.js");
+ const {purchase,loadOwned}=await import("../src/game/equipment.js");
+ const inv=new MeleeState([]);
+ inv.cycle(1);assert.equal(inv.weapon.id,"fists");
+ assert.equal(purchase(inv,149,"bat"),0);
+ assert.equal(purchase(inv,150,"bat"),150);
+ assert.equal(inv.weapon.id,"bat");assert.equal(purchase(inv,500,"bat"),0);
+ inv.cycle(1);assert.equal(inv.weapon.id,"fists");
+ assert.equal(purchase(inv,250,"crowbar"),250);
+ assert.equal(loadOwned({getItem:()=>"{bad"}).length,0);
+ assert.deepEqual([...new MeleeState(["bat","unknown"]).owned],["fists","bat"]);
+});

@@ -17,9 +17,10 @@ export function meleeTarget(actor,targets,weapon,blocked=()=>false){
   return best;
 }
 export class MeleeState{
-  constructor(){this.slot=0;this.elapsed=0;this.swing=null;}
+  constructor(owned=null){this.slot=0;this.elapsed=0;this.swing=null;this.owned=new Set(owned===null?MELEE.map(w=>w.id):["fists",...owned.filter(id=>MELEE.some(w=>w.id===id))]);}
   get weapon(){return MELEE[this.slot];}
-  cycle(step){if(this.swing)return false;this.slot=(this.slot+step+MELEE.length)%MELEE.length;return true;}
+  cycle(step){if(this.swing)return false;for(let i=0;i<MELEE.length;i++){this.slot=(this.slot+Math.sign(step)+MELEE.length)%MELEE.length;if(this.owned.has(this.weapon.id))return true;}return false;}
+  acquire(id){if(!MELEE.some(w=>w.id===id)||this.owned.has(id))return false;this.owned.add(id);if(!this.swing)this.slot=MELEE.findIndex(w=>w.id===id);return true;}
   cancel(){this.swing=null;this.elapsed=0;}
   update(dt,held,onStrike){
     if(!this.swing&&held){this.swing=this.weapon;this.elapsed=0;}

@@ -16,6 +16,9 @@ import { Railway, STATIONS } from "./trains.js";
 import { Player } from "./player.js";
 import { advanceClock, clockLabel, headingTowards } from "./daylight.js";
 import { Police } from "./police.js";
+import { Equipment,loadOwned,STOCK } from "./equipment.js";
+import { MeleeState,MELEE } from "./melee.js";
+import { CombatAudio } from "./combatAudio.js";
 import { MapImage, drawMinimap, drawRoute } from "./hud.js";
 import { missionRoute, cameraHeight } from "./navigation.js";
 import { Missions } from "./missions.js";
@@ -220,6 +223,8 @@ async function init() {
   game.missions = new Missions(game);
   game.missions.contacts = createContacts(game);
   game.missions.selected = game.missions.contacts[0] || null;
+  game.player.melee=new MeleeState(loadOwned(localStorage));
+  game.equipment=new Equipment(game,localStorage);game.combatAudio=new CombatAudio();
   game.cityMap = new CityMap(game,$("#fullMap"),currentRoute,selectContact);
   // A car waiting outside the college.
   const parked = game.drive.closest(game.home[0], game.home[1], 60, (e) => !e.busOnly);
@@ -257,7 +262,9 @@ async function init() {
 function setupEvents() {
   const ev = game.events;
   ev.on("meleeHit",({target})=>game.police.crime(target.onFoot&&target.driver==="police"?1.2:.65));
-  ev.on("npcMeleeHit",()=>{game.effects.shake=Math.max(game.effects.shake,.12);});
+  ev.on("npcMeleeHit",()=>{game.effects.shake=Math.max(game.effects.shake,.12);game.combatAudio.play("fists",true);});
+  ev.on("meleeSwing",({weapon,hit})=>game.combatAudio.play(weapon,hit));
+  ev.on("weaponPickup",({id})=>{message("Picked up "+MELEE.find(w=>w.id===id).name,2);game.combatAudio.play("pickup");});
   ev.on("pedKilled", () => {
     addCash(10, "");
     game.police.crime(0.7);
@@ -288,6 +295,7 @@ function setupEvents() {
     if (Math.hypot(px - station.at[0], pz - station.at[1]) < 150) message(`Train calling at ${station.name}`, 2.5);
   });
   $("#startButton").addEventListener("click", () => {
+    game.combatAudio.unlock();
     $("#title").hidden = true;
     game.paused = false;
     $("#city").focus();
@@ -299,6 +307,8 @@ function setupEvents() {
   $("#mapMe").addEventListener("click",()=>game.cityMap.centerPlayer());
   $("#mapReset").addEventListener("click",()=>game.cityMap.open());
   $("#briefAccept").addEventListener("click",()=>{game.missions.accept();closeBrief();});
+  $("#shopClose").addEventListener("click",closeShop);
+  $("#soundToggle").addEventListener("click",()=>{game.combatAudio.muted=!game.combatAudio.muted;$("#soundToggle").textContent=game.combatAudio.muted?"Sound off":"Sound on";game.combatAudio.unlock();});
   $("#briefDecline").addEventListener("click",()=>{game.missions.decline();closeBrief();});
   addEventListener("resize",()=>{if(!$("#mapOverlay").hidden)game.cityMap.draw();});
   // Tap the pause screen to carry on.
@@ -306,7 +316,7 @@ function setupEvents() {
 }
 
 function syncPause(){
-  game.paused=["title","mapOverlay","pause","briefing","bigText"].some(id=>!$("#"+id).hidden);
+  game.paused=["title","mapOverlay","pause","briefing","shop","bigText"].some(id=>!$("#"+id).hidden);
 }
 function portrait(c){return BASE+"portraits/"+c.portrait+".svg";}
 function selectContact(c){
@@ -322,11 +332,24 @@ function refreshMapContacts(){
   $("#mapSelection").textContent=m.active?(m.target?"Job active: follow the yellow route.":"Job active: lose the police."):m.selected?"Route to "+m.selected.name+" selected. Meet on foot.":"Select a contact to set your route.";
 }
 function toggleMap(){
-  if(!$("#title").hidden||!$("#briefing").hidden||!$("#bigText").hidden)return;
+  if(!$("#title").hidden||!$("#briefing").hidden||!$("#shop").hidden||!$("#bigText").hidden)return;
   const el=$("#mapOverlay");el.hidden=!el.hidden;syncPause();
   if(!el.hidden){refreshMapContacts();game.cityMap.open();}
   else $("#city").focus();
 }
+function openShop(){
+  const box=$("#shopStock");box.replaceChildren();$("#shopCash").textContent="Cash £"+game.cash.toLocaleString();
+  for(const s of STOCK){
+    const weapon=MELEE.find(w=>w.id===s.id),button=document.createElement("button");
+    const owned=game.player.melee.owned.has(s.id);
+    button.textContent=weapon.name+" · "+(owned?"Owned":"£"+s.price);
+    button.disabled=owned||game.cash<s.price;
+    button.addEventListener("click",()=>{if(game.equipment.buy(s.id)){game.combatAudio.play("pickup");openShop();}});
+    box.append(button);
+  }
+  $("#shop").hidden=false;syncPause();keys.clear();$("#shopClose").focus();
+}
+function closeShop(){$("#shop").hidden=true;syncPause();keys.clear();$("#city").focus();}
 function openBrief(){
   const job=game.missions.brief();
   if(!job){message("No job available here right now.",2);return;}
@@ -370,7 +393,8 @@ function loop(now, manual = false) {
   last = now;
   if (hit("KeyM")) toggleMap();
   if (hit("Escape", "KeyP") && $("#title").hidden) {
-    if(!$("#briefing").hidden){game.missions.decline();closeBrief();}
+    if(!$("#shop").hidden)closeShop();
+    else if(!$("#briefing").hidden){game.missions.decline();closeBrief();}
     else if(!$("#mapOverlay").hidden)toggleMap();
     else if($("#bigText").hidden){$("#pause").hidden=!$("#pause").hidden;syncPause();}
   }
@@ -401,7 +425,7 @@ function loop(now, manual = false) {
     route: currentRoute(),
     heading: v ? v.heading : game.player.heading,
     trains: game.railway.trains,
-    police: [...game.police.cars,...game.police.officers],
+    police: [...game.police.cars,...game.police.officers],equipment:game.equipment.markers,
   });
   if (!manual) requestAnimationFrame(loop);
 }
@@ -410,6 +434,7 @@ function step(dt) {
   game.hour = advanceClock(game.hour,dt);
   const player = game.player;
   if(hit("KeyE") && game.missions.nearby){openBrief();return;}
+  if(hit("KeyE") && game.equipment.nearby){openShop();return;}
   if (hit("KeyF", "Enter") && !player.access) {
     if (player.vehicle) {if(!player.exit())message("Stop the car and leave room at the door",1.5);}
     else if (!player.enterNearest()) message("No stopped car with a clear door nearby", 1.2);
@@ -444,6 +469,7 @@ function step(dt) {
   collisions(dt);
   player.resolveCars();
   game.missions.update(dt);
+  game.equipment.update();
   game.effects.update(dt);
   if (player.health <= 0) respawn("WASTED", -Math.min(game.cash, 200));
 }
@@ -587,9 +613,10 @@ function updateHud() {
   $("#missionTimer").textContent = m.timeLeft > 0 ? `${Math.floor(m.timeLeft / 60)}:${String(Math.floor(m.timeLeft % 60)).padStart(2, "0")}` : "";
   const prompt = !v && !player.access && Boolean(player.nearestAccess());
   const contact=m.nearby;
-  $("#contactPrompt").hidden=!contact;
-  $("#contactPrompt").textContent=contact?(isTouch?"Tap TALK to meet ":"Press E to meet ")+contact.name:"";
-  $("#talkTouch").hidden=!contact;
+  const shop=game.equipment.nearby;
+  $("#contactPrompt").hidden=!contact&&!shop;
+  $("#contactPrompt").textContent=contact?(isTouch?"Tap TALK to meet ":"Press E to meet ")+contact.name:shop?(isTouch?"Tap SHOP":"Press E to browse equipment"):"";
+  $("#talkTouch").hidden=!contact&&!shop;$("#talkTouch").textContent=contact?"TALK":"SHOP";
   $("#prompt").hidden = !prompt || Boolean(contact);
 }
 
