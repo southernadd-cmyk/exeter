@@ -96,9 +96,13 @@ export function subtractRailClearance(triangles,volumes,base){
 // A road above a tunnel does not conflict unless its support reaches the bore.
 export function railSupportConflict(world,x,z,bottom,top,halfWidth=.9){
   const reach=halfWidth*Math.SQRT2+2.1;
-  const candidates=world.index.query([x-reach,z-reach,x+reach,z+reach]);
+  // The general world index is clipped at the map boundary, even for
+  // railway ways extending beyond it. The complete rail list is small.
+  const candidates=world.railSupportRails ?? world.features?.filter(f=>f.kind==="rail") ?? world.index.query([x-reach,z-reach,x+reach,z+reach]);
   for(const rail of candidates){
     if(rail.kind!=="rail"||rail.polygon||!rail.heights)continue;
+    const b=rail.bounds;
+    if(b&&(b[0]>x+reach||b[2]<x-reach||b[1]>z+reach||b[3]<z-reach))continue;
     for(let i=1;i<rail.points.length;i++){
       const a=rail.points[i-1],b=rail.points[i],ha=rail.heights[i-1],hb=rail.heights[i];
       if(!Number.isFinite(ha)||!Number.isFinite(hb))continue;
