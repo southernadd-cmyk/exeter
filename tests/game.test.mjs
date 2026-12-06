@@ -803,3 +803,17 @@ test("ENG08 access animation sequences preserve occupant ordering",async()=>{
  assert.ok(doorPose(doorInfo("hatch",v.spec),1).angle>0);
  assert.ok(shortestTurn(3.1,-3.1,.05)>3.1);
 });
+
+test("ENG09 melee poses and contact freeze do not repeat damage",async()=>{
+ const {MeleeState,SWING_START,REACTION,reactionFrame,beginReaction}=await import("../src/game/melee.js");
+ const state=new MeleeState();let hits=0;
+ state.update(.02,true,()=>{hits++;return true;});
+ assert.equal(state.frame,SWING_START);
+ for(let i=0;i<90;i++)state.update(1/60,false,()=>{hits++;return true;});
+ assert.equal(hits,1);assert.equal(state.frame,null);
+ const actor={x:0,z:0,heading:0};
+ beginReaction(actor,{x:0,z:1},{id:"bat"},.35);
+ assert.equal(reactionFrame(actor),REACTION.flinch);
+ assert.equal(reactionFrame({knocked:7,knockedInitial:7}),REACTION.fall);
+ assert.equal(reactionFrame({knocked:.1,knockedInitial:7}),REACTION.rise);
+});

@@ -10,5 +10,13 @@ export class CombatAudio{
     const pitch=kind==="pickup"?650:kind==="bat"?115:kind==="crowbar"?260:85;
     osc.frequency.setValueAtTime(hit?pitch:pitch*2,time);osc.frequency.exponentialRampToValueAtTime(kind==="pickup"?880:pitch*.55,time+duration);
     osc.connect(gain);osc.start(time);osc.stop(time+duration);osc.onended=()=>{osc.disconnect();gain.disconnect();};
+    if(hit&&kind!=="pickup"){
+      const len=Math.ceil(c.sampleRate*.07),buf=c.createBuffer(1,len,c.sampleRate),data=buf.getChannelData(0);
+      for(let i=0;i<len;i++)data[i]=(Math.random()*2-1)*(1-i/len)**3;
+      const noise=c.createBufferSource(),filter=c.createBiquadFilter(),level=c.createGain();noise.buffer=buf;
+      filter.type="lowpass";filter.frequency.value=kind==="fists"?420:kind==="bat"?900:2200;
+      level.gain.value=kind==="fists"?.11:.16;noise.connect(filter);filter.connect(level);level.connect(c.destination);noise.start(time);
+      noise.onended=()=>{noise.disconnect();filter.disconnect();level.disconnect();};
+    }
   }
 }

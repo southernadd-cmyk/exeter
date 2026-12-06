@@ -3,7 +3,7 @@
 import { personSprite,setPedFrame,gaitFrame,gaitState,POLICE_LOOK,KNOCKED_FRAME } from "./pedSprites.js";
 import { pushOut,pushOutVehicles } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
-import { MeleeState,meleeTarget,meleeBlocked } from "./melee.js";
+import { MeleeState,meleeTarget,meleeBlocked,beginReaction,stepReaction,reactionFrame } from "./melee.js";
 import { missionRoute } from "./navigation.js";
 import { flatDistance,sameFloor } from "./policeLogic.js";
 import { accessPoint } from "./vehicleAccess.js";
@@ -17,17 +17,17 @@ export class FootOfficer{
   }
   sync(moved,dt){
     this.phase+=moved;this.mesh.position.set(this.x,this.y,this.z);this.mesh.rotation.y=-this.heading;
-    setPedFrame(this.mesh,this.knocked>0?KNOCKED_FRAME:this.melee.frame??gaitFrame(this.phase,gaitState(moved,dt)));
+    setPedFrame(this.mesh,reactionFrame(this)??this.melee.frame??gaitFrame(this.phase,gaitState(moved,dt)));
   }
   dispose(){this.game.view.scene.remove(this.mesh);this.mesh.material.dispose();}
-  hit(damage){
+  hit(damage,source,weapon){
     if(this.knocked>0)return;
-    this.health=Math.max(0,this.health-damage);this.melee.cancel();this.stagger=.4;
-    if(this.health===0){this.knocked=12;this.stagger=0;}
+    this.health=Math.max(0,this.health-damage);this.melee.cancel();this.stagger=weapon?.stun??.4;beginReaction(this,source,weapon,this.stagger);
+    if(this.health===0){this.knocked=this.knockedInitial=12;this.stagger=0;}
   }
   update(dt,destination,visible,stars){
     const game=this.game,player=game.player;
-    this.cooldown=Math.max(0,this.cooldown-dt);this.vx=this.vz=0;
+    this.cooldown=Math.max(0,this.cooldown-dt);this.vx=this.vz=0;stepReaction(game,this,dt);
     if(this.knocked>0){this.knocked=Math.max(0,this.knocked-dt);if(!this.knocked){this.health=65;this.stagger=1;}this.sync(0,dt);return;}
     if(this.stagger>0){this.stagger-=dt;this.sync(0,dt);return;}
     if(!destination){this.melee.cancel();this.sync(0,dt);return;}
@@ -64,8 +64,8 @@ export class FootOfficer{
     }
     this.melee.update(dt,strike,weapon=>{
       if(!player.vehicle&&!player.access&&player.health>0&&meleeTarget(this,[player],{...weapon,reach:1.65},(a,b)=>meleeBlocked(game,a,b))){
-        player.hurt(13);player.melee.cancel();player.hitStun=.3;
-        game.effects.meleeImpact(player.x,player.y,player.z);game.events.emit("npcMeleeHit",{ped:this});
+        player.hurt(13);player.melee.cancel();player.hitStun=.3;beginReaction(player,this,weapon,.3);
+        game.effects.meleeImpact(player.x,player.y,player.z,weapon.id,this.heading);game.events.emit("npcMeleeHit",{ped:this,weapon:weapon.id});this.cooldown=1.1;return true;
       }
       this.cooldown=1.1;
     });

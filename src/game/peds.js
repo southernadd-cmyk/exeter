@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { PED_LOOKS, PedSpriteCrowd, gaitState } from "./pedSprites.js";
 import { SpatialIndex } from "../geo.js";
 import { pushOut,pushOutVehicles } from "./collide.js";
+import {beginReaction,stepReaction} from "./melee.js";
 import {vehicleThreat,fleeDirection,crowdSteer,smoothHeading} from "./pedestrianMotion.js";
 import {laneProgress} from "./trafficMotion.js";
 import { surfaceHeight } from "../elevation.js";
@@ -76,12 +77,12 @@ export class Pedestrians {
     return this.index.query([x-r,z-r,x+r,z+r]);
   }
   hit(p,damage,source,weapon){
-    if(!this.list.includes(p)||p.knocked>0)return;
+    if(!this.list.includes(p)||p.knocked>0||(!source&&p.stagger>0))return;
     p.health=Math.max(0,(p.health??100)-damage);
-    p.crossing=null;p.free=true;p.stagger=.35;p.panic=5;
+    p.crossing=null;p.free=true;p.stagger=weapon?.stun??.35;p.panic=5;beginReaction(p,source,weapon,p.stagger);
     p.threat=source?{x:source.x,z:source.z,vx:0,vz:0}:{x:p.x-Math.sin(p.heading),z:p.z+Math.cos(p.heading),vx:0,vz:0};
     if(p.fight){p.fight.melee.cancel();p.attackFrame=null;}
-    if(p.health<=0){p.knocked=7;p.stagger=0;stopFight(p);}
+    if(p.health<=0){p.knocked=p.knockedInitial=7;p.stagger=0;stopFight(p);}
     else if(source===this.game.player){
       if(p.fight&&p.health>25){p.fight.life=14;p.panic=0;}
       else if(retaliation(p,weapon?.id!=="fists",this.list.filter(q=>q.fight&&q!==p).length))startFight(p);
@@ -158,6 +159,7 @@ export class Pedestrians {
       let threat=null;
       for(const v of nearbyCars){const q=vehicleThreat(p,v);if(q&&(!threat||q.urgency>threat.urgency))threat=q;}
       if(threat&&!p.fight){p.threat=threat;p.panic=Math.max(p.panic,1.6+threat.urgency);}
+      stepReaction(this.game,p,dt);
       if(p.knocked>0){
         p.knocked=Math.max(0,p.knocked-dt);
         if(p.knocked===0){p.health=65;p.panic=4;}
