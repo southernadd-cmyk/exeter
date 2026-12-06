@@ -27,6 +27,8 @@ import { CityMap } from "./citymap.js";
 import { Effects } from "./effects.js";
 import { Junctions } from "./junctions.js";
 import { SignalView } from "./signals.js";
+import { FrameClock,InputBuffer,FIXED_DT } from "./frameClock.js";
+import { RenderInterpolation } from "./renderInterpolation.js";
 
 const $ = (s) => document.querySelector(s);
 const BASE = import.meta.env.BASE_URL;
@@ -70,21 +72,24 @@ const json = async (url) => {
   return r.json();
 };
 
-const keys = new Set();
-const pressed = new Set();
+const inputBuffer=new InputBuffer();
+const keys=inputBuffer.held,pressed=inputBuffer.pressed;
+const clock=new FrameClock(),interpolation=new RenderInterpolation();
 addEventListener("keydown", (e) => {
-  if (e.target instanceof HTMLInputElement) return;
-  if (!keys.has(e.code)) pressed.add(e.code);
-  keys.add(e.code);
-  if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) e.preventDefault();
+  if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)return;
+  if(e.target instanceof HTMLButtonElement&&["Space","Enter"].includes(e.code))return;
+  inputBuffer.press(e.code);
+  if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)&&!game.paused) e.preventDefault();
 });
-addEventListener("keyup", (e) => keys.delete(e.code));
-addEventListener("blur", () => keys.clear());
+addEventListener("keyup", (e) => inputBuffer.release(e.code));
+addEventListener("blur", resetInput);
+document.addEventListener("visibilitychange",()=>{resetInput();clock.reset();interpolation.reset();last=null;});
 const down = (...codes) => codes.some((c) => keys.has(c));
 const hit = (...codes) => codes.some((c) => pressed.has(c));
 
 // Touch controls: a stick on the left, buttons on the right.
 const touch = { x: 0, z: 0, active: false };
+function resetInput(){inputBuffer.clear();touch.x=touch.z=0;touch.active=false;const knob=$("#stickKnob");if(knob)knob.style.transform="";}
 const isTouch = matchMedia("(pointer: coarse)").matches;
 document.documentElement.classList.toggle("touch", isTouch);
 function setupTouch() {
@@ -95,6 +100,7 @@ function setupTouch() {
     cx = 0,
     cy = 0;
   stick.addEventListener("pointerdown", (e) => {
+    if(id!==null&&touch.active)return;
     id = e.pointerId;
     const r = stick.getBoundingClientRect();
     cx = r.left + r.width / 2;
@@ -103,7 +109,7 @@ function setupTouch() {
     touch.active = true;
   });
   stick.addEventListener("pointermove", (e) => {
-    if (e.pointerId !== id) return;
+    if (e.pointerId !== id||!touch.active) return;
     const dx = e.clientX - cx,
       dy = e.clientY - cy,
       l = Math.min(50, Math.hypot(dx, dy)) / (Math.hypot(dx, dy) || 1);
@@ -111,7 +117,8 @@ function setupTouch() {
     touch.z = (dy * l) / 50;
     knob.style.transform = `translate(${dx * l}px, ${dy * l}px)`;
   });
-  const end = () => {
+  const end = (e) => {
+    if(e.pointerId!==id)return;
     id = null;
     touch.x = touch.z = 0;
     touch.active = false;
@@ -119,25 +126,27 @@ function setupTouch() {
   };
   stick.addEventListener("pointerup", end);
   stick.addEventListener("pointercancel", end);
+  stick.addEventListener("lostpointercapture",end);
   for (const b of document.querySelectorAll("[data-key]")) {
+    let pointer=null;
     b.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      pressed.add(b.dataset.key);
-      keys.add(b.dataset.key);
+      if(pointer!==null&&keys.has(b.dataset.key))return;
+      pointer=e.pointerId;b.setPointerCapture(pointer);inputBuffer.press(b.dataset.key);
     });
-    const up = () => keys.delete(b.dataset.key);
+    const up = e=>{if(e.pointerId!==pointer)return;pointer=null;inputBuffer.release(b.dataset.key);};
     b.addEventListener("pointerup", up);
-    b.addEventListener("pointerleave", up);
     b.addEventListener("pointercancel", up);
+    b.addEventListener("lostpointercapture",up);
   }
 }
 
 const game = { events: new Events(), vehicles: [], hour: 9, cash: Number(localStorage.getItem("exeter-cash") || 0), paused: true };
 window.exeterGame = game;
+game.engine={fixedHz:1/FIXED_DT,ticks:0,droppedSeconds:0,steps:0,alpha:0};
 // Test hook: drive frames manually when the page is in the background.
 game.frame = (ms = 16) => {
-  last -= ms;
-  loop(performance.now(), true);
+  loop(performance.now(), true, Math.max(0,ms)/1000);
 };
 
 function message(text, seconds = 3) {
@@ -297,7 +306,7 @@ function setupEvents() {
   $("#startButton").addEventListener("click", () => {
     game.combatAudio.unlock();
     $("#title").hidden = true;
-    game.paused = false;
+    game.paused = false;resetInput();clock.reset();interpolation.reset();
     $("#city").focus();
     message(isTouch ? "Follow the yellow route to a contact. Tap TALK when nearby." : "Follow the yellow route to a contact. Press E when nearby.", 4);
   });
@@ -312,11 +321,13 @@ function setupEvents() {
   $("#briefDecline").addEventListener("click",()=>{game.missions.decline();closeBrief();});
   addEventListener("resize",()=>{if(!$("#mapOverlay").hidden)game.cityMap.draw();});
   // Tap the pause screen to carry on.
-  $("#pause").addEventListener("pointerdown", () => pressed.add("Escape"));
+  $("#pause").addEventListener("pointerdown", (e) => {if(!e.target.closest("button"))pressed.add("Escape");});
 }
 
 function syncPause(){
-  game.paused=["title","mapOverlay","pause","briefing","shop","bigText"].some(id=>!$("#"+id).hidden);
+  const paused=["title","mapOverlay","pause","briefing","shop","bigText"].some(id=>!$("#"+id).hidden);
+  if(paused!==game.paused){resetInput();clock.reset();interpolation.reset();}
+  game.paused=paused;
 }
 function portrait(c){return BASE+"portraits/"+c.portrait+".svg";}
 function selectContact(c){
@@ -383,42 +394,52 @@ function currentRoute(force = false) {
   return points.length ? [[position[0],position[2]],...points.slice(1)] : [];
 }
 const DISTRICTS = () => game.world.places;
-let last = performance.now(),
+let last = null,
   hudTimer = 0,
   street = "",
   area = "";
-function loop(now, manual = false) {
-  // Never negative: manual test frames and rAF timestamps can interleave.
-  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
-  last = now;
-  if (hit("KeyM")) toggleMap();
-  if (hit("Escape", "KeyP") && $("#title").hidden) {
+function movingMeshes(){return [game.player.mesh,...game.vehicles.map(v=>v.mesh),...game.police.officers.map(o=>o.mesh),...game.railway.trains.flatMap(t=>t.meshes)];}
+function loop(now, manual = false, manualDt = null) {
+  const elapsed=manualDt??(last===null?0:Math.max(0,(now-last)/1000));
+  const dt=Math.min(.1,elapsed);last=now;
+  const wasPaused=game.paused;
+  if (inputBuffer.consume("KeyM")) toggleMap();
+  if (inputBuffer.consume("Escape", "KeyP") && $("#title").hidden) {
     if(!$("#shop").hidden)closeShop();
     else if(!$("#briefing").hidden){game.missions.decline();closeBrief();}
     else if(!$("#mapOverlay").hidden)toggleMap();
     else if($("#bigText").hidden){$("#pause").hidden=!$("#pause").hidden;syncPause();}
   }
-  if (!game.paused) step(dt);
-  pressed.clear();
-  const pos = game.player.position;
+  let result={steps:0,alpha:1};
+  if(!game.paused&&(!document.hidden||manual)&&!wasPaused){
+    result=clock.advance(elapsed, fixed=>{
+      interpolation.capture(movingMeshes());
+      step(fixed);pressed.clear();
+      return !game.paused;
+    });
+  }else{clock.reset();interpolation.reset();if(game.paused||document.hidden)pressed.clear();}
+  Object.assign(game.engine,{ticks:clock.ticks,droppedSeconds:clock.dropped,steps:result.steps,alpha:result.alpha});
+  const restore=interpolation.apply(movingMeshes(),game.paused?1:result.alpha);
+  const actual=game.player.position,mesh=game.player.vehicle?.mesh||game.player.mesh;
+  const pos=[mesh.position.x,mesh.position.y,mesh.position.z];
   const v = game.player.vehicle;
   const speed = v ? Math.abs(v.speed) : 0;
   const lead = v ? [v.vx * 0.45, v.vz * 0.45] : [0, 0];
   const shake = game.effects.shake;
   game.effects.shake = Math.max(0, shake - dt * 2);
   game.view.setTime(game.hour,v);
-  game.view.render(
+  try{game.view.render(
     [pos[0] + (Math.random() - 0.5) * shake * 2, pos[1], pos[2] + (Math.random() - 0.5) * shake * 2],
     dt,
     { height: cameraHeight(Boolean(v), speed), lead },
-  );
+  );}finally{restore();}
   hudTimer -= dt;
   if (hudTimer <= 0) {
     hudTimer = 0.25;
     updateHud();
   }
   const mm = $("#minimap");
-  drawMinimap(mm.getContext("2d"), game.map, pos, mm.width, {
+  drawMinimap(mm.getContext("2d"), game.map, actual, mm.width, {
     target: game.missions.navigationTarget,
     contactTarget: !game.missions.active,
     contacts: game.missions.contacts,
@@ -552,7 +573,7 @@ function respawn(word, penalty) {
   const el = $("#bigText");
   el.textContent = word;
   el.hidden = false;
-  game.paused = true;
+  game.paused = true;resetInput();clock.reset();interpolation.reset();
   setTimeout(() => {
     el.hidden = true;
     const player = game.player;
@@ -568,7 +589,7 @@ function respawn(word, penalty) {
     game.missions.fail("");
     player.mesh.position.set(player.x,player.y,player.z);
     game.view.snap(player.position);
-    game.paused = false;
+    game.paused = false;resetInput();clock.reset();interpolation.reset();
   }, 2200);
 }
 
