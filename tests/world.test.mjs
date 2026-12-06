@@ -179,3 +179,13 @@ test("mapped architecture distinguishes churches, retail, pubs and industrial bu
  for(const p of g.parts)p.geometry.dispose();
  assert.ok(annotateArchitecture(world)>0);
 });
+
+test("named Exeter landmarks resolve by OSM ID and have unique geometry",async()=>{
+ const {LANDMARK_MODELS,namedLandmarkGeometries}=await import("../src/landmarkModels.js");
+ for(const [id,model] of Object.entries(LANDMARK_MODELS)){
+   const f=world.features.find(f=>f.osmId===id&&f.kind==="building");assert.ok(f,model.name);
+   const result=namedLandmarkGeometries(f,world);assert.ok(result.parts.some(p=>p.material==="lm-wall-"+model.key));
+   assert.ok(result.parts.some(p=>p.material==="lm-trim-"+model.key));
+   for(const p of result.parts){assert.ok(p.geometry.getAttribute("position").array.every(Number.isFinite),model.name);p.geometry.dispose();}
+ }
+});
