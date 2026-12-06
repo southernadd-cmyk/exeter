@@ -74,6 +74,9 @@ export function subtractRailClearance(triangles,volumes,base){
     const planes=[p=>s(p)+1,p=>c.length+1-s(p),p=>c.half-v(p),p=>c.half+v(p),p=>h(p)+.35,p=>c.height-h(p)];
     const next=[];
     for(const piece of pieces){
+      // A polygon wholly outside any prism plane cannot intersect the volume.
+      // Preserve it intact rather than fragmenting roofs and remote walls.
+      if(planes.some(plane=>piece.every(p=>plane(p)<0))){next.push(piece);continue;}
       let remainder=piece;
       for(const plane of planes){
         if(remainder.length<3)break;
