@@ -144,6 +144,8 @@ export function motorSprite(type,spec,paint){
   tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;
   const door=new THREE.Mesh(panel,new THREE.MeshLambertMaterial({map:tex,side:THREE.DoubleSide}));
   door.castShadow=true;pivot.add(door);pivot.visible=false;mesh.add(pivot);
-  mesh.userData.accessDoor={pivot,door,side:d.side};
+  const sill=new THREE.Mesh(new THREE.PlaneGeometry(.24,d.length*.85).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x20232c}));
+  sill.position.set(d.side*(spec.width/2-.14),spec.height*.82+.01,d.hinge+d.length*.48);sill.visible=false;mesh.add(sill);
+  mesh.userData.accessDoor={pivot,door,side:d.side,info:d,sill};
   return mesh;
 }

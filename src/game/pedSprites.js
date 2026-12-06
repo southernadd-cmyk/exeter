@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import {pedestrianRenderPose} from "./pedestrianMotion.js";
+import {ACCESS_POSES} from "./vehicleAccess.js";
 import { PLAYER_WALK_START,PLAYER_RUN_START,PLAYER_TURN_START } from "./locomotion.js";
 
 // Original overhead pixel art. A cycle is advanced by actual distance
@@ -113,6 +114,20 @@ export function drawPed(ctx,look,frame){
     rect(look.skin,11,8,3,4);rect(look.hair,13,8,2,4);rect(shoe,1,7,2,6);
     rect(look.dark,8,5,4,3);rect(look.skin,11,5,2,2);
   }
+  if(frame>=ACCESS_POSES.reach&&frame<=ACCESS_POSES.stumble){
+    ctx.clearRect(0,0,w,h);
+    const lean=frame===ACCESS_POSES.lean,step=frame===ACCESS_POSES.step,seat=frame===ACCESS_POSES.seat,pull=frame===ACCESS_POSES.pull,stumble=frame===ACCESS_POSES.stumble,stand=frame===ACCESS_POSES.stand;
+    const shift=lean||seat?2:0,bodyY=seat?9:6+shift;
+    rect(black,4,bodyY,8,7);rect(look.shirt,5,bodyY+1,6,5);rect(look.light,5,bodyY+1,5,1);
+    rect(black,4,12+shift,4,step?6:4);rect(look.trousers,5,13+shift,2,step?4:2);
+    rect(black,9,step?10:12+shift,4,5);rect(look.trousers,10,step?11:13+shift,2,3);
+    const armY=pull?5:seat||stand?8:stumble?6:2;
+    rect(black,2,stumble?5:bodyY+1,4,6);rect(look.dark,3,stumble?6:bodyY+2,2,4);
+    rect(black,10,armY,4,pull?6:5);rect(look.skin,11,armY,2,2);rect(look.dark,11,armY+2,2,3);
+    const headY=seat?7:lean?5:3;
+    rect(black,5,headY,6,6);rect(look.skin,6,headY,4,5);rect(look.hair,5,headY+1,6,3);
+    if(pull||stumble){rect(black,0,5,4,4);rect(look.skin,1,5,2,2);}
+  }
   if(look.police&&frame!==KNOCKED_FRAME){rect("#172331",5,3,6,3);rect("#b3bdc9",7,3,2,1);rect("#172331",5,6,6,1);}
   return {width:w,height:h};
 }
@@ -129,7 +144,7 @@ const banks=new WeakMap();
 function framesFor(look){
   if(!banks.has(look)){
     const frames=[];
-    const count=look===PLAYER_LOOK?PLAYER_TURN_START+4:KNOCKED_FRAME+1;
+    const count=ACCESS_POSES.stumble+1;
     for(let i=0;i<count;i++){
       const canvas=document.createElement("canvas");canvas.width=16;canvas.height=20;
       drawPed(canvas.getContext("2d"),look,i);

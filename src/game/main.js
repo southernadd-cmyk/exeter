@@ -425,7 +425,7 @@ function loop(now, manual = false, manualDt = null) {
   }else{clock.reset();interpolation.reset();if(game.paused||document.hidden)pressed.clear();}
   Object.assign(game.engine,{ticks:clock.ticks,droppedSeconds:clock.dropped,steps:result.steps,alpha:result.alpha});
   const restore=interpolation.apply(movingMeshes(),game.paused?1:result.alpha);
-  const actual=game.player.position,mesh=game.player.vehicle?.mesh||game.player.mesh;
+  const actual=game.player.position,mesh=game.player.access?.kind==="exit"&&game.player.mesh.visible?game.player.mesh:game.player.vehicle?.mesh||game.player.mesh;
   const pos=[mesh.position.x,mesh.position.y,mesh.position.z];
   const v = game.player.vehicle;
   const speed = v ? Math.hypot(v.vx,v.vz) : 0;
