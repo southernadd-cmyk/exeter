@@ -73,6 +73,8 @@ export function railTreeCrown(world,f,height,radius,variant){
 export function railFenceContact(f,x,z,y,r){
   let best=null,distance=Infinity;
   for(const s of f.railFenceSections||[]){
+    const reach=r+FENCE_HALF;
+    if(x<Math.min(s.a[0],s.b[0])-reach||x>Math.max(s.a[0],s.b[0])+reach||z<Math.min(s.a[1],s.b[1])-reach||z>Math.max(s.a[1],s.b[1])+reach)continue;
     const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],l2=dx*dx+dz*dz;
     if(l2<1e-8)continue;
     const t=Math.max(0,Math.min(1,((x-s.a[0])*dx+(z-s.a[1])*dz)/l2));
