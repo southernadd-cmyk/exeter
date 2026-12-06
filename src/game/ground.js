@@ -36,6 +36,30 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     (tx + 1) * size + 25,
     (tz + 1) * size + 25,
   ]);
+  // In the absence of mapped land-use polygons, infer a modest amount of
+  // hardstanding from actual building footprints, not rectangular districts
+  // or a blanket city-centre radius. Detached homes retain garden ground;
+  // dense commercial blocks receive a wider shared paved apron.
+  // Draw this BELOW every surveyed green, water and paving polygon.
+  const buildings=features.filter(f=>f.kind==="building"&&f.polygon&&
+    !["roof","bridge"].includes(f.tags.building)&&!(Number.parseFloat(f.tags.layer)<0));
+  const commercial=f=>["retail","commercial","office","industrial","warehouse","supermarket","train_station","school","university","college","hospital","public","civic"].includes(f.tags.building)||
+    !!f.tags.shop||["marketplace","school","college","university","hospital"].includes(f.tags.amenity);
+  const residential=f=>["house","detached","semidetached_house","terrace","residential","apartments","bungalow","garage","garages","shed"].includes(f.tags.building);
+  // Use exact footprint distance rather than padded spatial-index bounds.
+  // Union the aprons by material so neighboring buildings share a surface.
+  const hard=new Path2D(),mixed=new Path2D();
+  for(const f of buildings){
+    if(residential(f)&&!commercial(f))continue;
+    const ring=f.points[0];
+    if(!ring||ring.length<3)continue;
+    const target=commercial(f)?hard:mixed;
+    ring.forEach((p,i)=>i?target.lineTo(...p):target.moveTo(...p));
+    target.closePath();
+  }
+  ctx.lineJoin="round";ctx.lineCap="round";
+  ctx.strokeStyle=pattern(ctx,"dirt");ctx.lineWidth=3.2;ctx.stroke(mixed);
+  ctx.strokeStyle=pattern(ctx,"concrete");ctx.lineWidth=9;ctx.stroke(hard);
   const greenSurface = (f) => {
     const t=f.tags;
     if(t.surface==="asphalt")return "asphalt";
@@ -83,12 +107,12 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
         ctx.strokeStyle="#cfcab088";ctx.lineWidth=.15;ctx.stroke();
       }
     }
-  // Building plots: a paved apron around each footprint reads as "city".
+  // Narrow foundation edge above the mapped ground layers.
   ctx.lineJoin = "round";
   for (const f of features.filter((f) => f.kind === "building")) {
     path(ctx, f.points);
     ctx.strokeStyle = "#8d8a7e";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 0.6;
     ctx.stroke();
     ctx.fillStyle = "#5d5b52";
     ctx.fill("evenodd");
