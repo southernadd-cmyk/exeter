@@ -374,11 +374,12 @@ html:not(.touch) .touch-only,
 .cover-wrap { min-width: 0; }
 #menuCover {
   display: block;
-  width: auto;
+  /* Reserve the same portrait rectangle before and after image decoding. */
+  width: min(55vw, 650px, 67.5vh);
+  width: min(55vw, 650px, 67.5dvh);
   height: auto;
-  max-width: min(55vw, 650px);
-  max-height: 90vh;
-  max-height: 90dvh;
+  aspect-ratio: 3 / 4;
+  background: #17141c;
   object-fit: contain;
   margin-inline: auto;
   box-shadow: 0 10px 36px #000a;
@@ -409,7 +410,7 @@ html:not(.touch) .touch-only,
 .menu-panel #loadingStatus { line-height: 1.35; min-height: 2em; }
 @media (max-width: 680px) {
   #title.has-cover { grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: center; }
-  #menuCover { max-width: min(92vw, 370px); max-height: 54vh; max-height: 54dvh; }
+  #menuCover { width: min(92vw, 370px, 40.5vh); width: min(92vw, 370px, 40.5dvh); }
   .menu-panel { gap: 10px; }
   .menu-panel .controls { font-size: 12px; gap: 3px 10px; }
   .menu-panel #startButton { font-size: 22px; padding: 8px 20px; }
