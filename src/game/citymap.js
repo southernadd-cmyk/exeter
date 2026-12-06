@@ -1,5 +1,5 @@
 import { drawRoute } from "./hud.js";
-export const MAP_COLOURS={player:"#ffffff",contact:"#ff71cf",mission:"#ffdf24",interest:"#68def6"};
+export const MAP_COLOURS={player:"#ffffff",contact:"#ff71cf",mission:"#ffdf24",interest:"#68def6",equipment:"#72edb0"};
 export function zoomAt(view,factor,x,y){
   const old=view.zoom,next=Math.max(1,Math.min(12,old*factor)),ratio=next/old;
   view.x=x-(x-view.x)*ratio;view.y=y-(y-view.y)*ratio;view.zoom=next;
@@ -77,6 +77,7 @@ export class CityMap {
       if(type==="player"){ctx.rotate(heading);ctx.moveTo(0,-11);ctx.lineTo(7,7);ctx.lineTo(0,4);ctx.lineTo(-7,7);ctx.closePath();}
       else if(type==="contact"){ctx.moveTo(0,-9);ctx.lineTo(9,0);ctx.lineTo(0,9);ctx.lineTo(-9,0);ctx.closePath();}
       else if(type==="interest"){ctx.rect(-3,-3,6,6);}
+      else if(type==="equipment"){ctx.rect(-5,-5,10,10);}
       else ctx.arc(0,0,8,0,Math.PI*2);
       ctx.fill();ctx.stroke();ctx.restore();
       if(name)label(name,x,y,col);
@@ -92,6 +93,7 @@ export class CityMap {
       seen.push([x,y]);mark(p.point,"interest",p.name);
     }
     for(const c of mz.contacts)mark(c.point,"contact",c.name.split(" '")[0],c);
+    for(const s of g.equipment?.markers||[])mark(s.point,"equipment",s.kind==="shop"?"Equipment":s.name);
     if(mz.target)mark(mz.target,"mission","Destination");
     const [x,,z]=g.player.position;
     mark([x,z],"player","You",null,g.player.vehicle?.heading??g.player.heading);

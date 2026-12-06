@@ -74,7 +74,7 @@
           <dt>F / Enter</dt><dd>Get in or steal a car · get out</dd>
           <dt>Space</dt><dd>Attack on foot · handbrake in car</dd>
           <dt>Z / X</dt><dd>Previous / next melee weapon</dd>
-          <dt>E</dt><dd>Talk to mission contact</dd>
+          <dt>E</dt><dd>Talk to contact · browse equipment</dd>
           <dt>M</dt><dd>City map</dd>
           <dt>Esc</dt><dd>Pause</dd>
         </dl>
@@ -95,15 +95,16 @@
 
       <section id="mapOverlay" hidden aria-label="City map">
         <header class="map-top"><h2>EXETER · CITY MAP</h2><div class="map-buttons"><button id="mapMinus" aria-label="Zoom out">−</button><button id="mapPlus" aria-label="Zoom in">+</button><button id="mapMe">Find me</button><button id="mapReset">Whole city</button><button id="closeMap">Close (M)</button></div></header>
-        <div class="map-body"><canvas id="fullMap" aria-label="Drag to pan, scroll or pinch to zoom. Select pink contacts."></canvas><aside class="map-side"><h3>MAP KEY</h3><div class="map-key"><span class="map-symbol me">▲</span>You are here</div><div class="map-key"><span class="map-symbol contact">◆</span>Mission contact</div><div class="map-key"><span class="map-symbol destination">●</span>Active destination</div><div class="map-key"><span class="map-symbol interest">■</span>Place of interest</div><div class="map-key"><span class="map-symbol destination">━</span>Selected route</div><h3>CONTACTS</h3><div id="mapContacts"></div><p id="mapSelection" role="status"></p><p class="map-help">Drag to pan · scroll or pinch to zoom</p></aside></div>
+        <div class="map-body"><canvas id="fullMap" aria-label="Drag to pan, scroll or pinch to zoom. Select pink contacts."></canvas><aside class="map-side"><h3>MAP KEY</h3><div class="map-key"><span class="map-symbol me">▲</span>You are here</div><div class="map-key"><span class="map-symbol contact">◆</span>Mission contact</div><div class="map-key"><span class="map-symbol destination">●</span>Active destination</div><div class="map-key"><span class="map-symbol interest">■</span>Place of interest</div><div class="map-key"><span class="map-symbol equipment">■</span>Equipment / cache</div><div class="map-key"><span class="map-symbol destination">━</span>Selected route</div><h3>CONTACTS</h3><div id="mapContacts"></div><p id="mapSelection" role="status"></p><p class="map-help">Drag to pan · scroll or pinch to zoom</p></aside></div>
       </section>
       <section id="briefing" hidden role="dialog" aria-modal="true" aria-labelledby="briefName">
         <div class="brief-card"><img id="briefPortrait" alt="" width="128" height="160"><div><div class="brief-kicker">THE UNDERWORLD</div><h2 id="briefName"></h2><h3 id="briefJob"></h3><p id="briefLine"></p><p id="briefTerms"></p><ol id="briefStages"></ol><div class="brief-actions"><button id="briefAccept">Take job</button><button id="briefDecline">Not now</button></div></div></div>
       </section>
 
+      <section id="shop" hidden role="dialog" aria-modal="true" aria-labelledby="shopTitle"><div class="shop-card"><h2 id="shopTitle">EQUIPMENT KIOSK</h2><p>Fictional game shop · melee equipment</p><p id="shopCash"></p><div id="shopStock"></div><button id="shopClose">Leave (Esc)</button></div></section>
       <section id="pause" hidden>
         <h2>Paused</h2>
-        <p class="keys-only">Press Esc to carry on.</p><p class="touch-only">Tap to carry on.</p>
+        <button id="soundToggle">Sound on</button><p class="keys-only">Press Esc to carry on.</p><p class="touch-only">Tap to carry on.</p>
       </section>
     </main>
     <script type="module" src="./src/game/main.js"></script>

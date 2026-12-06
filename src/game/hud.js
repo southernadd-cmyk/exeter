@@ -104,7 +104,7 @@ export function drawRoute(ctx, route, toScreen) {
   ctx.restore();
 }
 
-export function drawMinimap(ctx, map, player, size, { target = null, contactTarget = false, contacts = [], route = [], heading = 0, vehicles = [], trains = [], police = [] } = {}) {
+export function drawMinimap(ctx, map, player, size, { target = null, contactTarget = false, contacts = [], route = [], heading = 0, vehicles = [], trains = [], police = [], equipment = [] } = {}) {
   const [px, , pz] = player;
   const zoom = 1.1; // canvas px per map px
   ctx.save();
@@ -142,6 +142,7 @@ export function drawMinimap(ctx, map, player, size, { target = null, contactTarg
     ctx.fillStyle="#ff71cf";ctx.strokeStyle="#111";ctx.lineWidth=1.5;
     ctx.beginPath();ctx.moveTo(x,y-5);ctx.lineTo(x+5,y);ctx.lineTo(x,y+5);ctx.lineTo(x-5,y);ctx.closePath();ctx.fill();ctx.stroke();
   }
+  for(const s of equipment){const [x,z]=toScreen(...s.point);ctx.fillStyle="#72edb0";ctx.fillRect(x-3,z-3,6,6);}
   if (target) {
     let [sx, sz] = toScreen(target[0], target[1]);
     const dx = sx - size / 2,
