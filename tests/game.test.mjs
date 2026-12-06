@@ -784,3 +784,22 @@ test("ENG07 crowd steers around same-level neighbors and interpolates shortest t
  const pose=pedestrianRenderPose({...p,x:2,heading:-3.1,previous:{x:0,y:0,z:0,heading:3.1}},.5);
  assert.equal(pose.x,1);assert.ok(Math.abs(Math.abs(pose.heading)-Math.PI)<1e-8);
 });
+
+test("ENG08 access animation sequences preserve occupant ordering",async()=>{
+ const {accessTimeline,victimPose,doorInfo,doorPose,shortestTurn,ACCESS_POSES}=await import("../src/game/vehicleAccess.js");
+ const {VEHICLE_TYPES}=await import("../src/game/models.js");
+ const v={type:"hatch",spec:VEHICLE_TYPES.hatch,x:0,z:0,heading:0};
+ assert.equal(accessTimeline("jack",.2).victimProgress,0);
+ assert.ok(accessTimeline("jack",.5).victimProgress>0);
+ assert.equal(accessTimeline("jack",.7).slide,0);
+ assert.equal(accessTimeline("jack",.7).victimProgress,1);
+ assert.ok(accessTimeline("jack",.9).slide>0);
+ assert.ok(victimPose(v,1)[0]>victimPose(v,0)[0]);
+ assert.equal(accessTimeline("exit",0).slide,1);
+ assert.equal(accessTimeline("exit",1).slide,0);
+ assert.equal(accessTimeline("enter",.1).pose,ACCESS_POSES.reach);
+ const bus=doorInfo("bus",VEHICLE_TYPES.bus);
+ assert.equal(doorPose(bus,1).angle,0);assert.ok(doorPose(bus,1).slide>0);
+ assert.ok(doorPose(doorInfo("hatch",v.spec),1).angle>0);
+ assert.ok(shortestTurn(3.1,-3.1,.05)>3.1);
+});

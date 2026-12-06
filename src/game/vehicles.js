@@ -7,6 +7,7 @@ import { surfaceHeight } from "../elevation.js";
 import { driveMotion, wallImpulse, refreshSpeed,handling } from "./driving.js";
 import {nextLane,lanePoint,laneProgress,trafficGoal,trafficControls,stoppingSpeed,recoveryControls} from "./trafficMotion.js";
 import {wallDamage} from "./collisionSolver.js";
+import {doorPose} from "./vehicleAccess.js";
 import { sameLevel,laneGap,exitBlocked,nearestOnEdge } from "./trafficIntelligence.js";
 // Bus route directions (indices into busRoutes) that run along this edge its way.
 const busRels = (edge) =>
@@ -169,13 +170,15 @@ export class Vehicle {
   setDoor(amount) {
     const d=this.mesh.userData.accessDoor;
     if(!d)return;
-    d.pivot.visible=amount>0.005;d.pivot.rotation.y=d.side*amount*1.15;
+    const pose=doorPose(d.info,amount);
+    d.pivot.visible=amount>0.005;d.pivot.rotation.y=pose.angle;d.pivot.position.z=d.info.hinge+pose.slide;
+    if(d.sill)d.sill.visible=amount>.12;
   }
   dispose() {
     this.game.view.scene.remove(this.mesh);
     this.mesh.material.dispose();
     const d=this.mesh.userData.accessDoor;
-    if(d){d.door.geometry.dispose();d.door.material.map.dispose();d.door.material.dispose();}
+    if(d){d.door.geometry.dispose();d.door.material.map.dispose();d.door.material.dispose();if(d.sill){d.sill.geometry.dispose();d.sill.material.dispose();}}
   }
 }
 

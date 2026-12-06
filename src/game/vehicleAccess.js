@@ -3,7 +3,7 @@ export const ACCESS_SPEED=2.2;
 export function doorInfo(type,spec){
   const bus=type==="bus"||type==="decker";
   const hinge=-spec.length/2+(spec.cabin?.[0]??(bus?.85:1.05))+.12;
-  return {side:bus?-1:1,hinge,length:bus?.85:Math.min(1.05,spec.length*.23)};
+  return {side:bus?-1:1,hinge,length:bus?.85:Math.min(1.05,spec.length*.23),sliding:bus};
 }
 export function worldPoint(v,x,z){
   const c=Math.cos(v.heading),s=Math.sin(v.heading);
@@ -51,12 +51,30 @@ export function approachPath(v,x,z,clear=()=>true){
   }
   return null;
 }
+export const ACCESS_POSES={reach:42,pull:43,lean:44,step:45,seat:46,stand:47,stumble:48};
+const unit=n=>Math.max(0,Math.min(1,n));
+const ease=n=>{const u=unit(n);return u*u*(3-2*u);};
 export function accessTimeline(kind,t){
-  const clamp=n=>Math.max(0,Math.min(1,n));
-  // Door opening, occupant getting out (if any), seating, closing.
-  const enter=kind!=="exit",occupied=kind==="jack";
-  const start=.24, transfer=occupied?.72:.38, finish=occupied?1.25:.91;
-  const door=clamp(t/start)*clamp((finish-t)/.25);
-  const slide=clamp((t-transfer)/.26);
-  return {door,slide:enter?slide:1-slide,eject:occupied&&t>=.40,done:t>=finish};
+  const exit=kind==="exit",jack=kind==="jack";
+  const transfer=jack?.73:exit?.32:.38,end=transfer+.30,finish=jack?1.32:exit?.98:1.02;
+  const door=ease((t-.08)/.20)*(1-ease((t-(finish-.23))/.23));
+  const u=ease((t-transfer)/.30),slide=exit?1-u:u;
+  let pose=ACCESS_POSES.reach;
+  if(exit)pose=t<transfer?ACCESS_POSES.seat:t<transfer+.12?ACCESS_POSES.step:t<end?ACCESS_POSES.lean:t<finish-.12?ACCESS_POSES.pull:ACCESS_POSES.stand;
+  else if(jack&&t>=.30&&t<transfer)pose=ACCESS_POSES.pull;
+  else if(t>=transfer)pose=t<transfer+.13?ACCESS_POSES.lean:t<end?ACCESS_POSES.step:ACCESS_POSES.seat;
+  else if(t>=.28)pose=ACCESS_POSES.pull;
+  return {door,slide,eject:jack&&t>=.42,done:t>=finish,pose,victimProgress:jack?ease((t-.34)/.32):0};
+}
+export function victimPose(v,progress){
+  const d=doorInfo(v.type,v.spec);
+  return worldPoint(v,d.side*(v.spec.width/2-.35+1.8*progress),d.hinge+d.length*.55+progress*.65);
+}
+export function doorPose(info,amount){
+  const u=unit(amount);
+  return info.sliding?{angle:0,slide:info.length*.82*u}:{angle:info.side*u*1.15,slide:0};
+}
+export function shortestTurn(from,to,maxStep){
+  const delta=Math.atan2(Math.sin(to-from),Math.cos(to-from));
+  return from+Math.sign(delta)*Math.min(Math.abs(delta),maxStep);
 }

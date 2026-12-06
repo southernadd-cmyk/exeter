@@ -3,7 +3,8 @@ import { pushOut, inWater, pushOutVehicles } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 import { locomotion,acceptedSpeed,advanceGait,playerGaitFrame } from "./locomotion.js";
 import { MeleeState,meleeTarget,meleeBlocked } from "./melee.js";
-import { ACCESS_SPEED, accessPoint, approachPath, bodyDistance, accessTimeline } from "./vehicleAccess.js";
+import { ACCESS_SPEED, accessPoint, approachPath, bodyDistance, accessTimeline,victimPose,shortestTurn,ACCESS_POSES } from "./vehicleAccess.js";
+import { PED_LOOKS,POLICE_LOOK } from "./pedSprites.js";
 
 
 export class Player {
@@ -28,7 +29,8 @@ export class Player {
   }
   clearAt(v,x,z){
     const world=this.game.world;
-    if(world.blocked(x,z,.36))return false;
+    const wall=pushOut(world,x,z,.36,{water:true,y:v.y});
+    if(Math.hypot(wall.x-x,wall.z-z)>.08)return false;
     if(Math.abs(surfaceHeight(world,x,z,v.y)-v.y)>1.3)return false;
     const r=pushOutVehicles(this.game.vehicles.filter(c=>c!==v),x,z,v.y,.35);
     return Math.hypot(r.x-x,r.z-z)<.08;
@@ -49,7 +51,7 @@ export class Player {
     const {v,path}=target;
     const occupied=(v.driver==="ai"&&v.ai)||v.driver==="police";
     this.resetMotion();v.interaction=true;v.vx=v.vz=v.speed=v.yaw=0;
-    this.access={v,path,kind:occupied?"jack":"enter",time:0,origin:[v.x,v.z],ejected:false,stage:"approach"};
+    this.access={v,path,kind:occupied?"jack":"enter",time:0,origin:[v.x,v.z],heading:v.heading,ejected:false,stage:"approach",approachTime:0};
     return true;
   }
   exit(){
@@ -58,7 +60,7 @@ export class Player {
     const [x,z]=accessPoint(v);
     if(!this.clearAt(v,x,z))return false;
     v.interaction=true;v.vx=v.vz=v.speed=v.yaw=0;
-    this.access={v,kind:"exit",stage:"door",time:0,origin:[v.x,v.z],ejected:false};
+    this.access={v,kind:"exit",stage:"door",time:0,origin:[v.x,v.z],heading:v.heading,ejected:false};
     return true;
   }
   // Emergency removal bypasses the animation, e.g. wreck, water or respawn.
@@ -76,7 +78,7 @@ export class Player {
   }
   cancelAccess(){
     const a=this.access;if(!a)return;
-    a.v.interaction=false;a.v.setDoor(0);this.access=null;
+    a.v.interaction=false;a.v.setDoor(0);this.releaseVictim(a);this.access=null;
     if(a.ejected&&!this.vehicle){a.v.driver=null;a.v.ai=null;}
     this.mesh.visible=!this.vehicle;setPedFrame(this.mesh,0);
     if(!this.vehicle){
@@ -85,45 +87,62 @@ export class Player {
       this.x=safe.x;this.z=safe.z;this.mesh.position.set(this.x,this.y,this.z);
     }
   }
+  releaseVictim(a){if(a.victim){this.game.view.scene.remove(a.victim);a.victim.material.dispose();a.victim=null;}}
   updateAccess(dt){
     const a=this.access,v=a.v;
-    if(v.wrecked||v.sinking||!this.game.vehicles.includes(v)||Math.hypot(v.x-a.origin[0],v.z-a.origin[1])>.45){
+    if(v.wrecked||v.sinking||!this.game.vehicles.includes(v)||Math.hypot(v.x-a.origin[0],v.z-a.origin[1])>.45||Math.abs(Math.atan2(Math.sin(v.heading-a.heading),Math.cos(v.heading-a.heading)))>.18){
       this.cancelAccess();return;
     }
     if(a.stage==="approach"){
+      a.approachTime+=dt;if(a.approachTime>5){this.cancelAccess();return;}
       const q=a.path[0],dx=q[0]-this.x,dz=q[1]-this.z,d=Math.hypot(dx,dz);
-      if(d<.05){a.path.shift();if(!a.path.length)a.stage="door";return;}
+      if(d<.05){a.path.shift();if(!a.path.length)a.stage="align";return;}
       const step=Math.min(d,dt*4.2),x=this.x+dx/d*step,z=this.z+dz/d*step;
       if(!this.clearAt(v,x,z)){this.cancelAccess();return;}
       this.x=x;this.z=z;this.y=surfaceHeight(this.game.world,x,z,v.y);
-      this.heading=Math.atan2(dx,-dz);this.phase+=step;
-      setPedFrame(this.mesh,gaitFrame(this.phase,"walk"));
-      this.mesh.position.set(x,this.y,z);this.mesh.rotation.y=-this.heading;
+      this.heading=shortestTurn(this.heading,Math.atan2(dx,-dz),dt*14);
+      a.walkCycle=advanceGait(a.walkCycle||{gait:"idle",phase:0},step,dt);
+      setPedFrame(this.mesh,playerGaitFrame(a.walkCycle));
+      this.mesh.position.set(x,this.y,z);this.mesh.rotation.y=-this.heading;return;
+    }
+    const [ox,oz]=accessPoint(v),[ix,iz]=accessPoint(v,-v.spec.width*.3),inward=Math.atan2(ix-ox,-(iz-oz));
+    if(!this.clearAt(v,ox,oz)){this.cancelAccess();return;}
+    if(a.stage==="align"){
+      this.heading=shortestTurn(this.heading,inward,dt*15);this.mesh.rotation.y=-this.heading;
+      a.walkCycle=advanceGait(a.walkCycle||{gait:"idle",phase:0},0,dt,{turning:true});
+      setPedFrame(this.mesh,playerGaitFrame(a.walkCycle));
+      if(Math.abs(Math.atan2(Math.sin(inward-this.heading),Math.cos(inward-this.heading)))<.06){a.stage="door";a.time=0;}
       return;
     }
-    a.time+=dt;
-    const t=accessTimeline(a.kind,a.time),[ox,oz]=accessPoint(v),[ix,iz]=accessPoint(v,-v.spec.width*.3);
-    if(!this.clearAt(v,ox,oz)){this.cancelAccess();return;}
+    a.time+=dt;const t=accessTimeline(a.kind,a.time);
     v.setDoor(t.door);
-    if(t.eject&&!a.ejected){
-      a.ejected=true;
-      const [ex,ez]=accessPoint(v,1.8);
-      const r=pushOut(this.game.world,ex,ez,.35,{water:true,y:v.y});
-      const ped=this.game.peds.spawnFree(r.x,r.z);
-      if(ped){ped.y=v.y;ped.panic=4;}
-      v.driver=null;v.ai=null;v.chase=null;
-      this.game.events.emit("carjack",{vehicle:v});
+    if(a.kind==="jack"&&a.time>=.34&&!a.ejected&&!a.victim){
+      a.victimLook=v.driver==="police"?POLICE_LOOK:PED_LOOKS[(v.ai?.id||0)%PED_LOOKS.length];
+      a.victim=personSprite(a.victimLook);this.game.view.scene.add(a.victim);
+    }
+    if(a.victim){
+      const [ex,ez]=victimPose(v,t.victimProgress);
+      a.victim.position.set(ex,v.y,ez);a.victim.rotation.y=-(inward+Math.PI);
+      a.victim.visible=t.victimProgress>.22;
+      setPedFrame(a.victim,t.victimProgress<.6?ACCESS_POSES.step:ACCESS_POSES.stumble);
+    }
+    if(t.eject&&!a.ejected){a.ejected=true;v.driver=null;v.ai=null;v.chase=null;this.game.events.emit("carjack",{vehicle:v});}
+    if(a.victim&&t.victimProgress>=1){
+      const [ex,ez]=victimPose(v,1),r=pushOut(this.game.world,ex,ez,.35,{water:true,y:v.y});
+      const safe=pushOutVehicles(this.game.vehicles,r.x,r.z,v.y,.32);
+      const ped=this.game.peds.spawnFree(safe.x,safe.z);
+      if(ped){ped.y=v.y;ped.heading=inward+Math.PI;ped.stagger=.35;ped.panic=4;ped.threat={x:this.x,z:this.z,vx:0,vz:0};const look=PED_LOOKS.indexOf(a.victimLook);if(look>=0)ped.look=look;}
+      this.releaseVictim(a);
     }
     this.x=ox+(ix-ox)*t.slide;this.z=oz+(iz-oz)*t.slide;this.y=v.y;
-    this.heading=Math.atan2(ix-ox,-(iz-oz))+(a.kind==="exit"?Math.PI:0);
-    this.mesh.position.set(this.x,this.y,this.z);this.mesh.rotation.y=-this.heading;
-    this.mesh.visible=t.slide<.85;
-    setPedFrame(this.mesh,t.door>0?9+Math.min(2,Math.floor(t.slide*3)):0);
+    this.heading=inward+(a.kind==="exit"?Math.PI:0);
+    this.mesh.position.set(this.x,this.y+Math.sin(t.slide*Math.PI)*.12,this.z);this.mesh.rotation.y=-this.heading;
+    this.mesh.visible=t.slide<.76;setPedFrame(this.mesh,t.pose);
     if(!t.done)return;
-    v.setDoor(0);v.interaction=false;this.access=null;
+    v.setDoor(0);v.interaction=false;this.releaseVictim(a);this.access=null;
     if(a.kind==="exit"){
       this.vehicle=null;v.driver=null;v.ai=null;this.mesh.visible=true;
-      this.x=ox;this.z=oz;this.mesh.position.set(ox,this.y,oz);this.heading=v.heading;
+      this.x=ox;this.z=oz;this.mesh.position.set(ox,this.y,oz);this.mesh.rotation.y=-this.heading;
     }else{
       this.vehicle=v;v.driver="player";v.ai=null;v.chase=null;this.mesh.visible=false;
     }
@@ -193,7 +212,7 @@ export class Player {
     game.events.emit("meleeSwing",{weapon:weapon.id,hit:!!target});
   }
   resolveCars() {
-    if (this.vehicle || this.access?.stage==="door") return;
+    if (this.vehicle || this.access?.stage==="door"||this.access?.stage==="align") return;
     const r = pushOutVehicles(this.game.vehicles, this.x, this.z, this.y, 0.35);
     if (r.x === this.x && r.z === this.z) return;
     const safe = pushOut(this.game.world, r.x, r.z, 0.35, { water: true, y: this.y });
