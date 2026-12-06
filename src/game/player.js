@@ -1,5 +1,4 @@
-import * as THREE from "three";
-import { personGeometry } from "./models.js";
+import { personSprite, setPedFrame, gaitFrame, gaitState, PLAYER_LOOK } from "./pedSprites.js";
 import { pushOut, inWater, pushOutVehicles } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 import { wrap } from "./vehicles.js";
@@ -17,7 +16,7 @@ export class Player {
     this.heading = 0;
     this.vehicle = null;
     this.health = 100;
-    this.mesh = new THREE.Mesh(personGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffd23f }));
+    this.mesh = personSprite(PLAYER_LOOK);
     this.mesh.castShadow = true;
     game.view.scene.add(this.mesh);
     this.phase = 0;
@@ -68,6 +67,7 @@ export class Player {
     v.vz *= 0.3;
     this.vehicle = null;
     this.mesh.visible = true;
+    setPedFrame(this.mesh,0);
   }
   update(input, dt) {
     const world = this.game.world;
@@ -105,6 +105,7 @@ export class Player {
       mx = input.x;
       mz = input.z;
     }
+    const oldX=this.x,oldZ=this.z;
     const l = Math.hypot(mx, mz);
     if (l > 0) {
       mx /= l;
@@ -121,11 +122,13 @@ export class Player {
         const target = Math.atan2(mx, -mz);
         this.heading = wrap(this.heading + wrap(target - this.heading) * Math.min(1, dt * 14));
       }
-      this.phase += dt * s * 3;
     }
     this.y = surfaceHeight(world, this.x, this.z, this.y);
     if (inWater(world, this.x, this.z) && this.y < world.terrain.heightAt(this.x, this.z) + 0.5) this.hurt(dt * 20);
-    this.mesh.position.set(this.x, this.y + Math.abs(Math.sin(this.phase)) * 0.1, this.z);
+    const moved=Math.hypot(this.x-oldX,this.z-oldZ);
+    this.phase+=back?-moved:moved;
+    setPedFrame(this.mesh,gaitFrame(this.phase,gaitState(moved,dt)));
+    this.mesh.position.set(this.x,this.y,this.z);
     this.mesh.rotation.set(0, -this.heading, 0);
   }
   resolveCars() {

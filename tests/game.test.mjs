@@ -410,3 +410,25 @@ test("retro framebuffer keeps aspect ratio and never upscales small viewports",a
     assert.ok(Math.abs(size.width/spec.width-12)<1,type);
   }
 });
+
+test("pedestrian sprite cycles reflect movement and reverse safely",async()=>{
+  const {gaitFrame,gaitState,drawPed,PED_LOOKS,PED_FRAMES,PLAYER_LOOK,CONTACT_LOOKS}=await import("../src/game/pedSprites.js");
+  assert.equal(gaitState(0,.02),"idle");assert.equal(gaitState(.04,.02),"walk");assert.equal(gaitState(.12,.02),"run");
+  assert.equal(gaitFrame(123,"idle"),0);
+  for(const [state,len,first] of [["walk",1.25,1],["run",2.15,5]]){
+    assert.deepEqual(Array.from({length:4},(_,i)=>gaitFrame(len*(i+.1)/4,state)),[first,first+1,first+2,first+3]);
+    assert.equal(gaitFrame(-len/8,state),first+3);
+    assert.equal(gaitFrame(len,state),first);
+  }
+  for(const look of [...PED_LOOKS,PLAYER_LOOK,...Object.values(CONTACT_LOOKS)]){
+    const poses=new Set();
+    for(let frame=0;frame<PED_FRAMES;frame++){
+      const pixels=new Array(16*20).fill("");
+      const ctx={clearRect(){},fillRect(x,y,w,h){assert.ok([x,y,w,h].every(Number.isInteger));for(let j=Math.max(0,y);j<Math.min(20,y+h);j++)for(let i=Math.max(0,x);i<Math.min(16,x+w);i++)pixels[j*16+i]=this.fillStyle;}};
+      assert.deepEqual(drawPed(ctx,look,frame),{width:16,height:20});
+      assert.ok(pixels.filter(Boolean).length>60);
+      poses.add(pixels.join("|"));
+    }
+    assert.ok(poses.size>=5,"distinct walking and running silhouettes");
+  }
+});
