@@ -103,21 +103,61 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     );
     ctx.lineWidth = f.width;
     ctx.stroke();
-    if (!foot(f) && f.width > 2) {
-      // Recessed gutter and soft tyre-worn road surface, not extra markings.
-      for (const side of [-1,1]) {
-        offsetLine(ctx,f.points,side*(f.width/2-0.22));
-        ctx.strokeStyle="#242536aa"; ctx.lineWidth=0.32; ctx.stroke();
-        offsetLine(ctx,f.points,side*f.width*0.28);
-        ctx.strokeStyle="#989aa82b"; ctx.lineWidth=Math.min(1.1,f.width*0.14); ctx.stroke();
-      }
-    }
     if (f.tags.highway === "steps") {
       ctx.strokeStyle = "#625f56";
       ctx.setLineDash([0.11, 0.48]);
       ctx.stroke();
       ctx.setLineDash([]);
     }
+  };
+  // Paint the union of carriageways before any per-way detail. Clip edge
+  // shading to the exterior of other roads so a side street never draws
+  // a false kerb or gutter across the main carriageway.
+  const edgeDetail = (f, roads) => {
+    if (f.width <= 2) return;
+    ctx.save();
+    const xs = f.points.map(p => p[0]), zs = f.points.map(p => p[1]);
+    const bounds = [Math.min(...xs) - f.width / 2, Math.min(...zs) - f.width / 2,
+      Math.max(...xs) + f.width / 2, Math.max(...zs) + f.width / 2];
+    for (const other of roads) {
+      if (other === f) continue;
+      const radius = other.width / 2;
+      // Exclude each segment capsule independently (intersection of clips
+      // gives the complement of their union, including overlapping segments).
+      for (let i = 1; i < other.points.length; i++) {
+        const a = other.points[i - 1], b = other.points[i];
+        const dx = b[0] - a[0], dz = b[1] - a[1];
+        const length = Math.hypot(dx, dz);
+        if (!length) continue;
+        const minX = Math.min(a[0], b[0]) - radius;
+        const maxX = Math.max(a[0], b[0]) + radius;
+        const minZ = Math.min(a[1], b[1]) - radius;
+        const maxZ = Math.max(a[1], b[1]) + radius;
+        if (maxX < bounds[0] || minX > bounds[2] || maxZ < bounds[1] || minZ > bounds[3]) continue;
+        if (maxX < tx * size || minX > (tx + 1) * size ||
+            maxZ < tz * size || minZ > (tz + 1) * size) continue;
+        const angle = Math.atan2(dz, dx);
+        ctx.beginPath();
+        ctx.rect(tx * size - 1, tz * size - 1, size + 2, size + 2);
+        ctx.moveTo(a[0] + Math.cos(angle + Math.PI / 2) * radius,
+          a[1] + Math.sin(angle + Math.PI / 2) * radius);
+        ctx.arc(a[0], a[1], radius, angle + Math.PI / 2, angle + Math.PI * 1.5);
+        ctx.arc(b[0], b[1], radius, angle - Math.PI / 2, angle + Math.PI / 2);
+        ctx.closePath();
+        ctx.clip("evenodd");
+      }
+    }
+    for (const side of [-1, 1]) {
+      offsetLine(ctx, f.points, side * (f.width / 2 - 0.22));
+      ctx.strokeStyle = "#242536aa";
+      ctx.lineWidth = 0.32;
+      ctx.stroke();
+      offsetLine(ctx, f.points, side * f.width * 0.28);
+      ctx.strokeStyle = "#989aa82b";
+      ctx.lineWidth = Math.min(1.1, f.width * 0.14);
+      ctx.stroke();
+    }
+    ctx.restore();
   };
   // Centre line between the directions; shorter lane lines between lanes
   // going the same way (mapped `lanes`, `lanes:forward/backward`).
@@ -136,7 +176,9 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
   for (const { roads, rails } of transportLayers(visible)) {
     for (const f of roads.filter((f) => !foot(f))) casing(f);
     for (const f of roads.filter(foot)) road(f);
-    for (const f of roads.filter((f) => !foot(f))) road(f);
+    const carriageways = roads.filter((f) => !foot(f));
+    for (const f of carriageways) road(f);
+    for (const f of carriageways) edgeDetail(f, carriageways);
     for (const f of roads) markings(f);
     for (const f of rails) for (const points of onGround(world, f)) drawRail(ctx, { ...f, points });
   }
