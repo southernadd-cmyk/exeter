@@ -673,11 +673,11 @@ export function railwayPortals(rails){
 export function portalApproachSegment(portals,a,b,ha,hb){
   const vx=b[0]-a[0],vz=b[1]-a[1],l=Math.hypot(vx,vz);
   if(l<.01)return false;
-  return (portals||[]).some(p=>p.tracks.some(t=>{
+  return (portals||[]).some(p=>(p.tracks?.length?p.tracks:[p]).some(t=>{
     if(Math.abs(vx*t.dx+vz*t.dz)/l<.7)return false;
     return [[a,ha],[b,hb]].some(([q,h])=>{
       const dx=q[0]-t.x,dz=q[1]-t.z,d=dx*t.dx+dz*t.dz,side=Math.abs(dx*t.dz-dz*t.dx);
-      return d>=-.2&&d<=14&&side<2.5&&Math.abs(h-(t.y+(t.approachGrade??-t.grade)*d))<1.2;
+      return d>=-.2&&d<=14&&side<2.5&&Math.abs(h-(t.y+(t.approachGrade??-(t.grade??0))*d))<1.2;
     });
   }));
 }
@@ -700,12 +700,12 @@ export function carvePortalThroats(portals,terrain){
       // Keep one cell of margin around the bore and use the lowest nearby
       // track grade, including a conservative allowance for interpolation.
       const halo=step*Math.SQRT2;
-      const floor=Math.min(...p.tracks.map(t=>{
+      const floor=Math.min(...(p.tracks?.length?p.tracks:[p]).map(t=>{
         const d=(x-t.x)*t.dx+(z-t.z)*t.dz;
         const inward=Math.max(0,Math.min(p.depth,d<0?-d:0));
         const outward=Math.max(0,Math.min(14,d));
-        const g=t.approachGrade??-t.grade;
-        return t.y+t.grade*inward+g*outward-halo*Math.max(Math.abs(t.grade),Math.abs(g));
+        const grade=t.grade??0,g=t.approachGrade??-grade;
+        return t.y+grade*inward+g*outward-halo*Math.max(Math.abs(grade),Math.abs(g));
       }));
       const target=floor-.24+Math.max(0,side-p.half-halo)*1.4+
         Math.max(0,along-10-halo)*.8+Math.max(0,-along-p.depth-halo)*1.8;
