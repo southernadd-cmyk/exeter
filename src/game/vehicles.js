@@ -73,6 +73,7 @@ export class Vehicle {
     const [fx,fz]=this.forward,world=this.game.world;
     const front=surfaceHeight(world,this.x+fx*1.5,this.z+fz*1.5,this.y);
     const rear=surfaceHeight(world,this.x-fx*1.5,this.z-fz*1.5,this.y);
+    this.audioThrottle=input.throttle||0;this.audioHandbrake=!!input.handbrake;
     driveMotion(this,input,dt,(front-rear)/3);
     this.integrate(dt);
     if(this.driver==="player"&&!this.sinking&&!this.wrecked&&Math.hypot(this.vx,this.vz)>3&&(this.drifting||this.slip>2.4||input.handbrake&&Math.abs(this.speed)>6)){
@@ -451,7 +452,7 @@ export class Traffic {
       const gap = blocked - car.spec.length / 2 - (blocker ? blocker.spec.length/2 : 0.35) - 1.5;
       target=Math.min(target,stoppingSpeed(gap,4.5),Math.max(0,(blocker?Math.max(0,blocker.speed):0)+gap*.7));
       ai.wait += target < 0.5 ? dt : 0;
-      if (ai.wait > 6 && Math.random() < dt) car.mesh.userData.honk = true;
+      if (ai.wait > 6 && Math.random() < dt*.6) this.game.events.emit("horn",{vehicle:car});
     } else ai.wait = 0;
     this.chooseLane(car,dt);
     const want=laneOffset(ai.edge,ai.lane);

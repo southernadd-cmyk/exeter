@@ -19,7 +19,7 @@ import { advanceClock, clockLabel, headingTowards } from "./daylight.js";
 import { Police } from "./police.js";
 import { Equipment,loadOwned,STOCK } from "./equipment.js";
 import { MeleeState,MELEE } from "./melee.js";
-import { CombatAudio } from "./combatAudio.js";
+import { CityAudio } from "./cityAudio.js";
 import { MapImage, drawMinimap, drawRoute } from "./hud.js";
 import { missionRoute } from "./navigation.js";
 import { Missions } from "./missions.js";
@@ -84,7 +84,7 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => inputBuffer.release(e.code));
 addEventListener("blur", resetInput);
-document.addEventListener("visibilitychange",()=>{resetInput();clock.reset();interpolation.reset();last=null;});
+document.addEventListener("visibilitychange",()=>{resetInput();clock.reset();interpolation.reset();last=null;game.combatAudio?.enable(!game.paused&&!document.hidden);});
 const down = (...codes) => codes.some((c) => keys.has(c));
 const hit = (...codes) => codes.some((c) => pressed.has(c));
 
@@ -236,7 +236,7 @@ async function init() {
   game.missions.contacts = createContacts(game);
   game.missions.selected = game.missions.contacts[0] || null;
   game.player.melee=new MeleeState(loadOwned(localStorage));
-  game.equipment=new Equipment(game,localStorage);game.combatAudio=new CombatAudio();
+  game.equipment=new Equipment(game,localStorage);game.combatAudio=new CityAudio();game.combatAudio.muted=localStorage.getItem("exeter-sound")==="off";
   game.cityMap = new CityMap(game,$("#fullMap"),currentRoute,selectContact);
   // A car waiting outside the college.
   const parked = game.drive.closest(game.home[0], game.home[1], 60, (e) => !e.busOnly);
@@ -273,6 +273,9 @@ async function init() {
 
 function setupEvents() {
   const ev = game.events;
+  const sound=(kind,source,strength=1)=>{const [x,y,z]=game.player.position;game.combatAudio.effect(kind,source,{x,y,z},strength);};
+  ev.on("horn",({vehicle})=>sound("horn",vehicle));
+  ev.on("door",({vehicle})=>sound("door",vehicle));
   ev.on("meleeHit",({target,weapon})=>{game.police.crime(target.onFoot&&target.driver==="police"?1.2:.65);game.effects.shake=Math.max(game.effects.shake,weapon==="fists"?.12:.25);});
   ev.on("npcMeleeHit",({weapon})=>{game.effects.shake=Math.max(game.effects.shake,.18);game.combatAudio.play(weapon||"fists",true);});
   ev.on("meleeSwing",({weapon,hit})=>game.combatAudio.play(weapon,hit));
@@ -286,6 +289,7 @@ function setupEvents() {
     game.police.crime(vehicle.type === "police" ? 2 : 0.25);
   });
   ev.on("explode", ({vehicle,playerCaused})=>{
+    sound("explosion",vehicle);
     game.effects.explosion(vehicle.x,vehicle.y,vehicle.z);
     game.peds.alarm(vehicle.x,vehicle.y,vehicle.z,18,4);
     if(playerCaused){if(vehicle!==game.player.vehicle)addCash(50,"wreck");game.police.crime(vehicle.type==="police"?1.5:.6);}
@@ -295,17 +299,20 @@ function setupEvents() {
     const pl=game.player;if(!pl.vehicle&&near(pl))pl.hurt(70);
   });
   ev.on("splash", ({ vehicle }) => {
+    sound("splash",vehicle);
     game.effects.splash(vehicle.x, vehicle.y, vehicle.z);
     if (vehicle === game.player.vehicle) message("Into the Exe!", 2);
   });
   ev.on("crash", ({vehicle,impact,point})=>{
     if(!vehicle)return;
+    sound("crash",vehicle,Math.min(1,impact/22));
     if(impact>5)game.effects.crash(point?.[0]??vehicle.x,vehicle.y,point?.[1]??vehicle.z,impact);
     if(impact>9)game.peds.alarm(vehicle.x,vehicle.y,vehicle.z,9,2);
     if(vehicle===game.player.vehicle&&impact>5)game.effects.shake=Math.max(game.effects.shake,Math.min(.85,impact/26));
   });
   ev.on("trainStop", ({ station }) => {
     const [px, , pz] = game.player.position;
+    sound("train",{x:station.at[0],y:game.world.terrain.heightAt(...station.at),z:station.at[1]},.6);
     if (Math.hypot(px - station.at[0], pz - station.at[1]) < 150) message(`Train calling at ${station.name}`, 2.5);
   });
   $("#startButton").addEventListener("click", () => {
@@ -322,7 +329,9 @@ function setupEvents() {
   $("#mapReset").addEventListener("click",()=>game.cityMap.open());
   $("#briefAccept").addEventListener("click",()=>{game.missions.accept();closeBrief();});
   $("#shopClose").addEventListener("click",closeShop);
-  $("#soundToggle").addEventListener("click",()=>{game.combatAudio.muted=!game.combatAudio.muted;$("#soundToggle").textContent=game.combatAudio.muted?"Sound off":"Sound on";game.combatAudio.unlock();});
+  const soundButton=$("#soundToggle");
+  soundButton.textContent=game.combatAudio.muted?"Sound off":"Sound on";
+  soundButton.addEventListener("click",()=>{game.combatAudio.muted=!game.combatAudio.muted;localStorage.setItem("exeter-sound",game.combatAudio.muted?"off":"on");soundButton.textContent=game.combatAudio.muted?"Sound off":"Sound on";game.combatAudio.unlock();game.combatAudio.enable(!game.paused&&!document.hidden);});
   $("#briefDecline").addEventListener("click",()=>{game.missions.decline();closeBrief();});
   addEventListener("resize",()=>{if(!$("#mapOverlay").hidden)game.cityMap.draw();});
   // Tap the pause screen to carry on.
@@ -332,7 +341,7 @@ function setupEvents() {
 function syncPause(){
   const paused=["title","mapOverlay","pause","briefing","shop","bigText"].some(id=>!$("#"+id).hidden);
   if(paused!==game.paused){resetInput();clock.reset();interpolation.reset();}
-  game.paused=paused;
+  game.paused=paused;game.combatAudio?.enable(!paused&&!document.hidden);
 }
 function portrait(c){return BASE+"portraits/"+c.portrait+".svg";}
 function selectContact(c){
@@ -432,6 +441,7 @@ function loop(now, manual = false, manualDt = null) {
   const shake = game.effects.shake;
   game.effects.shake = Math.max(0, shake - dt * 2);
   game.view.setTime(game.hour,v);
+  game.combatAudio.tick(dt,game,!game.paused&&!document.hidden);
   game.peds.render(game.paused?1:result.alpha);
   try{game.view.render(
     pos,dt,
@@ -458,6 +468,7 @@ function loop(now, manual = false, manualDt = null) {
 function step(dt) {
   game.hour = advanceClock(game.hour,dt);
   const player = game.player;
+  if(player.vehicle&&!player.access&&hit("KeyH"))game.events.emit("horn",{vehicle:player.vehicle});
   if(hit("KeyE") && game.missions.nearby){openBrief();return;}
   if(hit("KeyE") && game.equipment.nearby){openShop();return;}
   if (hit("KeyF", "Enter") && !player.access) {
