@@ -111,7 +111,7 @@ export class CityView {
     }
     this.pending = [];
     this.frame = 0;
-    this.viewHeight = 70;
+    this.viewHeight = 48;
     this.focus = new THREE.Vector3();
     this.buildBridges();
     this.buildWalls();
@@ -679,7 +679,7 @@ export class CityView {
     }
     return needed.length - budget;
   }
-  render(target, dt, { height = 70, lead = [0, 0] } = {}) {
+  render(target, dt, { height = 48, lead = [0, 0] } = {}) {
     this.frame++;
     const k = 1 - Math.exp(-dt * 2.5);
     this.viewHeight += (height - this.viewHeight) * k;

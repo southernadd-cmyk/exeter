@@ -325,3 +325,32 @@ test("walking collision resolves parked and moving vehicle bodies, including exa
   car.heading = Math.PI / 2;
   assert.ok(Math.abs(pushOutVehicles([car], 1.9, 0, 0, 0.35).x - 2.35) < 1e-8);
 });
+
+test("mission routes follow street bends, partial edges and one-way restrictions", async () => {
+  const { missionRoute } = await import("../src/game/navigation.js");
+  const f = (points, tags={}) => ({points,width:6,tags:{highway:"residential",...tags},heights:points.map(()=>0)});
+  const net = new Network([f([[0,0],[0,30],[30,30]],{oneway:"yes"}),f([[30,30],[60,30],[60,0]]),f([[60,0],[0,0]],{oneway:"yes"})]);
+  const route = missionRoute(net,[0,0,10],[60,10]);
+  assert.deepEqual(route,[[0,10],[0,30],[30,30],[60,30],[60,10]]);
+  const reverse = missionRoute(net,[0,0,20],[0,10]);
+  assert.ok(reverse.some(p=>p[0]===60));
+  const disconnected = new Network([f([[0,0],[0,30]]),f([[200,0],[200,30]])]);
+  assert.deepEqual(missionRoute(disconnected,[0,0,10],[200,10]),[]);
+});
+
+test("mission routing respects a forbidden turn", async () => {
+  const { missionRoute } = await import("../src/game/navigation.js");
+  const f = (id,points) => ({osmId:id,points,width:6,tags:{highway:"residential",oneway:"yes"},heights:points.map(()=>0)});
+  const net = new Network([f("a",[[0,0],[10,0]]),f("b",[[10,0],[20,0]]),f("c",[[10,0],[10,20],[20,20],[20,0]]),f("d",[[20,0],[30,0]])]);
+  net.turns=new Map([[net.edges[0].to.id,[{from:"a",to:"b",type:"no_straight_on",except:[]}]]]);
+  const route=missionRoute(net,[5,0,0],[25,0]);
+  assert.ok(route.some(p=>p[1]===20));
+});
+
+test("camera remains closer on foot and at speed", async () => {
+  const { cameraHeight } = await import("../src/game/navigation.js");
+  assert.equal(cameraHeight(false),48);
+  assert.equal(cameraHeight(true,0),60);
+  assert.ok(cameraHeight(true,20)>60);
+  assert.equal(cameraHeight(true,100),112);
+});

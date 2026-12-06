@@ -14,7 +14,8 @@ import { Pedestrians } from "./peds.js";
 import { Railway, STATIONS } from "./trains.js";
 import { Player } from "./player.js";
 import { Police } from "./police.js";
-import { MapImage, drawMinimap } from "./hud.js";
+import { MapImage, drawMinimap, drawRoute } from "./hud.js";
+import { missionRoute, cameraHeight } from "./navigation.js";
 import { Missions } from "./missions.js";
 import { Effects } from "./effects.js";
 import { Junctions } from "./junctions.js";
@@ -285,6 +286,7 @@ function drawFullMap() {
   c.height = m.canvas.height;
   const ctx = c.getContext("2d");
   ctx.drawImage(m.canvas, 0, 0);
+  drawRoute(ctx, currentRoute(true), (x,z) => [(x-m.x0)*m.scale,(z-m.z0)*m.scale]);
   const dot = ([x, z], color, r = 6) => {
     ctx.fillStyle = color;
     ctx.strokeStyle = "#000";
@@ -308,6 +310,27 @@ function drawFullMap() {
   dot([px, pz], "#ff4040", 7);
 }
 
+// Cache the route between recalculations; replan when entering/exiting a
+// vehicle, a job changes, or the player moves away from the previous origin.
+let routeCache = null;
+function currentRoute(force = false) {
+  const target = game.missions.target;
+  if (!target) { routeCache = null; return []; }
+  const position = game.player.position, vehicle = game.player.vehicle;
+  const now = performance.now();
+  const moved = routeCache && Math.hypot(position[0]-routeCache.position[0],position[2]-routeCache.position[2]);
+  if (force || !routeCache || routeCache.target !== target || routeCache.vehicle !== vehicle ||
+      (moved > 3 && now-routeCache.now > 400)) {
+    const road = game.drive.closest(...target, 45, e=>!e.busOnly);
+    const targetY = road ? game.drive.at(road.edge,road.s).y : null;
+    const points = missionRoute(vehicle ? game.drive : game.walk, position, target, {
+      bus: vehicle?.type === "bus" || vehicle?.type === "decker", targetY
+    });
+    routeCache = { target, vehicle, position, now, points };
+  }
+  const points = routeCache.points;
+  return points.length ? [[position[0],position[2]],...points.slice(1)] : [];
+}
 const DISTRICTS = () => game.world.places;
 let last = performance.now(),
   hudTimer = 0,
@@ -327,13 +350,13 @@ function loop(now, manual = false) {
   const pos = game.player.position;
   const v = game.player.vehicle;
   const speed = v ? Math.abs(v.speed) : 0;
-  const lead = v ? [v.vx * 0.9, v.vz * 0.9] : [0, 0];
+  const lead = v ? [v.vx * 0.45, v.vz * 0.45] : [0, 0];
   const shake = game.effects.shake;
   game.effects.shake = Math.max(0, shake - dt * 2);
   game.view.render(
     [pos[0] + (Math.random() - 0.5) * shake * 2, pos[1], pos[2] + (Math.random() - 0.5) * shake * 2],
     dt,
-    { height: v ? Math.min(190, 85 + speed * 2.6) : 65, lead },
+    { height: cameraHeight(Boolean(v), speed), lead },
   );
   hudTimer -= dt;
   if (hudTimer <= 0) {
@@ -343,6 +366,7 @@ function loop(now, manual = false) {
   const mm = $("#minimap");
   drawMinimap(mm.getContext("2d"), game.map, pos, mm.width, {
     target: game.missions.target,
+    route: currentRoute(),
     heading: v ? v.heading : game.player.heading,
     trains: game.railway.trains,
     police: game.police.cars,
