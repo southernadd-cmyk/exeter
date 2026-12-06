@@ -231,28 +231,62 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     m.fill(inner,"nonzero");
     ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(mask,0,0);ctx.restore();
   };
-  // Centre line between the directions; shorter lane lines between lanes
-  // going the same way (mapped `lanes`, `lanes:forward/backward`).
-  const markings = (f) => {
-    if (foot(f) || f.tags.lane_markings === "no") return;
-    ctx.strokeStyle = "#eae7d7";
-    ctx.lineCap = "butt";
-    for (const m of laneLines(f)) {
-      offsetLine(ctx, f.points, m.offset);
-      ctx.lineWidth = m.width;
-      ctx.setLineDash(m.dash);
-      ctx.stroke();
+  // Identify actual shared mapped vertices at each transport level.
+  // Two arms are an ordinary continuation; three or more are a junction.
+  // Deduplicate coincident arms and never infer a junction from a mere
+  // geometric crossing of unrelated ways.
+  const junctionClearance=roads=>{
+    const nodes=new Map();
+    for(const f of roads)for(let i=0;i<f.points.length;i++){
+      const p=f.points[i],key=p.map(v=>Math.round(v*100)).join(",");
+      if(!nodes.has(key))nodes.set(key,{p,arms:[],radius:0,ways:new Set()});
+      const n=nodes.get(key);
+      n.ways.add(f);
+      n.radius=Math.max(n.radius,f.width/2+.6);
+      for(const q of [f.points[i-1],f.points[i+1]]){
+        if(!q)continue;
+        const dx=q[0]-p[0],dz=q[1]-p[1],l=Math.hypot(dx,dz);
+        if(l<1e-6)continue;
+        const u=[dx/l,dz/l];
+        if(!n.arms.some(a=>a[0]*u[0]+a[1]*u[1]>.985))n.arms.push(u);
+      }
     }
-    ctx.setLineDash([]);
-    laneArrows(ctx, f);
-    ctx.lineCap = "round";
+    const clear=new Path2D();
+    for(const n of nodes.values())if(n.arms.length>=3&&n.ways.size>=2){
+      clear.moveTo(n.p[0]+n.radius,n.p[1]);
+      clear.arc(n.p[0],n.p[1],n.radius,0,Math.PI*2);
+      clear.closePath();
+    }
+    return clear;
+  };
+  // Paint lane lines in a separate tile layer. Erase only junction
+  // interiors, not the underlying carriageway or pedestrian markings.
+  const markings=(roads)=>{
+    if(!roads.length)return;
+    const layer=canvas(c.width,c.height),m=layer.getContext("2d");
+    m.setTransform(ppm,0,0,ppm,-tx*size*ppm,-tz*size*ppm);
+    m.strokeStyle="#eae7d7";m.lineCap="butt";m.lineJoin="round";
+    for(const f of roads){
+      if(f.tags.lane_markings==="no")continue;
+      for(const mark of laneLines(f)){
+        offsetLine(m,f.points,mark.offset);
+        m.lineWidth=mark.width;m.setLineDash(mark.dash);m.stroke();
+      }
+    }
+    m.setLineDash([]);
+    m.globalCompositeOperation="destination-out";
+    m.fill(junctionClearance(roads),"nonzero");
+    m.globalCompositeOperation="source-over";
+    // Explicit mapped turn arrows retain priority over the inferred gap.
+    for(const f of roads)if(f.tags.lane_markings!=="no")laneArrows(m,f);
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(layer,0,0);ctx.restore();
   };
   for (const { roads, rails } of transportLayers(visible)) {
     const carriageways = roads.filter((f) => !foot(f));
     casing(carriageways);
     for (const f of roads.filter(foot)) road(f);
     paintCarriageways(carriageways);
-    for (const f of roads) markings(f);
+    markings(carriageways);
     for (const f of rails) for (const points of onGround(world, f)) drawRail(ctx, { ...f, points });
   }
   junctionMarkings(ctx, world, tx * size - 10, tz * size - 10, (tx + 1) * size + 10, (tz + 1) * size + 10);
