@@ -1,5 +1,5 @@
 import { pointInPolygon, lineDistanceSq } from "../geo.js";
-import { isTunnel, surfaceHeight } from "../elevation.js";
+import { isTunnel, surfaceHeight, carParkPassage } from "../elevation.js";
 
 const BLOCKING_BARRIERS = new Set(["wall", "city_wall", "retaining_wall", "fence", "hedge", "guard_rail", "cable_barrier"]);
 
@@ -52,6 +52,7 @@ export function pushOut(world, x, z, r, { water = false, y = null } = {}) {
       const inside = pointInPolygon(x, z, f.points);
       const { point, distance } = closestOnRings(x, z, f.points);
       if (!point || (!inside && distance >= r)) continue;
+      if (carParkPassage(world,f,x,z,y,r)) continue;
       passage ??= inPassage(world, x, z);
       if (passage) continue;
       let nx = x - point[0],

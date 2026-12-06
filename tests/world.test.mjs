@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { World } from "../src/world.js";
-import { gradeGuildhallRamp, gradeRoadApproaches, roadDeckHalfWidth, roadParapets } from "../src/elevation.js";
+import { gradeGuildhallRamp, gradeGuildhallAccess, carParkSurfaceAt, carParkPassage, gradeRoadApproaches, roadDeckHalfWidth, roadParapets, surfaceHeight } from "../src/elevation.js";
 import {
   project,
   unproject,
@@ -230,4 +230,49 @@ test("Guildhall ramp removes roof sample spikes and joins its two mapped ways", 
   gradeRoadApproaches([...ramps,street],terrain);
   assert.deepEqual(street.heights,[39,39]);
   assert.ok(!street.raisedApproach);
+});
+
+test("Guildhall covered entrance, ramp and all mapped parking levels share exact endpoint heights", () => {
+  const ids = ["way/64880057","way/191449774","way/1303736885","way/1303736884",
+    "way/191449761","way/1303736882","way/1303736883","way/1303736880","way/1303736881","way/1303736878"];
+  const roads=ids.map(id=>{
+    const f=world.roads.find(r=>r.osmId===id);
+    assert.ok(f,id);
+    return {...f,heights:f.points.map(()=>39)};
+  });
+  const terrain={heightAt:()=>39};
+  const survey=JSON.parse(fs.readFileSync(new URL("../public/data/elevation.json", import.meta.url))).bridges;
+  gradeGuildhallRamp(roads,terrain,survey);
+  const carParkRoads=gradeGuildhallAccess(roads,terrain);
+  assert.equal(carParkRoads.length,ids.length);
+  const nodes=new Map();
+  for(const f of roads)for(let i=0;i<f.points.length;i++){
+    const key=f.points[i].join(",");
+    if(nodes.has(key))assert.ok(Math.abs(nodes.get(key)-f.heights[i])<1e-6,f.osmId+" "+key);
+    nodes.set(key,f.heights[i]);
+  }
+  const [entry,a,b,link,first,up,second,up2,third]=roads;
+  assert.equal(entry.heights.at(-1),a.heights[0]);
+  assert.equal(b.heights.at(-1),link.heights[0]);
+  assert.equal(first.heights[0],up.heights[0]);
+  assert.equal(up.heights.at(-1),second.heights[0]);
+  assert.ok(Math.abs(third.heights[0]-first.heights[0]-5.2)<1e-6);
+  const parkingWorld={terrain,carParkRoads,bridgesNear:()=>carParkRoads};
+  for(const f of [first,second,third]){
+    const [x,z]=f.points[0],y=f.heights[0];
+    assert.ok(Math.abs(surfaceHeight(parkingWorld,x,z,y)-y)<.01);
+    assert.equal(carParkPassage(parkingWorld,{osmId:"way/522644781"},x,z,y),true);
+    assert.equal(carParkPassage(parkingWorld,{osmId:"unrelated"},x,z,y),false);
+  }
+});
+test("overlapping parking lanes preserve current floor and do not lift street traffic",()=>{
+  const make=y=>({points:[[0,0],[20,0]],width:5,heights:[y,y],tags:{highway:"service"},carParkAccess:true});
+  const roads=[make(42),make(44.6),make(47.2)];
+  const w={terrain:{heightAt:()=>38},carParkRoads:roads,bridgesNear:()=>roads};
+  for(const y of [42,44.6,47.2])assert.equal(surfaceHeight(w,10,0,y),y);
+  assert.equal(carParkSurfaceAt(w,10,0,38),null);
+  assert.equal(surfaceHeight(w,10,0,38),38);
+  assert.equal(carParkPassage(w,{osmId:"way/522644781"},10,0,38),false);
+  assert.equal(carParkPassage(w,{osmId:"way/522644781"},10,10,42),false);
+  assert.equal(carParkPassage(w,{osmId:"way/522644781"},25,0,42),false);
 });

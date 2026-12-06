@@ -126,7 +126,7 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
   }
   const visible = features.filter(
     (f) =>
-      !isBridge(f.tags) &&
+      !isBridge(f.tags) && !f.carParkInternal &&
       !(f.kind === "road" && isTunnel(f.tags) && Number.parseFloat(f.tags.layer) < 0),
   );
   // Union each pavement layer across the entire road group before painting

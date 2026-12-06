@@ -294,6 +294,7 @@ export class CityView {
     const world = this.world,
       terrain = this.terrain;
     const out = { road: [], roadUv: [], rail: [], railUv: [], sides: [], walls: [], lines: [] };
+    const parking = {road:[],roadUv:[],sides:[]};
     const quad = (arr, a, b, c, d) => arr.push(...a, ...b, ...c, ...a, ...c, ...d);
     // Track lifted above the ground model next to a bridge (see gradeRails)
     // is drawn the same way: a raised deck with walls down to the ground.
@@ -333,10 +334,11 @@ export class CityView {
     for (const f of [...world.bridges, ...lifted, ...(world.roadApproaches || [])]) {
       const rail = f.kind === "rail",
         bridge = isBridge(f.tags);
+      const deck = f.carParkInternal ? parking : out;
       const P = f.points,
         H = f.heights,
-        thick = rail ? 1.0 : 1.1;
-      const lines = rail || f.tags.highway?.match(/foot|path|cycle|steps|pedestrian/) ? [] : laneLines(f);
+        thick = rail ? 1.0 : f.carParkInternal ? .32 : 1.1;
+      const lines = f.carParkInternal || rail || f.tags.highway?.match(/foot|path|cycle|steps|pedestrian/) ? [] : laneLines(f);
       const edgeP=rail?null:roadDeckEdge(P,1,roadDeckHalfWidth(f)),
         edgeN=rail?null:roadDeckEdge(P,-1,roadDeckHalfWidth(f));
       let run = 0; // distance along the bridge, to keep the dashes in step
@@ -360,7 +362,7 @@ export class CityView {
               out.lines.push(...[poly[0], poly[k], poly[k + 1]].flatMap(([px, pz]) => [px, y, pz]));
         }
       for (let i = 1; i < P.length; i++) {
-        if (!bridge && !raised(f, i - 1) && !raised(f, i) && !(f.raisedApproach && (H[i - 1] > terrain.heightAt(...P[i - 1]) + 0.01 || H[i] > terrain.heightAt(...P[i]) + 0.01))) continue;
+        if (!f.carParkInternal && !bridge && !raised(f, i - 1) && !raised(f, i) && !(f.raisedApproach && (H[i - 1] > terrain.heightAt(...P[i - 1]) + 0.01 || H[i] > terrain.heightAt(...P[i]) + 0.01))) continue;
         const [ax, az] = P[i - 1],
           [bx, bz] = P[i],
           dx = bx - ax,
@@ -400,8 +402,8 @@ export class CityView {
             vP = 0.5 + halfP / 4.8;
           out.railUv.push(0, vN, l / 4, vN, l / 4, vP, 0, vN, l / 4, vP, 0, vP);
         } else {
-          quad(out.road, ar, br, bl, al);
-          out.roadUv.push(0, 0, l / 4, 0, l / 4, 1, 0, 0, l / 4, 1, 0, 1);
+          quad(deck.road, ar, br, bl, al);
+          deck.roadUv.push(0, 0, l / 4, 0, l / 4, 1, 0, 0, l / 4, 1, 0, 1);
           for (const m of lines) {
             const [on, off] = m.dash,
               period = on + off;
@@ -421,9 +423,9 @@ export class CityView {
         const down = (p, t = thick) => [p[0], p[1] - t, p[2]],
           up = (p) => [p[0], p[1] + (rail ? 1.2 : 1.0), p[2]];
         // Deck edges, underside and parapets.
-        quad(out.sides, down(al), down(bl), bl, al);
-        quad(out.sides, ar, br, down(br), down(ar));
-        quad(out.sides, down(ar), down(br), down(bl), down(al));
+        quad(deck.sides, down(al), down(bl), bl, al);
+        quad(deck.sides, ar, br, down(br), down(ar));
+        quad(deck.sides, down(ar), down(br), down(bl), down(al));
         if (wallP && rail) quad(out.walls, al, bl, up(bl), up(al));
         if (wallN && rail) quad(out.walls, up(ar), up(br), br, ar);
         if (rail) {
@@ -470,7 +472,7 @@ export class CityView {
               for (let k = 0; k < 4; k++) {
                 const p = c[k],
                   q = c[(k + 1) % 4];
-                quad(out.sides, [p[0], bot, p[1]], [q[0], bot, q[1]], [q[0], top, q[1]], [p[0], top, p[1]]);
+                quad(deck.sides, [p[0], bot, p[1]], [q[0], bot, q[1]], [q[0], top, q[1]], [p[0], top, p[1]]);
               }
             }
           }
@@ -639,6 +641,14 @@ export class CityView {
       return m;
     };
     mesh(out.road, out.roadUv, new THREE.MeshLambertMaterial({ map: textureFrom(roadTex, true), side: THREE.DoubleSide }));
+    // Upper parking decks use the same camera cutaway as the building roofs.
+    // This keeps the active lane visible beneath overlapping floor strips.
+    const parkingMat = new THREE.MeshLambertMaterial({map:textureFrom(roadTex,true),side:THREE.DoubleSide});
+    const parkingSide = new THREE.MeshLambertMaterial({color:0x9a9992,side:THREE.DoubleSide});
+    applyOcclusionMaterial(parkingMat,this.occlusionUniforms);
+    applyOcclusionMaterial(parkingSide,this.occlusionUniforms);
+    if(parking.road.length)mesh(parking.road,parking.roadUv,parkingMat);
+    if(parking.sides.length)mesh(parking.sides,null,parkingSide);
     mesh(out.rail, out.railUv, new THREE.MeshLambertMaterial({ map: textureFrom(railTex, true), side: THREE.DoubleSide }));
     mesh(out.lines, null, new THREE.MeshLambertMaterial({ color: 0xe8e4d0, side: THREE.DoubleSide }));
     mesh(out.sides, null, new THREE.MeshLambertMaterial({ color: 0x8b857a, side: THREE.DoubleSide })).castShadow = true;
