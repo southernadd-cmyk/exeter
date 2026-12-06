@@ -21,7 +21,7 @@
           <div id="clock" aria-label="Game time">09:00</div>
         </div>
         <div class="hud-status">
-          <div id="cash">$0</div>
+          <div id="cash">£0</div>
           <div id="stars" aria-label="Wanted level">☆☆☆☆</div>
           <div class="bar"><div id="health"></div></div>
         </div>
@@ -35,6 +35,7 @@
           <div class="bar"><div id="vehicleHealth"></div></div>
         </div>
         <div id="prompt" hidden><span class="keys-only">Press <kbd>F</kbd> to get in</span><span class="touch-only">Tap <kbd>IN/OUT</kbd> to get in</span></div>
+        <div id="contactPrompt" hidden></div>
         <div id="message" hidden></div>
         <div id="pops"></div>
         <div id="touch">
@@ -43,6 +44,7 @@
             <button data-key="KeyF">IN/OUT</button>
             <button data-key="Space">BRAKE</button>
             <button data-key="KeyM">MAP</button>
+            <button id="talkTouch" data-key="KeyE" hidden>TALK</button>
           </div>
           <button id="pauseButton" data-key="Escape" aria-label="Pause">II</button>
         </div>
@@ -67,6 +69,7 @@
           <dt>Shift</dt><dd>Run</dd>
           <dt>F / Enter</dt><dd>Get in or steal a car · get out</dd>
           <dt>Space</dt><dd>Handbrake</dd>
+          <dt>E</dt><dd>Talk to mission contact</dd>
           <dt>M</dt><dd>City map</dd>
           <dt>Esc</dt><dd>Pause</dd>
         </dl>
@@ -74,6 +77,7 @@
           <dt>Stick</dt><dd>Walk · drive (up to go, down to brake)</dd>
           <dt>IN/OUT</dt><dd>Get in or steal a car · get out</dd>
           <dt>BRAKE</dt><dd>Handbrake</dd>
+          <dt>TALK</dt><dd>Talk to mission contact</dd>
           <dt>MAP</dt><dd>City map</dd>
           <dt>II</dt><dd>Pause</dd>
         </dl>
@@ -83,9 +87,12 @@
         </div>
       </section>
 
-      <section id="mapOverlay" hidden>
-        <canvas id="fullMap"></canvas>
-        <button id="closeMap">Close map (M)</button>
+      <section id="mapOverlay" hidden aria-label="City map">
+        <header class="map-top"><h2>EXETER · CITY MAP</h2><div class="map-buttons"><button id="mapMinus" aria-label="Zoom out">−</button><button id="mapPlus" aria-label="Zoom in">+</button><button id="mapMe">Find me</button><button id="mapReset">Whole city</button><button id="closeMap">Close (M)</button></div></header>
+        <div class="map-body"><canvas id="fullMap" aria-label="Drag to pan, scroll or pinch to zoom. Select pink contacts."></canvas><aside class="map-side"><h3>MAP KEY</h3><div class="map-key"><span class="map-symbol me">▲</span>You are here</div><div class="map-key"><span class="map-symbol contact">◆</span>Mission contact</div><div class="map-key"><span class="map-symbol destination">●</span>Active destination</div><div class="map-key"><span class="map-symbol interest">■</span>Place of interest</div><div class="map-key"><span class="map-symbol destination">━</span>Selected route</div><h3>CONTACTS</h3><div id="mapContacts"></div><p id="mapSelection" role="status"></p><p class="map-help">Drag to pan · scroll or pinch to zoom</p></aside></div>
+      </section>
+      <section id="briefing" hidden role="dialog" aria-modal="true" aria-labelledby="briefName">
+        <div class="brief-card"><img id="briefPortrait" alt="" width="128" height="160"><div><div class="brief-kicker">THE UNDERWORLD</div><h2 id="briefName"></h2><h3 id="briefJob"></h3><p id="briefLine"></p><p id="briefTerms"></p><div class="brief-actions"><button id="briefAccept">Take job</button><button id="briefDecline">Not now</button></div></div></div>
       </section>
 
       <section id="pause" hidden>

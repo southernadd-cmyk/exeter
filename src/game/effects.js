@@ -17,9 +17,9 @@ export class Effects {
     this.markerMesh.visible = false;
     this.scene.add(this.markerMesh);
   }
-  marker(target) {
+  marker(target, y = null) {
     this.markerMesh.visible = Boolean(target);
-    if (target) this.markerMesh.position.set(target[0], this.game.world.terrain.heightAt(...target), target[1]);
+    if (target) this.markerMesh.position.set(target[0], y ?? this.game.world.terrain.heightAt(...target), target[1]);
   }
   explosion(x, y, z) {
     this.shake = 1;
