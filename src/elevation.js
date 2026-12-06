@@ -133,6 +133,10 @@ export function applyElevation(world, terrain, elevation) {
       parapets.add(segment);
     }
   }
+  for(const segment of parkingGuardrails(world.carParkRoads)) {
+    world.roadParapets.push(segment);
+    parapets.add(segment);
+  }
   world.parapetsNear = (x, z, r) => parapets.query([x-r, z-r, x+r, z+r]);
 }
 
@@ -297,6 +301,65 @@ export function carParkSurfaceAt(world,x,z,y=null,margin=0) {
 export function carParkPassage(world,building,x,z,y,r=0){
   return GUILDHALL_BUILDINGS.has(building.osmId)&&y!==null&&
     carParkSurfaceAt(world,x,z,y,Math.min(r,.5))!==null;
+}
+
+// Short internal guard segments follow the actual lane edge. Leave openings
+// where another reachable lane meets it; an overlapping floor is NOT a junction.
+export function parkingGuardrails(roads) {
+  const out=[];
+  const lerp=(a,b,t)=>a+(b-a)*t;
+  const segments=roads.flatMap(f=>f.points.slice(1).map((b,k)=>({
+    f,k,a:f.points[k],b,ha:f.heights[k],hb:f.heights[k+1]
+  })));
+  for(const f of roads.filter(f=>f.carParkInternal)){
+    const P=f.points,H=f.heights,half=Math.max(.25,roadDeckHalfWidth(f)-.22);
+    for(const side of [-1,1]){
+      const edge=roadDeckEdge(P,side,half);
+      for(let k=0;k<P.length-1;k++){
+        const a=edge[k],b=edge[k+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        if(len<.01)continue;
+        const n=Math.ceil(len/.65);
+        const at=t=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t)];
+        for(let i=0;i<n;i++){
+          const t0=i/n,t1=(i+1)/n,t=(t0+t1)/2,[x,z]=at(t),h=lerp(H[k],H[k+1],t);
+          const open=segments.some(g=>{
+            if(g.f===f&&Math.abs(g.k-k)<=1)return false;
+            const dx=g.b[0]-g.a[0],dz=g.b[1]-g.a[1],l2=dx*dx+dz*dz;
+            if(!l2)return false;
+            const u=Math.max(0,Math.min(1,((x-g.a[0])*dx+(z-g.a[1])*dz)/l2));
+            return Math.abs(lerp(g.ha,g.hb,u)-h)<.8&&
+              Math.hypot(x-g.a[0]-dx*u,z-g.a[1]-dz*u)<roadDeckHalfWidth(g.f)+.75;
+          });
+          if(open)continue;
+          const q=at(t0),r=at(t1);
+          out.push({kind:"bridgeParapet",a:q,b:r,ha:lerp(H[k],H[k+1],t0),hb:lerp(H[k],H[k+1],t1),
+            center:[lerp(P[k][0],P[k+1][0],t),lerp(P[k][1],P[k+1][1],t)],style:"parkingGuard",
+            bounds:[Math.min(q[0],r[0])-.25,Math.min(q[1],r[1])-.25,Math.max(q[0],r[0])+.25,Math.max(q[1],r[1])+.25]});
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// Illustrative floor identifiers on the mapped lanes, not invented parking
+// bays. A long straight segment provides room and avoids the junction mouths.
+export function parkingSigns(roads){
+  const out=[];
+  const labels=[[GUILDHALL_ENTRY,"P  GUILDHALL"],...GUILDHALL_LEVELS.map((id,i)=>[id,"LEVEL "+(i+1)])];
+  for(const [id,label] of labels){
+    const f=roads.find(g=>g.osmId===id);
+    if(!f)continue;
+    let best=null;
+    for(let i=1;i<f.points.length;i++){
+      const a=f.points[i-1],b=f.points[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
+      if(l<8||best&&best.length>=l)continue;
+      best={label,x:(a[0]+b[0])/2,z:(a[1]+b[1])/2,y:(f.heights[i-1]+f.heights[i])/2,
+        ux:dx/l,uz:dz/l,slope:(f.heights[i]-f.heights[i-1])/l,length:l,width:Math.min(f.width-.5,4.2),entry:id===GUILDHALL_ENTRY};
+    }
+    if(best&&best.width>1)out.push(best);
+  }
+  return out;
 }
 
 // Keep the collision surface as wide as the visible road deck, including pavements.

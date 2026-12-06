@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { World } from "../src/world.js";
-import { gradeGuildhallRamp, gradeGuildhallAccess, carParkSurfaceAt, carParkPassage, gradeRoadApproaches, roadDeckHalfWidth, roadParapets, surfaceHeight } from "../src/elevation.js";
+import { gradeGuildhallRamp, gradeGuildhallAccess, carParkSurfaceAt, carParkPassage, parkingGuardrails, parkingSigns, gradeRoadApproaches, roadDeckHalfWidth, roadParapets, surfaceHeight } from "../src/elevation.js";
 import {
   project,
   unproject,
@@ -275,4 +275,35 @@ test("overlapping parking lanes preserve current floor and do not lift street tr
   assert.equal(carParkPassage(w,{osmId:"way/522644781"},10,0,38),false);
   assert.equal(carParkPassage(w,{osmId:"way/522644781"},10,10,42),false);
   assert.equal(carParkPassage(w,{osmId:"way/522644781"},25,0,42),false);
+});
+
+test("parking guards preserve same-level junction mouths, not stacked crossings",()=>{
+  const lane=(points,y)=>({points,width:5,heights:points.map(()=>y),tags:{highway:"service"},carParkInternal:true,carParkAccess:true});
+  const main=lane([[0,0],[20,0]],42);
+  const branch=lane([[10,0],[10,15]],42);
+  const upper=lane([[10,0],[10,15]],44.6);
+  const own=parkingGuardrails([main,branch]).filter(g=>Math.abs(g.center[1])<.01);
+  const stacked=parkingGuardrails([main,upper]).filter(g=>Math.abs(g.center[1])<.01&&g.ha===42);
+  const across=g=>g.a[1]>0&&Math.min(g.a[0],g.b[0])<=10&&Math.max(g.a[0],g.b[0])>=10;
+  assert.ok(own.length>0);
+  assert.ok(!own.some(across));
+  assert.ok(stacked.some(across));
+  assert.ok(own.every(g=>g.style==="parkingGuard"&&g.ha===42));
+});
+test("parking signs anchor to the mapped entrance and three level lanes",()=>{
+  const ids=["way/64880057","way/191449774","way/1303736885","way/1303736884",
+    "way/191449761","way/1303736882","way/1303736883","way/1303736880","way/1303736881","way/1303736878"];
+  const roads=ids.map(id=>{
+    const f=world.roads.find(r=>r.osmId===id);
+    return {...f,heights:f.points.map(()=>39)};
+  });
+  const terrain={heightAt:()=>39};
+  const survey=JSON.parse(fs.readFileSync(new URL("../public/data/elevation.json",import.meta.url))).bridges;
+  gradeGuildhallRamp(roads,terrain,survey);
+  const parking=gradeGuildhallAccess(roads,terrain), signs=parkingSigns(parking);
+  assert.deepEqual(signs.map(s=>s.label),["P  GUILDHALL","LEVEL 1","LEVEL 2","LEVEL 3"]);
+  for(const s of signs){
+    assert.ok(s.width>1&&s.length>=8);
+    assert.ok(Math.abs(carParkSurfaceAt({carParkRoads:parking},s.x,s.z,s.y)-s.y)<.01);
+  }
 });

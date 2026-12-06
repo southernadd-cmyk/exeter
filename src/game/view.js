@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralTexture, pattern, canvas } from "../art.js";
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
-import { isBridge, isTunnel, roadDeckHalfWidth, roadDeckEdge } from "../elevation.js";
+import { isBridge, isTunnel, roadDeckHalfWidth, roadDeckEdge, parkingSigns, carParkSurfaceAt } from "../elevation.js";
 import { arrowShapes, laneLines } from "../lanes.js";
 import { isWall, wallColour, wallProfile } from "../walls.js";
 import { inWater } from "./collide.js";
@@ -150,6 +150,7 @@ export class CityView {
     this.viewHeight = cameraHeight(false);this.cameraState=null;
     this.focus = new THREE.Vector3();
     this.buildBridges();
+    this.buildParkingSigns();
     this.buildWalls();
     this.buildPlatforms();
     this.resize();
@@ -660,6 +661,7 @@ export class CityView {
       masonry:{face:0x906855,cap:0xc5b4a0},
       concrete:{face:0x9c9b93,cap:0xc8c8c1,rail:0x616c70},
       carPark:{face:0x96958d,cap:0xc2c1ba},
+      parkingGuard:{face:0x777b79,cap:0xc8b15d,rail:0x9a782c},
       iron:{face:0x38574e,cap:0x52786c,rail:0x38574e},
       modern:{face:0x828b8d,cap:0xc4c8c8,rail:0x6b777d},
       suspension:{face:0x53605a,cap:0x829087,rail:0x53605a}
@@ -680,7 +682,7 @@ export class CityView {
         box(buf.cap,0,1,.24,1.05,1.15);
         continue;
       }
-      const plinth=key==="concrete"?.48:.16;
+      const plinth=key==="concrete"?.48:key==="parkingGuard"?.22:.16;
       box(buf.face,0,1,.22,0,plinth);
       box(buf.rail,0,1,.055,1.06,1.15);
       box(buf.rail,0,1,.035,plinth+.06,plinth+.12);
@@ -690,15 +692,44 @@ export class CityView {
         const t=i/n,w=key==="iron"?.022:.045;
         box(buf.rail,Math.max(0,t-w/l),Math.min(1,t+w/l),w,plinth,1.1);
       }
-      if(key==="modern"||key==="suspension")
+      if(key==="modern"||key==="suspension"||key==="parkingGuard")
         for(const y of [.42,.72])box(buf.rail,0,1,.025,y,y+.035);
     }
     for(const [key,style] of Object.entries(styles))
       for(const part of ["face","cap","rail"])
-        if(buffers[key][part].length)
-          mesh(buffers[key][part],null,new THREE.MeshLambertMaterial({color:style[part],side:THREE.DoubleSide})).castShadow=true;
+        if(buffers[key][part].length){
+          const mat=new THREE.MeshLambertMaterial({color:style[part],side:THREE.DoubleSide});
+          if(key==="parkingGuard")applyOcclusionMaterial(mat,this.occlusionUniforms);
+          mesh(buffers[key][part],null,mat).castShadow=true;
+        }
     mesh(out.walls, null, new THREE.MeshLambertMaterial({ color: 0x8a5442, side: THREE.DoubleSide })).castShadow = true;
     mesh(mouths, null, new THREE.MeshBasicMaterial({ color: 0x0b0a09, side: THREE.DoubleSide }));
+  }
+  buildParkingSigns(){
+    for(const s of parkingSigns(this.world.carParkRoads||[])){
+      const c=canvas(256,128),ctx=c.getContext("2d");
+      ctx.fillStyle=s.entry?"#284d76":"#343e40";ctx.fillRect(0,0,256,128);
+      ctx.strokeStyle="#e6e2c8";ctx.lineWidth=5;ctx.strokeRect(5,5,246,118);
+      ctx.fillStyle="#f5f0dc";ctx.textAlign="center";ctx.textBaseline="middle";
+      ctx.font="bold "+(s.entry?31:45)+"px sans-serif";
+      ctx.fillText(s.label,128,53);
+      ctx.font="bold 21px sans-serif";ctx.fillText(s.entry?"CAR PARK":"GUILDHALL",128,94);
+      // A road-painted identifier is readable from the overhead camera and
+      // cannot block a vehicle. It follows the local longitudinal grade.
+      const p=(u,v)=>{
+        const d=v*1.25,w=u*s.width/2,x=s.x+s.ux*d+s.uz*w,z=s.z+s.uz*d-s.ux*w;
+        const level=s.y+s.slope*d+.16;
+        return [x,s.entry?Math.max(level,this.terrain.heightAt(x,z)+.04):level,z];
+      };
+      const points=[p(-1,-1),p(1,-1),p(1,1),p(-1,-1),p(1,1),p(-1,1)];
+      const g=new THREE.BufferGeometry();
+      g.setAttribute("position",new THREE.Float32BufferAttribute(points.flat(),3));
+      g.setAttribute("uv",new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,0,1,1,0,1],2));
+      g.computeVertexNormals();
+      const mat=new THREE.MeshBasicMaterial({map:textureFrom(c,false),side:THREE.DoubleSide});
+      applyOcclusionMaterial(mat,this.occlusionUniforms);
+      const m=new THREE.Mesh(g,mat);this.scene.add(m);
+    }
   }
   terrainMesh(tx, tz, texture) {
     const n = CHUNK / GRID + 1,
@@ -900,7 +931,8 @@ export class CityView {
     this.camera.lookAt(c.x+sx,c.y,c.z+sz);
     this.occlusionUniforms.exeterSubject.value.set(target[0],target[1]+subjectHeight,target[2]);
     this.occlusionUniforms.exeterCamera.value.copy(this.camera.position);
-    this.occlusionUniforms.exeterRadius.value=driving?4.4:2.5;
+    const parking=carParkSurfaceAt(this.world,target[0],target[2],target[1])!==null;
+    this.occlusionUniforms.exeterRadius.value=parking?(driving?8:6):(driving?4.4:2.5);
     this.sun.position.copy(this.focus).add(this.sunOffset);
     this.sun.target.position.copy(this.focus);
     this.updateChunks(this.focus.x,this.focus.z);
