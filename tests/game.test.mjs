@@ -395,3 +395,18 @@ test("mission contacts spawn at clear mapped meeting points and cannot assign jo
   player.vehicle=null;player.position=[c.point[0]+100,c.y,c.point[1]];
   assert.equal(missions.brief(c),null);assert.deepEqual(missions.navigationTarget,c.point);
 });
+
+test("retro framebuffer keeps aspect ratio and never upscales small viewports",async()=>{
+  const {retroSize,spriteSize,drawMotor}=await import("../src/game/retro.js");
+  const {VEHICLE_TYPES}=await import("../src/game/models.js");
+  assert.deepEqual(retroSize(1920,1080),{width:640,height:360});
+  assert.deepEqual(retroSize(1080,1920),{width:270,height:480});
+  assert.deepEqual(retroSize(320,200),{width:320,height:200});
+  for(const [type,spec] of Object.entries(VEHICLE_TYPES)){
+    const size=spriteSize(spec);let drawn=0;
+    const ctx={clearRect(){},fillRect(x,y,w,h){assert.ok([x,y,w,h].every(Number.isInteger),type);assert.ok(w>=0&&h>=0,type);drawn++;}};
+    assert.deepEqual(drawMotor(ctx,type,spec,0xc52d27),size);
+    assert.ok(drawn>25,type);
+    assert.ok(Math.abs(size.width/spec.width-12)<1,type);
+  }
+});

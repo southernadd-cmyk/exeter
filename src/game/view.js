@@ -10,6 +10,7 @@ import { propGeometries } from "../details.js";
 import { buildingGeometries } from "../buildings.js";
 import { groundTile } from "./ground.js";
 import { daylight } from "./daylight.js";
+import { retroSize } from "./retro.js";
 
 export const CHUNK = 128;
 const GRID = 4;
@@ -44,8 +45,8 @@ export class CityView {
     this.world = world;
     this.terrain = world.terrain;
     this.element = canvasElement;
-    this.renderer = new THREE.WebGLRenderer({ canvas: canvasElement, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer = new THREE.WebGLRenderer({ canvas: canvasElement, antialias: false, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -247,8 +248,9 @@ export class CityView {
   resize() {
     const w = this.element.clientWidth,
       h = this.element.clientHeight;
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
+    const size=retroSize(w,h);
+    this.renderer.setSize(size.width,size.height,false);
+    this.camera.aspect = Math.max(1,w) / Math.max(1,h);
     this.camera.updateProjectionMatrix();
   }
   // Raised decks for mapped road and rail bridges (the bare-earth model
