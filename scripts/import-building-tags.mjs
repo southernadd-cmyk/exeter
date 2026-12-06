@@ -15,6 +15,12 @@ const ids = new Set(
 const keys = [
     "building:material",
     "building:colour",
+    "building:use",
+    "shop",
+    "office",
+    "tourism",
+    "religion",
+    "denomination",
     "roof:direction",
     "roof:orientation",
   ],

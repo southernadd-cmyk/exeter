@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { roofProfile } from "./landmarks.js";
 import { estimatedHeight as buildingHeight } from "./elevation.js";
 import { hash, pointInPolygon } from "./geo.js";
+import {architecturalType,frontage} from "./architecture.js";
 
 const open = (ring) =>
   ring.length > 1 &&
@@ -48,7 +49,7 @@ export function buildingStyle(feature) {
     seed = hash(feature.id),
     height = buildingHeight(feature),
     ring = open(feature.points[0]),
-    footprint = Math.abs(area(ring));
+    footprint = Math.abs(area(ring)),type=feature.architecture?.type||architecturalType(t);
   let shape = t["roof:shape"];
   if (["half-hipped", "side_hipped", "side_half-hipped"].includes(shape))
     shape = "hipped";
@@ -64,10 +65,11 @@ export function buildingStyle(feature) {
         "industrial",
         "supermarket",
       ].includes(t.building) ||
-      ((height > 18 || footprint > 420) &&
-        !["church", "chapel", "cathedral"].includes(t.building))
+      ((height > 18 || footprint > 420) && type!=="church")
         ? "flat"
         : "gabled";
+  if(!t["roof:shape"]&&type==="church")shape="gabled";
+  if(!t["roof:shape"]&&["industrial","office","hospital","garage"].includes(type)&&footprint>100)shape="flat";
   const roof =
     t["roof:material"] === "copper" || t["roof:material"] === "lead"
       ? "lead"
@@ -94,7 +96,7 @@ export function buildingStyle(feature) {
         ? "pale"
         : t.building === "college" || t.building === "university"
           ? "pale"
-          : t.building === "church" || t.building === "cathedral"
+          : type === "church"
             ? "stone"
             : seed % 4 === 0
               ? "pale"
@@ -103,6 +105,7 @@ export function buildingStyle(feature) {
                 : "brick";
   return {
     shape,
+    type,
     roof,
     facade,
     height,
@@ -113,14 +116,14 @@ export function buildingStyle(feature) {
         ? 0
         : Math.min(
             height - 1,
-            Number.parseFloat(t["roof:height"]) || Math.min(2.3, height * 0.28),
+            Number.parseFloat(t["roof:height"]) || (type==="church"?Math.min(5,height*.38):Math.min(2.3, height * 0.28)),
           ),
   };
 }
 
 // Triangulate the original polygon including holes, then split each triangle
 // along roof planes. Courtyards remain open even under a pitched roof.
-export function buildingGeometries(feature) {
+export function buildingGeometries(feature,world=null) {
   const style = buildingStyle(feature),
     rings = feature.points.map(open);
   const profile = roofProfile({
@@ -135,8 +138,11 @@ export function buildingGeometries(feature) {
   const positions = [],
     uvs = [],
     walls = [],
-    wallUvs = [],
+    wallUvs = [],specialWalls=[],specialUvs=[],frontWalls=[],frontUvs=[],
     edges = [];
+  const type=style.type,typed=type&&type!=="residential";
+  const streetFront=["shop","pub","hotel","station","civic","school","hospital","office"].includes(type),front=streetFront?frontage(feature,world):-1;
+  const frontHeight=Math.min(3.4,Math.max(1.2,profile.base-.15));
   const vertices = rings.flat().map(([x, z]) => new THREE.Vector2(x, z));
   const triangles = THREE.ShapeUtils.triangulateShape(
     rings[0].map(([x, z]) => new THREE.Vector2(x, z)),
@@ -212,29 +218,62 @@ export function buildingGeometries(feature) {
             [(distance + t0 * length) / 9.6, ph / 9.6],
           ];
         const order = reverse ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
-        for (const index of order) {
-          walls.push(...ps[index]);
-          wallUvs.push(...us[index]);
-        }
+        if(typed){
+          const ground=r===0&&i===front&&streetFront,cut=ground?Math.min(frontHeight,ph,qh):0;
+          // Non-repeating ground-floor frontage plus architectural upper walls.
+          const emit=(pos,uv,low,highP,highQ,scale,frontage)=>{
+            if(highP-low<.001&&highQ-low<.001)return;
+            const pts=[[p[0],low,p[1]],[q[0],low,q[1]],[q[0],highQ,q[1]],[p[0],highP,p[1]]];
+            const u0=frontage?t0*length/5:(distance+t0*length)/scale,u1=frontage?t1*length/5:(distance+t1*length)/scale;
+            const y0=frontage?0:low/scale,yP=frontage?1:highP/scale,yQ=frontage?1:highQ/scale;
+            const tex=[[u0,y0],[u1,y0],[u1,yQ],[u0,yP]];
+            for(const index of order){pos.push(...pts[index]);uv.push(...tex[index]);}
+          };
+          if(cut>0)emit(frontWalls,frontUvs,0,cut,cut,5,true);
+          emit(specialWalls,specialUvs,cut,ph,qh,type==="church"?7:9.6,false);
+        }else for(const index of order){walls.push(...ps[index]);wallUvs.push(...us[index]);}
         edges.push(p[0], ph + 0.025, p[1], q[0], qh + 0.025, q[1]);
       }
       distance += length;
     }
   }
   const result = [
-    { material: `wall-${style.facade}-${style.seed%3}`, geometry: geometry(walls, wallUvs) },
+    ...(walls.length?[{material:`wall-${style.facade}-${style.seed%3}`,geometry:geometry(walls,wallUvs)}]:[]),
+    ...(specialWalls.length?[{material:`wall-type-${type}`,geometry:geometry(specialWalls,specialUvs)}]:[]),
+    ...(frontWalls.length?[{material:`wall-front-${type}`,geometry:geometry(frontWalls,frontUvs)}]:[]),
     {
-      material: `${style.roof}${style.seed % 3}`,
+      material: typed&&style.shape==="flat"&&["industrial","garage","sports","school","hospital","office","shop"].includes(type)?`arch-roof-${type}`:`${style.roof}${style.seed % 3}`,
       geometry: geometry(positions, uvs),
     },
   ];
+  // Small street-facing architectural overhangs read from directly above.
+  // These are visual estimates, not new collision geometry.
+  if(front>=0&&["shop","pub"].includes(type)&&profile.base>2.8){
+    const a=rings[0][front],b=rings[0][(front+1)%rings[0].length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    if(len>3.5){
+      const dir=area(rings[0])>0?1:-1,nx=dir*dz/len,nz=-dir*dx/len;
+      const width=Math.min(len-.8,7),x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,ux=dx/len*width/2,uz=dz/len*width/2;
+      const h=Math.min(3.1,profile.base-.15),depth=type==="pub"?.55:.8;
+      const pts=[[x-ux,h,z-uz],[x+ux,h,z+uz],[x+ux+nx*depth,h-.3,z+uz+nz*depth],[x-ux+nx*depth,h-.3,z-uz+nz*depth]];
+      const pos=[],uv=[],coords=[[0,0],[width/2,0],[width/2,1],[0,1]];
+      for(const k of [0,1,2,0,2,3]){pos.push(...pts[k]);uv.push(...coords[k]);}
+      result.push({material:"arch-awning-"+type,geometry:geometry(pos,uv)});
+    }
+  }
   // Modest roof furniture is an artistic estimate, not additional map data.
   const centre = [
     rings[0].reduce((s, p) => s + p[0], 0) / rings[0].length,
     rings[0].reduce((s, p) => s + p[1], 0) / rings[0].length,
   ];
   if (style.footprint > 35 && pointInPolygon(...centre, feature.points)) {
-    if (style.shape !== "flat" && style.footprint < 300) {
+    if(type==="church"){
+      // A low ridge finial, not a fabricated steeple. Measured roof shape
+      // and footprint remain authoritative; small mapped chapels stay small.
+      if(style.height>5){
+        const y=profile.heightAt(centre),post=new THREE.BoxGeometry(.18,.78,.18).toNonIndexed(),bar=new THREE.BoxGeometry(.65,.16,.16).toNonIndexed();
+        post.translate(centre[0],y+.35,centre[1]);bar.translate(centre[0],y+.5,centre[1]);result.push({material:"arch-stone",geometry:post},{material:"arch-stone",geometry:bar});
+      }
+    }else if (style.shape !== "flat" && style.footprint < 300 && (!typed||type==="pub"||type==="hotel")) {
       const g = new THREE.BoxGeometry(0.65, 1.1, 0.55).toNonIndexed();
       g.translate(centre[0], profile.heightAt(centre) + 0.35, centre[1]);
       result.push({ material: "chimney", geometry: g });
