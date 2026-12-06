@@ -110,7 +110,9 @@ export function applyElevation(world, terrain, elevation) {
   fixPortals(rails);
   levelParallelDecks(rails.filter((f) => isBridge(f.tags)));
   gradeRails(rails);
+  world.railPortals = railwayPortals(rails);
   carveCuttings(rails, terrain);
+  carvePortalThroats(world.railPortals,terrain);
   const roads = world.features.filter((f) => f.kind === "road" && f.heights);
   gradeRoadApproaches(roads, terrain);
   gradeGuildhallRamp(roads, terrain, decks);
@@ -514,6 +516,53 @@ function carveCuttings(rails, terrain) {
     }
   }
   return carved;
+}
+
+// Named, mapped hill tunnels only. Covered station tracks and building
+// passages are not hillside tunnel portals. Pair parallel mouths facing the
+// same direction, keeping each track's exact mouth and grade.
+export function railwayPortals(rails){
+  const ends=[];
+  for(const f of rails){
+    if(!isTunnel(f.tags)||!["St David's Tunnel","Blackboy Tunnel"].includes(f.tags.name))continue;
+    for(const [i,j] of [[0,1],[f.points.length-1,f.points.length-2]]){
+      const [x,z]=f.points[i],dx=x-f.points[j][0],dz=z-f.points[j][1],l=Math.hypot(dx,dz);
+      if(l<.01)continue;
+      ends.push({name:f.tags.name,x,z,y:f.heights[i],dx:dx/l,dz:dz/l,grade:(f.heights[j]-f.heights[i])/l});
+    }
+  }
+  const used=new Set(),out=[];
+  for(const e of ends){
+    if(used.has(e))continue;
+    const tracks=ends.filter(o=>!used.has(o)&&o.name===e.name&&Math.hypot(o.x-e.x,o.z-e.z)<7&&o.dx*e.dx+o.dz*e.dz>.9);
+    tracks.forEach(o=>used.add(o));
+    const mean=k=>tracks.reduce((s,o)=>s+o[k],0)/tracks.length;
+    const x=mean("x"),z=mean("z"),dx=mean("dx"),dz=mean("dz"),l=Math.hypot(dx,dz)||1;
+    const ux=dz/l,uz=-dx/l;
+    const half=Math.max(...tracks.map(o=>Math.abs((o.x-x)*ux+(o.z-z)*uz)))+2.5;
+    out.push({name:e.name,x,z,y:mean("y"),dx:dx/l,dz:dz/l,ux,uz,half,depth:7,tracks});
+  }
+  return out;
+}
+// The 4 m DTM cannot represent a vertical portal face. Excavate a short
+// approach/throat only, keeping the tunnel's buried interior untouched.
+// The renderer closes the far end with a recessed dark bore.
+export function carvePortalThroats(portals,terrain){
+  const {data,width,height,x0,z0,step}=terrain;
+  if(!data||width<3)return;
+  for(const p of portals){
+    const reach=p.half+20;
+    const gx0=Math.max(0,Math.floor((p.x-reach-x0)/step)),gx1=Math.min(width-1,Math.ceil((p.x+reach-x0)/step));
+    const gz0=Math.max(0,Math.floor((p.z-reach-z0)/step)),gz1=Math.min(height-1,Math.ceil((p.z+reach-z0)/step));
+    for(let iz=gz0;iz<=gz1;iz++)for(let ix=gx0;ix<=gx1;ix++){
+      const x=x0+ix*step,z=z0+iz*step,dx=x-p.x,dz=z-p.z;
+      const along=dx*p.dx+dz*p.dz,side=Math.abs(dx*p.ux+dz*p.uz);
+      if(along>14||along<-p.depth-step||side>p.half+step+6)continue;
+      const target=p.y-.15+Math.max(0,side-p.half-step*.75)*1.4+Math.max(0,along-8)*.8+Math.max(0,-along-p.depth)*1.8;
+      const k=iz*width+ix;
+      data[k]=Math.min(data[k],target);
+    }
+  }
 }
 
 // Tracks side by side on one bridge share a deck: level each vertex with the
