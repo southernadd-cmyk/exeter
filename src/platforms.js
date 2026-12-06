@@ -123,6 +123,7 @@ export function buildPlatforms(world, data) {
   buildStationAccess(world);
   openStationStairParapets(world);
   prepareStationArchitecture(world);
+  prepareStationPassages(world);
   return platforms;
 }
 
@@ -271,6 +272,28 @@ export function stationStairAt(world,x,z,y) {
     if(best===null||Math.abs(t.y-y)<Math.abs(best-y))best=t.y;
   }
   return best;
+}
+
+// Central's mapped passenger stair crosses the station facade. The
+// pedestrian opening is limited to that building, flight and height.
+export function prepareStationPassages(world){
+  const building=world.features?.find(f=>f.osmId==="way/28602910"&&f.kind==="building");
+  const stair=world.stationStairs?.find(s=>s.id==="way/49401194");
+  if(!building||!stair?.treads.length)return;
+  const first=stair.treads[0],last=stair.treads.at(-1),a=first.a,b=last.b;
+  const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+  if(length<.01)return;
+  const volume={a,b,ha:first.below,hb:last.y,ux:dx/length,uz:dz/length,length,half:stair.half+.45,height:2.7};
+  building.stationPassage=volume;
+  building.railClearance=[...(building.railClearance||[]),volume];
+}
+export function stationPassageAllows(f,x,z,y,r=0){
+  const c=f.stationPassage;
+  if(!c||!Number.isFinite(y))return false;
+  const dx=x-c.a[0],dz=z-c.a[1],s=dx*c.ux+dz*c.uz,v=dx*c.uz-dz*c.ux;
+  if(s<-.4||s>c.length+.4||Math.abs(v)+r>c.half)return false;
+  const h=c.ha+(c.hb-c.ha)*Math.max(0,Math.min(1,s/c.length));
+  return Math.abs(y-h)<.65;
 }
 
 // Three mapped roof footprints at Exeter St Davids. Use a shallow pitched
