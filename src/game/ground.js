@@ -26,7 +26,7 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
   ctx.setTransform(ppm, 0, 0, ppm, -tx * size * ppm, -tz * size * ppm);
   ctx.fillStyle = pattern(ctx, "grass");
   ctx.fillRect(tx * size, tz * size, size, size);
-  ctx.fillStyle = "#7d806c55";
+  ctx.fillStyle = "#8a896522";
   ctx.fillRect(tx * size, tz * size, size, size);
   const features = world.index.query([
     tx * size - 25,
@@ -82,14 +82,14 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
   const casing = (f) => {
     line(ctx, f.points);
     const sidewalk = !["no", "none", "separate"].includes(f.tags.sidewalk);
-    ctx.strokeStyle = "#3f423f";
+    ctx.strokeStyle = "#323343";
     ctx.lineWidth = f.width + (sidewalk ? 4.2 : 0.7);
     ctx.stroke();
     if (sidewalk) {
       ctx.strokeStyle = pattern(ctx, "paving");
       ctx.lineWidth = f.width + 3.6;
       ctx.stroke();
-      ctx.strokeStyle = "#c9c4b4";
+      ctx.strokeStyle = "#e1dcca";
       ctx.lineWidth = f.width + 0.5;
       ctx.stroke();
     }
@@ -102,6 +102,15 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     );
     ctx.lineWidth = f.width;
     ctx.stroke();
+    if (!foot(f) && f.width > 2) {
+      // Recessed gutter and soft tyre-worn road surface, not extra markings.
+      for (const side of [-1,1]) {
+        offsetLine(ctx,f.points,side*(f.width/2-0.22));
+        ctx.strokeStyle="#24253688"; ctx.lineWidth=0.32; ctx.stroke();
+        offsetLine(ctx,f.points,side*f.width*0.28);
+        ctx.strokeStyle="#8f91a322"; ctx.lineWidth=Math.min(1.1,f.width*0.14); ctx.stroke();
+      }
+    }
     if (f.tags.highway === "steps") {
       ctx.strokeStyle = "#625f56";
       ctx.setLineDash([0.11, 0.48]);
@@ -113,7 +122,7 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
   // going the same way (mapped `lanes`, `lanes:forward/backward`).
   const markings = (f) => {
     if (foot(f) || f.tags.lane_markings === "no") return;
-    ctx.strokeStyle = "#e8e4d0d0";
+    ctx.strokeStyle = "#f4f1e4";
     for (const m of laneLines(f)) {
       offsetLine(ctx, f.points, m.offset);
       ctx.lineWidth = m.width;

@@ -13,6 +13,8 @@ import { Traffic, Vehicle } from "./vehicles.js";
 import { Pedestrians } from "./peds.js";
 import { Railway, STATIONS } from "./trains.js";
 import { Player } from "./player.js";
+import { advanceClock, clockLabel, headingTowards } from "./daylight.js";
+import { surfaceHeight } from "../elevation.js";
 import { Police } from "./police.js";
 import { MapImage, drawMinimap, drawRoute } from "./hud.js";
 import { missionRoute, cameraHeight } from "./navigation.js";
@@ -114,7 +116,7 @@ function setupTouch() {
   }
 }
 
-const game = { events: new Events(), vehicles: [], cash: Number(localStorage.getItem("exeter-cash") || 0), paused: true };
+const game = { events: new Events(), vehicles: [], hour: 9, cash: Number(localStorage.getItem("exeter-cash") || 0), paused: true };
 window.exeterGame = game;
 // Test hook: drive frames manually when the page is in the background.
 game.frame = (ms = 16) => {
@@ -212,13 +214,19 @@ async function init() {
     car.place(p.x - p.dz * off, p.z + p.dx * off, Math.atan2(p.dx, -p.dz));
     car.driver = null;
     game.vehicles.push(car);
-    // Start on the pavement beside it, facing the college.
+    // Start on the pavement beside it, facing the waiting car.
     const dx = game.home[0] - car.x,
       dz = game.home[1] - car.z,
       l = Math.hypot(dx, dz) || 1;
     game.player.x = car.x + (dx / l) * 3;
     game.player.z = car.z + (dz / l) * 3;
+    game.player.y = surfaceHeight(world,game.player.x,game.player.z,car.y);
+    game.player.heading = headingTowards(game.player.x,game.player.z,car.x,car.z);
+    game.player.mesh.position.set(game.player.x,game.player.y,game.player.z);
+    game.player.mesh.rotation.y = -game.player.heading;
+    game.startPose = { x:game.player.x,z:game.player.z,heading:game.player.heading };
   }
+  game.view.setTime(game.hour,null);
   game.view.snap(game.player.position);
   setupEvents();
   setupTouch();
@@ -353,6 +361,7 @@ function loop(now, manual = false) {
   const lead = v ? [v.vx * 0.45, v.vz * 0.45] : [0, 0];
   const shake = game.effects.shake;
   game.effects.shake = Math.max(0, shake - dt * 2);
+  game.view.setTime(game.hour,v);
   game.view.render(
     [pos[0] + (Math.random() - 0.5) * shake * 2, pos[1], pos[2] + (Math.random() - 0.5) * shake * 2],
     dt,
@@ -375,6 +384,7 @@ function loop(now, manual = false) {
 }
 
 function step(dt) {
+  game.hour = advanceClock(game.hour,dt);
   const player = game.player;
   if (hit("KeyF", "Enter")) {
     if (player.vehicle) player.exit();
@@ -547,6 +557,7 @@ function updateHud() {
   $("#street").textContent = street;
   $("#area").textContent = area;
   $("#elevation").textContent = `${y.toFixed(0)} m above sea level`;
+  $("#clock").textContent = clockLabel(game.hour);
   $("#cash").textContent = `$${game.cash.toLocaleString()}`;
   $("#stars").textContent = "★".repeat(game.police.stars) + "☆".repeat(4 - game.police.stars);
   $("#health").style.width = `${player.health}%`;

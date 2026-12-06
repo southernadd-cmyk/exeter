@@ -18,10 +18,10 @@ function surface(kind) {
     ctx = c.getContext("2d"),
     r = random(hash(kind));
   const palettes = {
-    asphalt: ["#484a49", "#565752", "#3b403e", "#686963"],
-    grass: ["#65744b", "#788350", "#536844", "#8b925c"],
-    paving: ["#aaa496", "#b3ad9e", "#8d8d82", "#9f9c91"],
-    cobble: ["#99988a", "#aaa697", "#83877e", "#b6b1a0"],
+    asphalt: ["#46475f", "#55576e", "#37394e", "#66687e"],
+    grass: ["#647739", "#819247", "#465f2d", "#9ca45a"],
+    paving: ["#bdbb92", "#d1cba6", "#a6a584", "#c4c19b"],
+    cobble: ["#a5a18c", "#bdb8a1", "#898674", "#ccc5ad"],
     water: ["#345b60", "#3a6266", "#426e71", "#527c7a"],
     wood: ["#3b5139", "#43593a", "#516545", "#2d4432"],
     dirt: ["#807e6a", "#8c8973", "#727561", "#96917d"],
@@ -30,23 +30,27 @@ function surface(kind) {
   ctx.fillStyle = p[0];
   ctx.fillRect(0, 0, 64, 64);
   if (kind === "paving" || kind === "cobble") {
-    const h = kind === "cobble" ? 7 : 12,
-      w = kind === "cobble" ? 9 : 20;
-    ctx.fillStyle = "#757b70";
+    const h = kind === "cobble" ? 8 : 8,
+      w = kind === "cobble" ? 16 : 8;
+    ctx.fillStyle = "#777862";
     ctx.fillRect(0, 0, 64, 64);
     for (let y = -h; y < 64; y += h)
       for (let x = -w; x < 64; x += w) {
         ctx.fillStyle = p[Math.floor(r() * p.length)];
-        ctx.fillRect(
-          x + ((Math.round(y / h) % 2) * w) / 2 + 1,
-          y + 1,
-          w - 1,
-          h - 1,
-        );
+        const sx = x + (kind === "cobble" ? ((Math.round(y / h) % 2) * w) / 2 : 0);
+        ctx.fillRect(sx + 1, y + 1, w - 1, h - 1);
+        ctx.fillStyle = "#f4edbd66";
+        ctx.fillRect(sx + 1, y + 1, w - 2, 1);
+        ctx.fillRect(sx + 1, y + 1, 1, h - 2);
+        ctx.fillStyle = "#55543b66";
+        ctx.fillRect(sx + 1, y + h - 1, w - 1, 1);
+        ctx.fillRect(sx + w - 1, y + 1, 1, h - 1);
+        ctx.fillStyle = "#625f4826";
+        ctx.fillRect(sx + 2 + Math.floor(r()*(w-3)), y + 2, 1, 2);
       }
   }
   for (let i = 0; i < 850; i++) {
-    ctx.globalAlpha = kind === "water" ? 0.2 : 0.35;
+    ctx.globalAlpha = kind === "water" ? 0.2 : kind === "paving" || kind === "cobble" ? 0.13 : 0.35;
     ctx.fillStyle = p[Math.floor(r() * p.length)];
     ctx.fillRect(
       Math.floor(r() * 64),
@@ -158,16 +162,16 @@ export function facadeTextures(kind) {
     ctx = c.getContext("2d"),
     light = glow.getContext("2d"),
     r = random(hash(kind));
-  const base = { brick: "#a16f59", stone: "#b5ad97", pale: "#c7c6b3" }[kind];
+  const base = { brick: "#9d6040", stone: "#b8ab89", pale: "#d0cbb0" }[kind];
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, 256, 256);
   light.fillStyle = "#000";
   light.fillRect(0, 0, 256, 256);
-  const course = kind === "brick" ? 2 : kind === "stone" ? 7 : 16,
-    width = kind === "brick" ? 6 : kind === "stone" ? 18 : 64;
+  const course = kind === "brick" ? 4 : kind === "stone" ? 8 : 16,
+    width = kind === "brick" ? 12 : kind === "stone" ? 24 : 64;
   for (let y = 0; y < 256; y += course)
     for (let x = -width; x < 256; x += width) {
-      ctx.fillStyle = r() > 0.5 ? "#16252818" : "#fff4d315";
+      ctx.fillStyle = r() > 0.5 ? "#44271842" : "#ffda9540";
       ctx.fillRect(
         x + (((y / course) % 2) * width) / 2,
         y,
@@ -175,6 +179,12 @@ export function facadeTextures(kind) {
         course - 1,
       );
     }
+  // Pronounced stone string courses, lintels and sash frames read at game scale.
+  for (let y = 0; y < 256; y += 85) {
+    ctx.fillStyle = "#493c2b88"; ctx.fillRect(0,y+5,256,3);
+    ctx.fillStyle = "#dec79a"; ctx.fillRect(0,y+2,256,3);
+    ctx.fillStyle = "#f2dcb144"; ctx.fillRect(0,y+1,256,1);
+  }
   for (let row = 0; row < 3; row++)
     for (let column = 0; column < 3; column++) {
       const x = 28 + column * 85,
@@ -184,14 +194,16 @@ export function facadeTextures(kind) {
       ctx.fillRect(x - 3, y - 3, 31, 43);
       ctx.fillStyle = kind === "pale" ? "#d9d6bd" : "#bdbaa6";
       ctx.fillRect(x - 2, y - 2, 29, 41);
-      ctx.fillStyle = ["#52636a", "#637577", "#49595e"][Math.floor(r() * 3)];
+      ctx.fillStyle = ["#304e69", "#45647c", "#273a50"][Math.floor(r() * 3)];
       ctx.fillRect(x, y, 25, 37);
-      ctx.fillStyle = "#afc2bd55";
+      ctx.fillStyle = "#a9d5ee88";
       ctx.fillRect(x + 2, y + 2, 9, 15);
       ctx.fillStyle = "#c9c5ac";
       ctx.fillRect(x + 11, y, 2, 37);
       ctx.fillRect(x, y + 17, 25, 2);
-      ctx.fillRect(x - 3, y + 39, 31, 2);
+      ctx.fillRect(x - 4, y + 39, 33, 3);
+      ctx.fillStyle = "#46372999"; ctx.fillRect(x-4,y+42,33,2);
+      ctx.fillStyle = kind === "brick" ? "#d6ba89" : "#e1d1a9"; ctx.fillRect(x-4,y-5,33,3);
       if (lit) {
         light.fillStyle = ["#ffe2a4", "#d7ba86", "#c6d7cf"][
           Math.floor(r() * 3)
@@ -226,12 +238,12 @@ export function canopyGeometry(variant = 0) {
     const g =
       variant === 3
         ? new THREE.ConeGeometry(1, 1.8, 7).toNonIndexed()
-        : new THREE.IcosahedronGeometry(1, variant === 2 ? 1 : 0);
+        : new THREE.IcosahedronGeometry(1, 1);
     g.scale(size, size * 0.8, size);
     g.rotateY(r() * 6.28);
     g.translate(x, y, z);
     const colors = new Float32Array(g.attributes.position.count * 3),
-      palette = ["#4e704b", "#658051", "#3e6148", "#7c8f55"];
+      palette = ["#385e21", "#658b2b", "#497629", "#9eaf3e"];
     for (let i = 0; i < g.attributes.position.count; i += 3) {
       const color = new THREE.Color(palette[Math.floor(r() * palette.length)]);
       for (let j = 0; j < 3; j++) color.toArray(colors, (i + j) * 3);
