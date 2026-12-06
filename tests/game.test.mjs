@@ -890,11 +890,13 @@ test("Guildhall parking rows fit the actual building footprint and retain their 
       for(const u of [.15,.5,.8]){
         const p=f.inner[0].map((v,j)=>v+(f.inner[1][j]-v)*t+(f.outer[0][j]-v)*u);
         assert.ok(Math.abs(surfaceHeight(world,...p,y)-y)<.01,"bay floor height");
+        const resolved=pushOut(world,p[0],p[1],.34,{y});
+        assert.ok(Math.hypot(resolved.x-p[0],resolved.z-p[1])<.05,`level ${f.level}, bay ${i+1}, depth ${u}: ${resolved.hit?.osmId||resolved.hit?.kind||resolved.hit||"clear"}`);
       }
     }
     const x=(f.points[0][0]+f.points[1][0])/2,z=(f.points[0][1]+f.points[1][1])/2;
     const p=pushOut(world,x,z,.34,{y});
-    assert.ok(Math.hypot(p.x-x,p.z-z)<.05,"bay centre should not be blocked");
+    assert.ok(Math.hypot(p.x-x,p.z-z)<.05,`level ${f.level} bay centre should not be blocked: ${p.hit?.osmId||p.hit?.kind||p.hit||"clear"}`);
   }
 });
 test("Guildhall mapped access routes hold the selected floor throughout each segment",()=>{
