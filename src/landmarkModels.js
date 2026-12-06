@@ -102,7 +102,13 @@ export function namedLandmarkGeometries(f,world){
  for(const p of b.parts){
    if(p.material==="chimney"||p.material==="equipment"||p.material.startsWith("arch-")){p.geometry.dispose();continue;}
    if(p.material.startsWith("wall-"))p.material="lm-wall-"+key;
-   else if(model.retailComplex&&style.shape==="flat"&&/^(flat|slate|red|lead)\d$/.test(p.material))p.material="lm-roof-"+key;
+   else if(model.retailComplex&&style.shape==="flat"&&/^(flat|slate|red|lead)\d$/.test(p.material)){
+     p.material="lm-roof-"+key;
+     // Parking texture repeats on a ten-metre module: each bay is about 2.5m wide.
+     if(key==="guildParking"){
+       const uv=p.geometry.getAttribute("uv");for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*.4,uv.getY(i)*.4);
+     }
+   }
    parts.push(p);
  }
  const es=edges(f),front=landmarkFront(f,model),h=profile.base;
