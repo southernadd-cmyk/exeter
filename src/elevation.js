@@ -2,6 +2,7 @@ import { hash, lineDistanceSq, segmentDistanceSq, SpatialIndex, pointInPolygon, 
 import { fillGaps, isWall } from "./walls.js";
 import { platformAt } from "./platforms.js";
 import { attachRailClearance } from "./railClearance.js";
+import { correctRailDecks, auditRailDeck } from "./railDecks.js";
 
 // Fallback when a building was not measurable in the LIDAR survey.
 export function estimatedHeight(feature) {
@@ -117,7 +118,13 @@ export function applyElevation(world, terrain, elevation) {
   carvePortalThroats(world.railPortals,terrain);
   attachRailClearance(world);
   const roads = world.features.filter((f) => f.kind === "road" && f.heights);
+  world.railDeckAudit = correctRailDecks(roads, rails, roadDeckHalfWidth, roadDeckEdge);
   gradeRoadApproaches(roads, terrain);
+  // Recheck after shared approach nodes have been reconciled.
+  for(const report of world.railDeckAudit){
+    const road=roads.find(f=>f.osmId===report.road);
+    report.after=auditRailDeck(road,rails,roadDeckHalfWidth,roadDeckEdge).minClearance;
+  }
   gradeGuildhallRamp(roads, terrain, decks);
   world.carParkRoads = gradeGuildhallAccess(roads, terrain);
   const parkingBuilding=world.features.find(f=>f.osmId==="way/522644781");

@@ -10,6 +10,7 @@ import { Terrain } from "../src/terrain.js";
 import { clearanceContains, subtractRailClearance, railSupportConflict } from "../src/railClearance.js";
 import { NEW_NORTH_BRIDGE, masonryCell, newNorthMasonry, railCuttingPanels } from "../src/railMasonry.js";
 import { roadDeckEdge, roadDeckHalfWidth } from "../src/elevation.js";
+import { auditRailDeck, correctRailDecks } from "../src/railDecks.js";
 import { applyElevation, surfaceHeight, isBridge, carvePortalThroats } from "../src/elevation.js";
 import { Network, canDrive, canWalk } from "../src/game/network.js";
 import { project, pointInPolygon } from "../src/geo.js";
@@ -1024,4 +1025,35 @@ test("RL04: New North Road masonry follows the actual curved deck and leaves tra
     assert.ok(p.top0>p.bottom0&&p.top1>p.bottom1);
     assert.ok(!railSupportConflict(world,(p.p[0]+p.q[0])/2,(p.p[1]+p.q[1])/2,Math.min(p.bottom0,p.bottom1),Math.max(p.top0,p.top1),(Math.hypot(p.q[0]-p.p[0],p.q[1]-p.p[1])/2+.32)/Math.SQRT2));
   }
+});
+
+
+test("RL05: deck correction covers the full skew crossing and preserves plan alignment",()=>{
+  const road={osmId:"bridge",kind:"road",tags:{bridge:"yes"},width:6,points:[[-15,0],[0,0],[15,0]],heights:[5,5,5]};
+  const rail={osmId:"rail",kind:"rail",tags:{},points:[[-8,-15],[8,15]],heights:[1,2]};
+  const tunnel={...rail,osmId:"buried",tags:{tunnel:"yes"},heights:[50,50]};
+  const ordinary={...road,osmId:"level",tags:{},heights:[0,0,0]};
+  const points=JSON.stringify(road.points);
+  const result=correctRailDecks([road,ordinary],[rail,tunnel],roadDeckHalfWidth,roadDeckEdge);
+  assert.equal(result.length,1);
+  assert.deepEqual(result[0].rails,["rail"]);
+  assert.ok(result[0].minClearance<4.8&&result[0].after>=4.95-1e-6);
+  assert.ok(result[0].maxLift>0);
+  assert.equal(JSON.stringify(road.points),points);
+  assert.deepEqual(ordinary.heights,[0,0,0]);
+  assert.deepEqual(rail.heights,[1,2]);
+  assert.equal(auditRailDeck(road,[tunnel],roadDeckHalfWidth,roadDeckEdge),null);
+});
+test("RL05: mapped road and footbridges maintain train clearance after approach grading",()=>{
+  const reports=world.railDeckAudit;
+  assert.ok(reports.length>=9);
+  for(const report of reports){
+    assert.ok(report.after>=4.95-1e-6,report.road+" clearance "+report.after);
+    assert.ok(report.after+1e-6>=report.minClearance);
+  }
+  for(const id of ["way/26626694","way/29203797","way/32485833","way/40734532","way/50759509"]){
+    assert.ok(reports.some(r=>r.road===id),id);
+  }
+  const footbridge=reports.find(r=>r.road==="way/32485833");
+  assert.ok(footbridge.maxLift>0,"low footbridge receives a correction");
 });
