@@ -622,7 +622,7 @@ function updateHud() {
   $("#weaponHud").textContent=player.melee.weapon.name.toUpperCase();
   $("#attackTouch").textContent=v?"BRAKE":"ATTACK";
   $("#weaponTouch").hidden=!!v;
-  $("#speed").textContent = v ? `${Math.round(Math.abs(v.speed) * 2.237)}` : "—";
+  $("#speed").textContent = v ? `${Math.round(Math.hypot(v.vx,v.vz) * 2.237)}` : "—";
   $("#vehicleHealth").style.width = v ? `${Math.max(0, (v.health / v.maxHealth) * 100)}%` : "0%";
   $("#speedo").classList.toggle("on-foot", !v);
   const m = game.missions;

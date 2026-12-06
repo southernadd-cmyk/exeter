@@ -41,7 +41,7 @@ export class Vehicle {
     this.pitch = 0;
     this.radius = this.spec.width / 2;
     this.interaction = false;
-    this.yaw=0;this.slip=0;
+    this.yaw=0;this.slip=0;this.drifting=false;
   }
   get forward() {
     return [Math.sin(this.heading), -Math.cos(this.heading)];
@@ -72,7 +72,7 @@ export class Vehicle {
     const rear=surfaceHeight(world,this.x-fx*1.5,this.z-fz*1.5,this.y);
     driveMotion(this,input,dt,(front-rear)/3);
     this.integrate(dt);
-    if(this.driver==="player"&&!this.sinking&&!this.wrecked&&Math.abs(this.speed)>3&&(this.slip>1.8||input.handbrake&&Math.abs(this.speed)>6)){
+    if(this.driver==="player"&&!this.sinking&&!this.wrecked&&Math.hypot(this.vx,this.vz)>3&&(this.drifting||this.slip>2.4||input.handbrake&&Math.abs(this.speed)>6)){
       this.game.effects?.skid(this);
     }else this.skidPrevious=null;
   }

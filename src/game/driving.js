@@ -3,41 +3,70 @@
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const approach=(x,t,step)=>x+Math.sign(t-x)*Math.min(Math.abs(t-x),step);
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+// Arcade calibration is deliberately separate from mapped road limits and
+// physical dimensions. Vehicles retain their own weight and collision shape.
+const PROFILES={
+  compact:{top:32,accel:1.65,turn:3.2,grip:13,brake:21,drift:.95,handBrake:10,reverse:7.5,coast:2.8},
+  saloon:{top:36,accel:1.55,turn:2.8,grip:11,brake:19,drift:.8,handBrake:9,reverse:8,coast:2.6},
+  utility:{top:31,accel:1.35,turn:2.35,grip:10,brake:17,drift:1.25,handBrake:8,reverse:7,coast:2.4},
+  sports:{top:45,accel:1.55,turn:3.05,grip:14,brake:24,drift:.65,handBrake:11,reverse:9,coast:2.5},
+  police:{top:42,accel:1.55,turn:2.95,grip:13,brake:23,drift:.85,handBrake:10,reverse:8,coast:2.6},
+  heavy:{top:23,accel:1.45,turn:1.35,grip:9,brake:13,drift:2.4,handBrake:7,reverse:5.5,coast:2.1}
+};
 export function handling(spec,type){
-  const heavy=spec.mass>=3,sport=type==="sports"||type==="police";
-  return {grip:heavy?5.5:sport?10:8,turn:heavy?1.15:sport?2.7:2.25,
-    brake:heavy?9:sport?18:14,handGrip:heavy?1.8:.65,handBrake:heavy?4:5.5,
+  const kind=type==="sports"||type==="police"?type:spec.mass>=3?"heavy":
+    ["supermini","hatch"].includes(type)?"compact":
+    ["crossover","suv","mpv","taximpv","pickup","smallvan","van"].includes(type)?"utility":"saloon";
+  const h=PROFILES[kind];
+  return {...h,kind,top:Math.min(h.top,spec.speed??h.top),
     inertia:spec.mass*(spec.length**2+spec.width**2)/12};
 }
 export function driveMotion(v,input,dt,slope=0){
-  const h=handling(v.spec,v.type),speedLimit=v.spec.speed*(v.health<30?.6:1);
+  const h=handling(v.spec,v.type);
+  const condition=clamp(v.health/(v.maxHealth??v.spec.health??100),0,1);
+  const power=condition<.3?.58+.42*condition/.3:1;
+  const speedLimit=h.top*power;
   let fx=Math.sin(v.heading),fz=-Math.cos(v.heading),rx=-fz,rz=fx;
   let forward=v.vx*fx+v.vz*fz,lateral=v.vx*rx+v.vz*rz;
-  const throttle=clamp(input.throttle||0,-1,1),steer=clamp(input.steer||0,-1,1);
-  if(throttle>0){
-    if(forward<0)forward=approach(forward,0,h.brake*throttle*dt);
-    else forward+=v.spec.accel*Math.max(0,1-forward/speedLimit)*throttle*dt;
+  const throttle=clamp(input.throttle||0,-1,1),steer=clamp(input.steer||0,-1,1),hand=!!input.handbrake;
+  // Opposite pedal brakes first; reverse has its own much lower speed cap.
+  // Handbrake cuts engine thrust and never creates reverse motion.
+  const accel=(v.spec.accel??7)*h.accel*power;
+  if(hand)forward=approach(forward,0,h.handBrake*dt);
+  else if(throttle>0){
+    if(forward<-.05)forward=approach(forward,0,h.brake*throttle*dt);
+    else if(forward<speedLimit)forward=Math.min(speedLimit,forward+accel*Math.max(.12,1-(Math.max(0,forward)/speedLimit)**2)*throttle*dt);
   }else if(throttle<0){
-    if(forward>0)forward=approach(forward,0,h.brake*-throttle*dt);
-    else forward=Math.max(-9,forward+v.spec.accel*.6*throttle*dt);
-  }else forward=approach(forward,0,(.65+Math.abs(forward)*.13)*dt);
-  forward-=9.81*clamp(slope,-.3,.3)*.8*dt;
-  if(input.handbrake)forward=approach(forward,0,h.handBrake*dt);
-  // Turning changes orientation, not the direction of travel. Tyres then
-  // gradually pull the existing world-space momentum towards the new heading.
-  const turn=h.turn*clamp(Math.abs(forward)/4,0,1)*(1-clamp(Math.abs(forward)/75,0,.65));
-  const desired=steer*turn*Math.sign(forward)*(input.handbrake?1.32:1);
-  const response=input.handbrake?5:8;
-  v.yaw=(v.yaw||0)+(desired-(v.yaw||0))*(1-Math.exp(-response*dt));
+    if(forward>.05)forward=approach(forward,0,h.brake*-throttle*dt);
+    else forward=Math.max(-h.reverse,forward+accel*.65*throttle*dt);
+  }else forward=approach(forward,0,(h.coast+Math.abs(forward)*.09)*dt);
+  // Real terrain remains, but steep slopes cannot overpower a stopped car
+  // with the brakes held or make a damaged car accelerate indefinitely.
+  if(!hand)forward-=9.81*clamp(slope,-.3,.3)*.65*dt;
+  if(forward>speedLimit)forward=approach(forward,speedLimit,dt*6);
+  if(forward<-h.reverse)forward=approach(forward,-h.reverse,dt*6);
+  // Responsive manoeuvring at junction speeds; steering progressively
+  // softens at high speed. A stationary vehicle cannot pivot on the spot.
+  const pace=Math.abs(forward);
+  const turn=h.turn*clamp(pace/2.8,0,1)/(1+(pace/23)**1.65);
+  const targetYaw=steer*turn*Math.sign(forward)*(hand?1.65:1);
+  const response=hand?12:Math.abs(steer)>.01?17:13;
+  v.yaw=(v.yaw||0)+(targetYaw-(v.yaw||0))*(1-Math.exp(-response*dt));
   v.vx=fx*forward+rx*lateral;v.vz=fz*forward+rz*lateral;
   v.heading=wrap(v.heading+v.yaw*dt);
   fx=Math.sin(v.heading);fz=-Math.cos(v.heading);rx=-fz;rz=fx;
   forward=v.vx*fx+v.vz*fz;lateral=v.vx*rx+v.vz*rz;
-  const grip=input.handbrake?h.handGrip:h.grip/(1+Math.abs(forward)/36);
+  // Retain world momentum through a drift, then restore traction rapidly
+  // after release so the slide is recoverable rather than perpetual.
+  const grip=hand?h.drift:h.grip/(1+Math.abs(forward)/50);
   lateral*=Math.exp(-grip*dt);
   v.vx=fx*forward+rx*lateral;v.vz=fz*forward+rz*lateral;
   v.slip=Math.abs(lateral);v.speed=forward;
-  if(Math.hypot(v.vx,v.vz)<.035&&Math.abs(throttle)<.01&&Math.abs(slope)<.01){v.vx=v.vz=v.speed=v.slip=0;}
+  v.drifting=hand&&v.slip>1.6&&Math.hypot(v.vx,v.vz)>4;
+  if(Math.hypot(v.vx,v.vz)<.08&&(hand||Math.abs(throttle)<.01&&Math.abs(slope)<.025)){
+    v.vx=v.vz=v.speed=v.slip=0;v.drifting=false;
+    if(Math.abs(v.yaw)<.05)v.yaw=0;
+  }
 }
 function axes(v){const c=Math.cos(v.heading),s=Math.sin(v.heading);return [[c,s],[-s,c]];}
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
