@@ -4,7 +4,7 @@ import { VEHICLE_TYPES, vehicleMesh, paintFor, pickWeighted } from "./models.js"
 import { pushOut, inWater } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 
-const G = 9.81;
+import { driveMotion, wallImpulse, refreshSpeed } from "./driving.js";
 // Bus route directions (indices into busRoutes) that run along this edge its way.
 const busRels = (edge) =>
   (edge.tags.bus_rels || "")
@@ -40,6 +40,7 @@ export class Vehicle {
     this.pitch = 0;
     this.radius = this.spec.width / 2;
     this.interaction = false;
+    this.yaw=0;this.slip=0;
   }
   get forward() {
     return [Math.sin(this.heading), -Math.cos(this.heading)];
@@ -62,38 +63,17 @@ export class Vehicle {
     this.y = surfaceHeight(this.game.world, x, z);
     this.sync(0);
   }
-  // Player physics: arcade grip, gravity on hills, collisions that bounce.
-  drive(input, dt) {
-    const world = this.game.world,
-      spec = this.spec;
-    let [fx, fz] = this.forward;
-    const rx = -fz,
-      rz = fx;
-    let vf = this.vx * fx + this.vz * fz,
-      vr = this.vx * rx + this.vz * rz;
-    const top = spec.speed * (this.health < 30 ? 0.6 : 1);
-    if (this.wrecked || this.sinking) input = { throttle: 0, steer: 0, handbrake: true };
-    if (input.throttle > 0) {
-      if (vf < -0.5) vf += 16 * dt;
-      else vf += spec.accel * (1 - Math.max(0, vf) / top) * dt * input.throttle;
-    } else if (input.throttle < 0) {
-      if (vf > 0.5) vf -= 18 * dt;
-      else vf = Math.max(-9, vf - spec.accel * 0.6 * dt);
-    } else vf -= Math.sign(vf) * Math.min(Math.abs(vf), (0.6 + Math.abs(vf) * 0.12) * dt);
-    if (input.handbrake) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 6 * dt);
-    // Exeter is hilly: gravity along the slope.
-    const slope = world.terrain.slope(this.x, this.z, fx, fz);
-    vf -= G * Math.max(-0.3, Math.min(0.3, slope)) * dt * 0.8;
-    const grip = input.handbrake ? 1.2 : 9;
-    vr *= Math.exp(-grip * dt);
-    const steerRate = 2.4 * Math.min(1, Math.abs(vf) / 5) * (1 - Math.min(0.55, Math.abs(vf) / 90));
-    this.heading = wrap(this.heading + input.steer * steerRate * Math.sign(vf || 1) * dt);
-    [fx, fz] = this.forward;
-    const nrx = -fz,
-      nrz = fx;
-    this.vx = fx * vf + nrx * vr;
-    this.vz = fz * vf + nrz * vr;
+  // Momentum and heading evolve independently, with tyre slip and yaw.
+  drive(input,dt){
+    if(this.wrecked||this.sinking)input={throttle:0,steer:0,handbrake:true};
+    const [fx,fz]=this.forward,world=this.game.world;
+    const front=surfaceHeight(world,this.x+fx*1.5,this.z+fz*1.5,this.y);
+    const rear=surfaceHeight(world,this.x-fx*1.5,this.z-fz*1.5,this.y);
+    driveMotion(this,input,dt,(front-rear)/3);
     this.integrate(dt);
+    if(this.driver==="player"&&!this.sinking&&!this.wrecked&&Math.abs(this.speed)>3&&(this.slip>1.8||input.handbrake&&Math.abs(this.speed)>6)){
+      this.game.effects?.skid(this);
+    }else this.skidPrevious=null;
   }
   integrate(dt) {
     const world = this.game.world;
@@ -102,29 +82,18 @@ export class Vehicle {
     for (let s = 0; s < steps; s++) {
       this.x += (this.vx * dt) / steps;
       this.z += (this.vz * dt) / steps;
-      let px = 0,
-        pz = 0;
-      for (const [cx, cz] of this.circles()) {
-        const r = pushOut(world, cx, cz, this.radius, { y: this.y });
-        if (r.hit) {
-          px += r.px;
-          pz += r.pz;
+      // Resolve the deepest contact first, then recompute the vehicle
+      // footprint. Do not sum multiple overlapping wheel circles.
+      for(let pass=0;pass<3;pass++){
+        let hit=null;
+        for(const [cx,cz] of this.circles()){
+          const r=pushOut(world,cx,cz,this.radius,{y:this.y}),depth=Math.hypot(r.px,r.pz);
+          if(r.hit&&depth>1e-5&&(!hit||depth>hit.depth))hit={r,depth,cx,cz};
         }
-      }
-      if (px || pz) {
-        this.x += px;
-        this.z += pz;
-        const l = Math.hypot(px, pz),
-          nx = px / l,
-          nz = pz / l,
-          vn = this.vx * nx + this.vz * nz;
-        if (vn < 0) {
-          impact = Math.max(impact, -vn);
-          this.vx -= nx * vn * 1.35;
-          this.vz -= nz * vn * 1.35;
-          this.vx *= 0.8;
-          this.vz *= 0.8;
-        }
+        if(!hit)break;
+        const {r,depth,cx,cz}=hit,nx=r.px/depth,nz=r.pz/depth;
+        impact=Math.max(impact,wallImpulse(this,nx,nz,cx-nx*this.radius,cz-nz*this.radius));
+        this.x+=r.px;this.z+=r.pz;
       }
       if (!this.sinking) this.y = surfaceHeight(world, this.x, this.z, this.y);
     }
@@ -143,8 +112,7 @@ export class Vehicle {
       this.vz *= Math.exp(-2 * dt);
       this.y = ground - Math.min(3.5, this.sinking * 0.9);
     } else this.y = ground;
-    const [fx, fz] = this.forward;
-    this.speed = this.vx * fx + this.vz * fz;
+    refreshSpeed(this);
     this.sync(dt);
   }
   damage(amount) {
@@ -328,8 +296,13 @@ export class Traffic {
   drive(car, dt) {
     const ai = car.ai;
     if (car.stunned > 0) {
-      car.stunned -= dt;
-      car.speed = 0;
+      car.stunned-=dt;
+      car.drive({throttle:0,steer:0,handbrake:true},dt);
+      if(car.stunned<=0){
+        const hit=this.net.closest(car.x,car.z,35,e=>!e.busOnly||car.type==="bus"||car.type==="decker");
+        if(hit){ai.edge=hit.edge;ai.s=hit.s;ai.next=null;ai.after=null;ai.lane=Math.min(ai.lane||0,edgeLanes(ai.edge).n-1);ai.off=laneOffset(ai.edge,ai.lane);}
+        car.vx=car.vz=car.yaw=car.speed=0;
+      }
       return;
     }
     if (!ai.next) ai.next = this.nextEdge(car, ai.edge);
@@ -449,8 +422,8 @@ export class Traffic {
     car.x += (p.x - car.x) * Math.min(1, dt * 10);
     car.z += (p.z - car.z) * Math.min(1, dt * 10);
     car.y = p.y;
-    car.vx = fx * car.speed;
-    car.vz = fz * car.speed;
+    const [newFx,newFz]=car.forward;
+    car.vx=newFx*car.speed;car.vz=newFz*car.speed;car.yaw=0;
     car.sync(dt);
   }
 }
