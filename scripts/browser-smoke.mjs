@@ -64,6 +64,27 @@ try{
   });
   assert.equal(map.opened,true);assert.ok(map.zoom>1);assert.equal(map.paused,false);
   console.log("PASS map open, zoom and resume");
+  const graphics=await run(()=>{
+    const g=window.exeterGame, pause=document.querySelector("#pause"), q=document.querySelector("#graphicsQuality");
+    dispatchEvent(new KeyboardEvent("keydown",{code:"Escape",bubbles:true}));dispatchEvent(new KeyboardEvent("keyup",{code:"Escape",bubbles:true}));
+    g.frame(17);
+    const opened=g.paused&&!pause.hidden;
+    q.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"touch"}));
+    g.frame(17);
+    const stillPaused=g.paused&&!pause.hidden;
+    q.value="low";q.dispatchEvent(new Event("change",{bubbles:true}));g.frame(17);
+    const low={name:g.view.quality.name,shadows:g.view.renderer.shadowMap.enabled,width:document.querySelector("#city").width,stored:localStorage.getItem("exeter-quality"),paused:g.paused};
+    q.value="high";q.dispatchEvent(new Event("change",{bubbles:true}));g.frame(17);
+    const high={name:g.view.quality.name,shadows:g.view.renderer.shadowMap.enabled,width:document.querySelector("#city").width,stored:localStorage.getItem("exeter-quality"),paused:g.paused};
+    q.value="auto";q.dispatchEvent(new Event("change",{bubbles:true}));
+    document.querySelector("#resumeButton").click();
+    return {opened,stillPaused,low,high,resumed:!g.paused&&pause.hidden};
+  });
+  assert.equal(graphics.opened,true);assert.equal(graphics.stillPaused,true);
+  assert.equal(graphics.low.name,"Low");assert.equal(graphics.low.shadows,false);assert.equal(graphics.low.stored,"low");assert.equal(graphics.low.paused,true);
+  assert.equal(graphics.high.name,"High");assert.equal(graphics.high.shadows,true);assert.equal(graphics.high.stored,"high");assert.equal(graphics.high.paused,true);
+  assert.ok(graphics.high.width>graphics.low.width);assert.equal(graphics.resumed,true);
+  console.log("PASS pause graphics selector and resume",graphics);
   const access=await run(()=>{
     const g=window.exeterGame,p=g.player,car=g.vehicles.find(v=>!v.driver&&!v.wrecked);
     if(!car)return {error:"No starting car"};
