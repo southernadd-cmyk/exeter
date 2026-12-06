@@ -122,15 +122,17 @@ export function pushOut(world, x, z, r, { water = false, y = null } = {}) {
     const dx=f.b[0]-f.a[0],dz=f.b[1]-f.a[1],l2=dx*dx+dz*dz;
     if(!l2)continue;
     const raw=((x-f.a[0])*dx+(z-f.a[1])*dz)/l2;
-    if(raw<0||raw>1)continue;
-    const level=f.ha+(f.hb-f.ha)*raw;
+    const t=Math.max(0,Math.min(1,raw));
+    const level=f.ha+(f.hb-f.ha)*t;
     if(Math.abs(y-level)>1.25)continue;
-    const qx=f.a[0]+dx*raw,qz=f.a[1]+dz*raw;
+    const qx=f.a[0]+dx*t,qz=f.a[1]+dz*t;
     const l=Math.sqrt(l2);
     let nx=-dz/l,nz=dx/l;
     if((f.center[0]-qx)*nx+(f.center[1]-qz)*nz<0){nx=-nx;nz=-nz;}
     const d=(x-qx)*nx+(z-qz)*nz,rr=r+.22;
-    if(Math.abs(d)>=rr)continue;
+    // Include the round endpoint caps, eliminating gaps at adjoining
+    // wall segments without extending an infinite wall past bridge ends.
+    if(Math.hypot(x-qx,z-qz)>=rr)continue;
     const depth=rr-d;
     x+=nx*depth;z+=nz*depth;px+=nx*depth;pz+=nz*depth;hit=f;
   }
