@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { personSprite, CONTACT_LOOKS } from "./pedSprites.js";
 import { surfaceHeight } from "../elevation.js";
 import { missionRoute } from "./navigation.js";
+import { MISSION_SCRIPTS, stagesFor } from "./missionStages.js";
 
 // Entirely fictional characters; area names are meeting locations, not
 // allegations about actual businesses, residents or organisations.
@@ -55,25 +56,58 @@ export function nearContact(contacts,player,radius=4.5) {
   return contacts.filter(c=>Math.abs(c.y-y)<2 && Math.hypot(c.point[0]-x,c.point[1]-z)<=radius)
     .sort((a,b)=>Math.hypot(a.point[0]-x,a.point[1]-z)-Math.hypot(b.point[0]-x,b.point[1]-z))[0]||null;
 }
-export function findJob(game,contact,random=Math.random) {
-  const [x,z]=contact.point;
-  const candidates=game.world.locations.filter(l=>{
+// Find each leg independently on the appropriate mapped network. No
+// unreachable fallback: the entire script must have valid destinations.
+function legTo(game,origin,vehicle,random,used,returnTo=null){
+  const [x,z]=origin.target;
+  const net=vehicle?game.drive:game.walk;
+  const candidates=returnTo?[returnTo]:game.world.locations.filter(l=>{
     const d=Math.hypot(l.point[0]-x,l.point[1]-z);
-    return l.name && d>300 && d<1600;
+    return l.name&&!used.has(l.name)&&d>220&&d<1350;
   });
-  // Bounded search for an actual reachable destination.
-  for(let i=0;i<Math.min(36,candidates.length);i++){
+  for(let i=0;i<Math.min(28,candidates.length);i++){
     const j=i+Math.floor(random()*(candidates.length-i));
     [candidates[i],candidates[j]]=[candidates[j],candidates[i]];
-    const place=candidates[i],net=contact.vehicle?game.drive:game.walk;
+    const place=candidates[i];
     const hit=net.closest(...place.point,45,e=>!e.busOnly);
-    if(!hit) continue;
-    const p=net.at(hit.edge,hit.s),target=[p.x,p.z];
-    const route=missionRoute(net,[x,contact.y,z],target,{targetY:p.y});
-    if(route.length<2) continue;
+    if(!hit)continue;
+    const p=net.at(hit.edge,hit.s);
+    let target=[p.x,p.z],y=p.y;
+    if(returnTo){target=place.point;y=place.y;}
+    else if(!vehicle){
+      // Pedestrian handovers are on a clear pavement, not in the carriageway.
+      const foot=/^(footway|path|pedestrian|steps|cycleway)$/.test(hit.edge.tags.highway);
+      const off=foot?0:hit.edge.width/2+1.4;
+      const options=[1,-1].map(side=>[p.x+p.dz*off*side,p.z-p.dx*off*side]);
+      target=options.find(q=>!game.world.blocked(...q,.5));
+      if(!target)continue;
+      y=surfaceHeight(game.world,...target,p.y);
+    }
+    const route=missionRoute(net,[x,origin.y,z],target,{targetY:y});
+    if(route.length<2)continue;
     let distance=0;
     for(let k=1;k<route.length;k++)distance+=Math.hypot(route[k][0]-route[k-1][0],route[k][1]-route[k-1][1]);
-    return {contact,place,target,y:p.y,time:Math.ceil(distance/(contact.vehicle?6:4)+45),reward:Math.round((distance/2+100)/10)*10};
+    if(distance<100)continue;
+    return {place,target,y,distance};
   }
   return null;
+}
+export function findJob(game,contact,random=Math.random){
+  const script=MISSION_SCRIPTS[contact.id];
+  if(!script)return null;
+  const used=new Set([contact.name]),legs=[];
+  let origin={target:contact.point,y:contact.y};
+  const count=contact.id==="ron"?3:2;
+  for(let i=0;i<count;i++){
+    const returning=contact.id==="dot"&&i===1;
+    const leg=legTo(game,origin,contact.vehicle,random,used,returning?{name:contact.name,point:contact.point,y:contact.y}:null);
+    if(!leg)return null;
+    legs.push(leg);used.add(leg.place.name);origin=leg;
+  }
+  const distance=legs.reduce((sum,l)=>sum+l.distance,0);
+  const stages=stagesFor(script,legs);
+  const time=Math.ceil(distance/(contact.vehicle?5:3.2)+count*45+(contact.id==="len"?90:0));
+  const reward=Math.round((distance*.5+count*150+(contact.id==="len"?300:0))/10)*10;
+  const line=script.line.replace("{first}",legs[0].place.name).replace("{middle}",legs[1].place.name).replace("{last}",legs.at(-1).place.name);
+  return {contact,title:script.title,line,stages,time,reward};
 }

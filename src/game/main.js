@@ -314,9 +314,9 @@ function refreshMapContacts(){
   for(const c of m.contacts){
     const b=document.createElement("button"),img=document.createElement("img"),label=document.createElement("span"),area=document.createElement("small");
     img.src=portrait(c);img.alt="";label.textContent=c.name;area.textContent=c.meet;label.append(area);b.append(img,label);
-    b.disabled=Boolean(m.target);b.setAttribute("aria-pressed",String(m.selected===c));b.addEventListener("click",()=>selectContact(c));box.append(b);
+    b.disabled=m.active;b.setAttribute("aria-pressed",String(m.selected===c));b.addEventListener("click",()=>selectContact(c));box.append(b);
   }
-  $("#mapSelection").textContent=m.target?"Job active: follow the yellow route.":m.selected?"Route to "+m.selected.name+" selected. Meet on foot.":"Select a contact to set your route.";
+  $("#mapSelection").textContent=m.active?(m.target?"Job active: follow the yellow route.":"Job active: lose the police."):m.selected?"Route to "+m.selected.name+" selected. Meet on foot.":"Select a contact to set your route.";
 }
 function toggleMap(){
   if(!$("#title").hidden||!$("#briefing").hidden||!$("#bigText").hidden)return;
@@ -328,9 +328,10 @@ function openBrief(){
   const job=game.missions.brief();
   if(!job){message("No job available here right now.",2);return;}
   $("#briefPortrait").src=portrait(job.contact);$("#briefPortrait").alt=job.contact.name;
-  $("#briefName").textContent=job.contact.name;$("#briefJob").textContent=job.contact.job;
-  $("#briefLine").textContent=job.contact.line.replace("{place}",job.place.name);
-  $("#briefTerms").textContent="Reward: £"+job.reward+" · "+Math.floor(job.time/60)+":"+String(job.time%60).padStart(2,"0")+" · "+(job.contact.vehicle?"Car required":"Any transport");
+  $("#briefName").textContent=job.contact.name;$("#briefJob").textContent=job.title;
+  $("#briefLine").textContent=job.line;
+  $("#briefTerms").textContent="Reward: £"+job.reward+" · "+Math.floor(job.time/60)+":"+String(job.time%60).padStart(2,"0")+" · "+(job.contact.vehicle?"Car required":"Any transport")+" · "+job.stages.length+" stages";
+   $("#briefStages").replaceChildren(...job.stages.map((s,i)=>{const li=document.createElement("li");li.textContent=s.label+(s.place?" — "+s.place.name:"");return li;}));
   $("#briefing").hidden=false;syncPause();keys.clear();$("#briefAccept").focus();
 }
 function closeBrief(){$("#briefing").hidden=true;syncPause();keys.clear();$("#city").focus();}
@@ -392,7 +393,7 @@ function loop(now, manual = false) {
   const mm = $("#minimap");
   drawMinimap(mm.getContext("2d"), game.map, pos, mm.width, {
     target: game.missions.navigationTarget,
-    contactTarget: !game.missions.target,
+    contactTarget: !game.missions.active,
     contacts: game.missions.contacts,
     route: currentRoute(),
     heading: v ? v.heading : game.player.heading,
@@ -570,9 +571,11 @@ function updateHud() {
   $("#vehicleHealth").style.width = v ? `${Math.max(0, (v.health / v.maxHealth) * 100)}%` : "0%";
   $("#speedo").classList.toggle("on-foot", !v);
   const m = game.missions;
-  const objective=m.text || (m.selected&&!m.target?"Meet "+m.selected.name+" · "+m.selected.meet:"");
+  const objective=m.text || (m.selected&&!m.active?"Meet "+m.selected.name+" · "+m.selected.meet:"");
   $("#mission").hidden = !objective;
   $("#missionText").textContent = objective;
+  $("#missionProgress").textContent=m.active?"STAGE "+m.progress:"";
+  $("#missionProgress").hidden=!m.active;
   $("#missionTimer").textContent = m.timeLeft > 0 ? `${Math.floor(m.timeLeft / 60)}:${String(Math.floor(m.timeLeft % 60)).padStart(2, "0")}` : "";
   const prompt = !v && !player.access && Boolean(player.nearestAccess());
   const contact=m.nearby;

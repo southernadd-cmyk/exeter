@@ -27,6 +27,7 @@
           <div class="bar"><div id="health"></div></div>
         </div>
         <div id="mission" hidden>
+          <div id="missionProgress" hidden></div>
           <div id="missionText"></div>
           <div id="missionTimer"></div>
         </div>
@@ -93,7 +94,7 @@
         <div class="map-body"><canvas id="fullMap" aria-label="Drag to pan, scroll or pinch to zoom. Select pink contacts."></canvas><aside class="map-side"><h3>MAP KEY</h3><div class="map-key"><span class="map-symbol me">▲</span>You are here</div><div class="map-key"><span class="map-symbol contact">◆</span>Mission contact</div><div class="map-key"><span class="map-symbol destination">●</span>Active destination</div><div class="map-key"><span class="map-symbol interest">■</span>Place of interest</div><div class="map-key"><span class="map-symbol destination">━</span>Selected route</div><h3>CONTACTS</h3><div id="mapContacts"></div><p id="mapSelection" role="status"></p><p class="map-help">Drag to pan · scroll or pinch to zoom</p></aside></div>
       </section>
       <section id="briefing" hidden role="dialog" aria-modal="true" aria-labelledby="briefName">
-        <div class="brief-card"><img id="briefPortrait" alt="" width="128" height="160"><div><div class="brief-kicker">THE UNDERWORLD</div><h2 id="briefName"></h2><h3 id="briefJob"></h3><p id="briefLine"></p><p id="briefTerms"></p><div class="brief-actions"><button id="briefAccept">Take job</button><button id="briefDecline">Not now</button></div></div></div>
+        <div class="brief-card"><img id="briefPortrait" alt="" width="128" height="160"><div><div class="brief-kicker">THE UNDERWORLD</div><h2 id="briefName"></h2><h3 id="briefJob"></h3><p id="briefLine"></p><p id="briefTerms"></p><ol id="briefStages"></ol><div class="brief-actions"><button id="briefAccept">Take job</button><button id="briefDecline">Not now</button></div></div></div>
       </section>
 
       <section id="pause" hidden>

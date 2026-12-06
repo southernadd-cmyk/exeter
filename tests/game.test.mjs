@@ -529,3 +529,29 @@ test("GTA06 roadblocks use forward clear roads, not another bridge level",async(
   assert.equal(roadblockCandidate(pos,q,3,[]),false);
   assert.equal(roadblockCandidate(pos,q,7,[q]),false);
 });
+
+test("GTA07 scripts contain distinct stages and an escape with no map target",async()=>{
+ const {MISSION_SCRIPTS,stagesFor,stageStatus}=await import("../src/game/missionStages.js");
+ const legs=[{target:[1,2],y:0},{target:[3,4],y:0},{target:[5,6],y:0}];
+ assert.equal(Object.keys(MISSION_SCRIPTS).length,5);
+ const stages=stagesFor(MISSION_SCRIPTS.len,legs);
+ assert.equal(stages[1].target,null);
+ assert.equal(stageStatus(stages[1],{}, {},{stars:2}),"Lose the police before proceeding");
+ assert.equal(stageStatus(stages[1],{}, {},{stars:0}),"done");
+ assert.equal(stagesFor(MISSION_SCRIPTS.ron,legs).length,3);
+});
+test("GTA07 mission completion pays once and requires original roadworthy car",async()=>{
+ const {Missions}=await import("../src/game/missions.js");
+ const c={point:[0,0],y:0};
+ const player={position:[0,0,0],vehicle:null};
+ let paid=0;
+ const game={player,vehicles:[],police:{stars:0,heat:0,crime(){}},effects:{marker(){}},events:{emit(){}},addCash(n){paid+=n;}};
+ const m=new Missions(game);m.contacts=[c];m.selected=c;
+ m.offer={contact:c,time:60,reward:100,stages:[{kind:"inspect",label:"Collect",target:[10,0],y:0,radius:5},{kind:"deliverCar",label:"Deliver",target:[20,0],y:0,radius:5}]};
+ assert.equal(m.accept(),true);
+ player.position=[10,0,0];m.update(1);assert.equal(m.stageIndex,0);
+ const v={health:100,maxHealth:100,vx:0,vz:0,type:"hatch"};
+ game.vehicles.push(v);player.vehicle=v;m.update(1);assert.equal(m.stageIndex,1);assert.equal(paid,0);
+ player.position=[20,0,0];player.vehicle={...v};m.update(1);assert.equal(paid,0);
+ player.vehicle=v;m.update(1);assert.equal(paid,100);assert.equal(m.active,false);m.update(1);assert.equal(paid,100);
+});
