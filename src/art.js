@@ -20,6 +20,13 @@ function surface(kind) {
   const palettes = {
     asphalt: ["#454752", "#50525e", "#373945", "#626471"],
     grass: ["#5a7546", "#708953", "#455f39", "#89975e"],
+    lawn: ["#627b49", "#748b55", "#526b40", "#83945e"],
+    meadow: ["#69774b", "#87905a", "#53633d", "#96996a"],
+    verge: ["#536b40", "#657b48", "#455c35", "#808951"],
+    soil: ["#77654b", "#8a7758", "#65553e", "#968161"],
+    turf: ["#4c8055", "#609365", "#41734b", "#70996a"],
+    concrete: ["#a19e91", "#b3afa2", "#8c8b82", "#c0bbae"],
+    clay: ["#a27659", "#b28a69", "#8d634a", "#bc9575"],
     paving: ["#a9a59a", "#c3b9a7", "#8b8a82", "#b6afa0"],
     cobble: ["#a5a18c", "#bdb8a1", "#898674", "#ccc5ad"],
     water: ["#284e63", "#346076", "#457487", "#56838e"],
@@ -60,6 +67,18 @@ function surface(kind) {
     );
   }
   ctx.globalAlpha = 1;
+  if (["grass", "lawn", "meadow", "verge"].includes(kind)) {
+    // Tileable, sparse tufts rather than identical high-contrast green noise.
+    const count = kind === "meadow" ? 100 : kind === "lawn" ? 22 : 52;
+    for (let i = 0; i < count; i++) {
+      const x = Math.floor(r()*64), y = Math.floor(r()*64);
+      ctx.fillStyle = p[2] + "55";
+      ctx.fillRect(x,y,2,1);
+      ctx.fillStyle = p[1] + "88";
+      ctx.fillRect(x,(y+63)%64,1,1);
+      if (kind === "meadow") ctx.fillRect((x+1)%64,(y+62)%64,1,2);
+    }
+  }
   if (kind === "wood") {
     // Canopy texture stays inside surveyed woodland areas; it adds no tree points.
     for (let i = 0; i < 5; i++) {
