@@ -83,3 +83,23 @@ RL12 initial CI exposed a rejected covered stair. The south footbridge DSM sampl
 The RL09–RL12 browser checks proved only brief movement on portions of each flight. Add a continuous production-player traversal from the mapped lower landing through every tread midpoint and both switchback turns, over the shared upper junction to a point 1.5 m along the connected bridge (or 75% of the adjacent segment if shorter), then perform an independent reverse journey. The player is positioned only at the starting point of each direction; every other position and elevation must be reached with normal tank-control locomotion, collision and surface sampling. Record the first blocked waypoint, actual and target position/elevation, distance, completed waypoints and movement ticks. All fourteen directions must pass. This verifies mapped staircase routes, not arbitrary entrances, every platform approach, NPC routing, or the entirety of the footbridge network. No production geometry change is included in the first diagnostic PR; failures are intended to identify actual remaining obstructions, not be silently waived. Screenshot inspection remains separate.
 
 RL13 first run: all short movement probes pass; fourteen continuous attempts stop, predominantly where transverse stair handrails intrude onto the bridge walking lane. Trim stair handrail segments at connected deck elevations and adjoining switchback legs. Keep all fourteen full-route assertions, and include nearby physical parapets and solid features in any subsequent failure report. Other obstructions may remain.
+
+
+## RL14 — Visual evidence review and station close-ups
+Reviewed all nine PNGs from the successful RL13 run 47717552948 (artifact 16015973423, commit 24662da). All fourteen continuous stair journeys passed in that run. Visual inspection is separate from movement testing.
+
+| Capture | Finding | Disposition |
+| --- | --- | --- |
+| Central station | Overhead view shows station and road arrangement; roof and framing obscure the stair-to-deck connections. | Close-up required |
+| St Davids station | Platform and two bridge outlines visible, but stair junctions and covered entrance are too small to judge. | Close-up required |
+| New North Road | Road and separate pedestrian crossing visible in plan; masonry arches and clearance cannot be assessed from above. | Oblique review required |
+| St Davids tunnel 1 | Green terrain-like surface appears inside the dark opening; approach ballast looks stepped. | Defect candidate |
+| St Davids tunnel 2 | Dark opening visible; approach track/ballast shows an abrupt transition. | Defect candidate |
+| Blackboy tunnel 3 | Green terrain-like surface appears across the lower opening. | Defect candidate |
+| Blackboy tunnel 4 | Similar green surface across the opening and stepped approach. | Defect candidate |
+| Depot | Roof footprints and track approaches visible; roof obscures interior clearance. | Obscured |
+| Wash | Roof/structure visible from above; train-through clearance not visually demonstrated. | Obscured |
+
+These are observations of the rendered game captures, not a completed side-by-side photo comparison. Investigate tunnel terrain masking and rail continuity next; do not change mapped alignment or remove buildings simply to improve screenshots. Lift tower positions remain unverified.
+
+Add fourteen oblique station close-ups at the actual lower and upper endpoints of all seven generated stair routes, with camera heights relative to the route elevation. Preserve the original nine captures and all movement assertions. These 23 images use the existing browser and artifact workflow. Close-ups may still be obscured by roofs/buildings; review the actual PNGs before claiming a visual pass. No production geometry changes in this evidence pass.
