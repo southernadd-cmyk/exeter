@@ -763,3 +763,24 @@ test("ENG06 steering follows lane goals and stops for zero target",async()=>{
  assert.equal(stoppingSpeed(-1),0);
  assert.ok(recoveryControls(car,{x:0,z:4},true).throttle<0);
 });
+
+test("ENG07 moving vehicles threaten only pedestrians in same-level predicted path",async()=>{
+ const {vehicleThreat,fleeDirection}=await import("../src/game/pedestrianMotion.js");
+ const car={x:0,y:0,z:0,vx:0,vz:-10,spec:{width:2,length:4}};
+ const p={x:.5,y:0,z:-7,heading:0,side:1};
+ const threat=vehicleThreat(p,car);assert.ok(threat);
+ assert.deepEqual(fleeDirection(p,threat),[1,0]);
+ assert.equal(vehicleThreat({...p,y:5},car),null);
+ assert.equal(vehicleThreat({...p,z:8},car),null);
+ assert.equal(vehicleThreat({...p,x:7},car),null);
+});
+test("ENG07 crowd steers around same-level neighbors and interpolates shortest turn",async()=>{
+ const {crowdSteer,pedestrianRenderPose}=await import("../src/game/pedestrianMotion.js");
+ const p={id:1,x:0,y:0,z:0,heading:0};
+ const q={id:2,x:0,y:0,z:-.6};
+ const [x,z]=crowdSteer(p,{x:0,z:-5},[p,q],1.5);
+ assert.ok(Math.abs(x)>.1&&z<0);
+ assert.deepEqual(crowdSteer(p,{x:0,z:-5},[{...q,y:5}],1.5),[0,-1.5]);
+ const pose=pedestrianRenderPose({...p,x:2,heading:-3.1,previous:{x:0,y:0,z:0,heading:3.1}},.5);
+ assert.equal(pose.x,1);assert.ok(Math.abs(Math.abs(pose.heading)-Math.PI)<1e-8);
+});

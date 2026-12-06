@@ -287,6 +287,7 @@ function setupEvents() {
   });
   ev.on("explode", ({vehicle,playerCaused})=>{
     game.effects.explosion(vehicle.x,vehicle.y,vehicle.z);
+    game.peds.alarm(vehicle.x,vehicle.y,vehicle.z,18,4);
     if(playerCaused){if(vehicle!==game.player.vehicle)addCash(50,"wreck");game.police.crime(vehicle.type==="police"?1.5:.6);}
     const near=a=>Math.abs(a.y-vehicle.y)<2&&Math.hypot(a.x-vehicle.x,a.z-vehicle.z)<6;
     for(const p of [...game.peds.near(vehicle.x,vehicle.z,6)])if(near(p))game.peds.kill(p,0,0,playerCaused);
@@ -300,6 +301,7 @@ function setupEvents() {
   ev.on("crash", ({vehicle,impact,point})=>{
     if(!vehicle)return;
     if(impact>5)game.effects.crash(point?.[0]??vehicle.x,vehicle.y,point?.[1]??vehicle.z,impact);
+    if(impact>9)game.peds.alarm(vehicle.x,vehicle.y,vehicle.z,9,2);
     if(vehicle===game.player.vehicle&&impact>5)game.effects.shake=Math.max(game.effects.shake,Math.min(.85,impact/26));
   });
   ev.on("trainStop", ({ station }) => {
@@ -430,6 +432,7 @@ function loop(now, manual = false, manualDt = null) {
   const shake = game.effects.shake;
   game.effects.shake = Math.max(0, shake - dt * 2);
   game.view.setTime(game.hour,v);
+  game.peds.render(game.paused?1:result.alpha);
   try{game.view.render(
     pos,dt,
     { driving:!!v,speed,vx:v?.vx??0,vz:v?.vz??0,shake,subjectHeight:v?v.spec.height*.82:1.48 },

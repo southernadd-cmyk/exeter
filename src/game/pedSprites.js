@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import {pedestrianRenderPose} from "./pedestrianMotion.js";
 import { PLAYER_WALK_START,PLAYER_RUN_START,PLAYER_TURN_START } from "./locomotion.js";
 
 // Original overhead pixel art. A cycle is advanced by actual distance
@@ -167,12 +168,13 @@ export class PedSpriteCrowd {
     }));
     this.dummy=new THREE.Object3D();this.max=max;
   }
-  update(list){
+  update(list,alpha=1){
     for(const row of this.batches)for(const mesh of row){mesh.count=0;mesh.visible=false;}
     const d=this.dummy;
     for(const p of list.slice(0,this.max)){
       const mesh=this.batches[p.look][p.knocked>0?PED_FRAMES:p.attackFrame!=null?PED_FRAMES+1+p.attackFrame-12:gaitFrame(p.phase,p.gait)];
-      d.position.set(p.x,p.y,p.z);d.rotation.set(0,-p.heading,0);
+      const q=pedestrianRenderPose(p,alpha);
+      d.position.set(q.x,q.y,q.z);d.rotation.set(0,-q.heading,0);
       d.updateMatrix();mesh.setMatrixAt(mesh.count++,d.matrix);mesh.visible=true;
     }
     for(const row of this.batches)for(const mesh of row)if(mesh.visible)mesh.instanceMatrix.needsUpdate=true;
