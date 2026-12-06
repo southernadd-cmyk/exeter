@@ -33,12 +33,12 @@ export function railArchFloor(world,x,z,ground){
 // Each cell is bounded conservatively by a circle around its footprint.
 // If a decorative arch would enter a train envelope, raise its entire
 // underside; if the existing deck is too low, omit that masonry cell.
-export function masonryCell(world,corners,top,ground){
+export function masonryCell(world,corners,top,ground,ceiling=top){
   const x=corners.reduce((s,p)=>s+p[0],0)/corners.length;
   const z=corners.reduce((s,p)=>s+p[1],0)/corners.length;
   const radius=Math.max(...corners.map(p=>Math.hypot(p[0]-x,p[1]-z)));
   let bottom=Math.max(ground,...corners.map(p=>railArchFloor(world,...p,ground)));
-  const blocked=h=>railSupportConflict(world,x,z,h,top,radius/Math.SQRT2);
+  const blocked=h=>railSupportConflict(world,x,z,h,ceiling,radius/Math.SQRT2);
   if(bottom>=top-.05||blocked(top))return null;
   if(blocked(bottom)){
     let lo=bottom,hi=top;
@@ -65,7 +65,7 @@ export function newNorthMasonry(world,f,edgeP,edgeN,terrain){
       const tops=[t,v,v,t].map(s=>mix(f.heights[i-1],f.heights[i],s)-.98);
       const top=Math.min(...tops);
       const ground=Math.min(...corners.map(p=>terrain.heightAt(...p)))-.45;
-      const cell=masonryCell(world,corners,top,ground);
+      const cell=masonryCell(world,corners,top,ground,Math.max(...tops));
       if(!cell)continue;
       const B=corners.map(p=>[p[0],cell.bottom,p[1]]);
       const T=corners.map((p,n)=>[p[0],tops[n],p[1]]);
