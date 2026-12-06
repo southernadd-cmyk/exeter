@@ -248,17 +248,18 @@ async function init() {
     car.place(p.x - p.dz * off, p.z + p.dx * off, Math.atan2(p.dx, -p.dz));
     car.driver = null;
     game.vehicles.push(car);
-    // Start on the pavement beside it, facing the waiting car.
+    // Start on the pavement beside the waiting car.
     const dx = game.home[0] - car.x,
       dz = game.home[1] - car.z,
       l = Math.hypot(dx, dz) || 1;
     game.player.x = car.x + (dx / l) * 3;
     game.player.z = car.z + (dz / l) * 3;
     game.player.y = surfaceHeight(world,game.player.x,game.player.z,car.y);
-    game.player.heading = headingTowards(game.player.x,game.player.z,car.x,car.z);
-    game.player.mesh.position.set(game.player.x,game.player.y,game.player.z);
-    game.player.mesh.rotation.y = -game.player.heading;
   }
+  // North-up overhead camera: positive X is screen right, irrespective of the parked car.
+  game.player.heading = Math.PI / 2;
+  game.player.mesh.position.set(game.player.x,game.player.y,game.player.z);
+  game.player.mesh.rotation.y = -game.player.heading;
   game.view.setTime(game.hour,null);
   game.view.snap(game.player.position);
   setupEvents();
