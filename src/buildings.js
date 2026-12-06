@@ -222,7 +222,7 @@ export function buildingGeometries(feature) {
     }
   }
   const result = [
-    { material: `wall-${style.facade}`, geometry: geometry(walls, wallUvs) },
+    { material: `wall-${style.facade}-${style.seed%3}`, geometry: geometry(walls, wallUvs) },
     {
       material: `${style.roof}${style.seed % 3}`,
       geometry: geometry(positions, uvs),
