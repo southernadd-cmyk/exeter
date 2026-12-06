@@ -105,6 +105,7 @@ export class CityView {
       this.materials.set("lm-trim-"+key,new THREE.MeshLambertMaterial({color:colours[2],side:THREE.DoubleSide}));
       this.materials.set("lm-dark-"+key,new THREE.MeshLambertMaterial({color:colours[3]}));
     }
+    this.materials.set("lm-green",new THREE.MeshLambertMaterial({color:0x62958b}));
     this.materials.set("arch-stone",new THREE.MeshLambertMaterial({color:0xc5b79d}));
     this.materials.set(
       "canopy",
