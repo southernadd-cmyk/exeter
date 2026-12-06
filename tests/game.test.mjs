@@ -670,3 +670,29 @@ test("ENG02 occlusion corridor follows the actual camera ray and only hides over
  assert.equal(occlusionRadius(10,0,20,4),2);
  assert.equal(occlusionRadius(0,0,20,4),0);
 });
+
+test("ENG03 locomotion has responsive acceleration, braking, and analog dead zone",async()=>{
+ const {locomotion,WALK_SPEED,RUN_SPEED}=await import("../src/game/locomotion.js");
+ let p={heading:0,moveSpeed:0};
+ for(let i=0;i<12;i++)p=locomotion(p,{turn:0,move:1},1/60);
+ assert.equal(p.moveSpeed,WALK_SPEED);
+ for(let i=0;i<15;i++)p=locomotion(p,{turn:0,move:1,run:true},1/60);
+ assert.equal(p.moveSpeed,RUN_SPEED);
+ for(let i=0;i<10;i++)p=locomotion(p,{turn:0,move:0},1/60);
+ assert.equal(p.moveSpeed,0);
+ const dead=locomotion(p,{x:.03,z:.04},1/60);
+ assert.equal(dead.moveSpeed,0);
+ const turn=locomotion(p,{turn:1,move:0},1/60);
+ assert.ok(turn.heading>0);assert.equal(turn.moveSpeed,0);
+ const back=locomotion(p,{turn:0,move:-1,run:true},1/60);
+ assert.ok(back.moveSpeed<0&&back.back);
+});
+test("ENG03 gait retains phase across walk/run and has separate turning poses",async()=>{
+ const {advanceGait,playerGaitFrame,acceptedSpeed}=await import("../src/game/locomotion.js");
+ let g=advanceGait({gait:"walk",phase:.25},.1,1/60);
+ assert.equal(g.gait,"run");assert.ok(g.phase>.25&&g.phase<.31);
+ assert.ok(playerGaitFrame(g)>=30&&playerGaitFrame(g)<38);
+ g=advanceGait(g,0,1/60,{turning:true});assert.equal(g.gait,"turn");assert.ok(playerGaitFrame(g)>=38);
+ g=advanceGait(g,0,1/60);assert.equal(playerGaitFrame(g),0);
+ assert.equal(acceptedSpeed(7,0,1/60),0);
+});

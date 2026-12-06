@@ -107,6 +107,8 @@ function setupTouch() {
     cy = r.top + r.height / 2;
     stick.setPointerCapture(id);
     touch.active = true;
+    const dx=e.clientX-cx,dy=e.clientY-cy,l=Math.min(50,Math.hypot(dx,dy))/(Math.hypot(dx,dy)||1);
+    touch.x=dx*l/50;touch.z=dy*l/50;knob.style.transform=`translate(${dx*l}px, ${dy*l}px)`;
   });
   stick.addEventListener("pointermove", (e) => {
     if (e.pointerId !== id||!touch.active) return;
