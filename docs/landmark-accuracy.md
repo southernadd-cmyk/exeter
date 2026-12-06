@@ -103,3 +103,18 @@ Supersedes the identity assignments in Pass 07: the John Lewis complex is way/39
 ## Pass 07C — belfry and tower details
 
 The freestanding St Sidwell’s bell frame uses the subject geotag from A J Paxton’s photograph taken 10 August 2024 (https://www.geograph.org.uk/photo/8288103, SX 92446 93046). Four tapered steel legs, horizontal braces, raised timber slats and a lathed bell reproduce its silhouette. Dimensions are estimated and the base follows terrain; no collision change is made. John Lewis gains upper tower vertical mullions based on the architect’s reference (https://www.howells.uk/projects/john-lewis-exeter). Existing tower height and footprint fit remain unchanged. No photographs are bundled. Live camera inspection has not been performed.
+
+## Pass 08 — Quayside and Haven Banks
+
+Four existing mapped footprints receive bespoke geometry and original pixel artwork: The Prospect Inn (way/200071239), Exeter Quay Antiques (way/131430159), Quay Climbing Centre/former electricity works (way/193688745), and the adjacent historic warehouse range (way/200071256). The Prospect uses cream render and gold lettering; the antiques centre uses red brick, dark-blue loading doors and a slate roof; the former electricity works uses brick with pale stone dressings, arched windows and a raised entrance motif; the warehouse range uses masonry, repeated arched windows and pale trim. Existing measured height inputs, mapped roof shapes where supported, footprint boundaries and retail signs remain in place. The detailed multi-roof layout of the electricity works (OSM roof:shape=many), individual warehouse subdivisions and exact frontage bay counts are not surveyed; geometry is a stylised approximation. No new roads, collision shapes or photographs are added.
+
+References (visual and historical):
+- https://www.exetermemories.co.uk/em/_pubs/prospect.php
+- https://www.exeterquayantiques.co.uk/riverside-cafe
+- https://www.exeterquayantiques.co.uk/about
+- https://www.quaykineticsphysio.co.uk/physio-quay-climbing-centre-exeter
+- https://www.exeterquay.org/businesses/quay-climbing-centre
+- https://exetercustomhouse.org.uk/about/
+- https://www.brittany-ferries.fr/destinations/angleterre/exeter
+
+Live camera validation, open-sided transit shed, Cricklepit Mill and the modern outdoor education centre remain separate work. Existing CI workflow unchanged.
