@@ -70,6 +70,7 @@ export class Vehicle {
   // Momentum and heading evolve independently, with tyre slip and yaw.
   drive(input,dt){
     if(this.wrecked||this.sinking)input={throttle:0,steer:0,handbrake:true};
+    if(this.sinking>=4&&this.driver!=="player"){this.vx=this.vz=this.speed=0;return;}
     const [fx,fz]=this.forward,world=this.game.world;
     const front=surfaceHeight(world,this.x+fx*1.5,this.z+fz*1.5,this.y);
     const rear=surfaceHeight(world,this.x-fx*1.5,this.z-fz*1.5,this.y);
@@ -113,7 +114,7 @@ export class Vehicle {
       this.game.events.emit("splash", { vehicle: this });
     }
     if (this.sinking) {
-      this.sinking += dt;
+      this.sinking = Math.min(4,this.sinking+dt);
       this.vx *= Math.exp(-2 * dt);
       this.vz *= Math.exp(-2 * dt);
       this.y = ground - Math.min(3.5, this.sinking * 0.9);

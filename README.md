@@ -2,7 +2,7 @@
 
 A top-down driving game in the style of the late-90s originals, set on the real streets of Exeter: real roads, real hills and buildings at their measured heights.
 
-Steal a car, take pager jobs across the city, dodge the police, and watch the trains run through St David's.
+Steal a car, meet criminal contacts for multi-stage jobs, dodge the police, and watch the trains run through St David's.
 
 ## Play
 
@@ -17,7 +17,10 @@ Open `http://127.0.0.1:5173/`.
 | -------------- | ---------------------- | -------------------- |
 | WASD / arrows  | Walk: left/right turn, up forward, down back | Accelerate, brake, steer |
 | Shift          | Run                    | —                    |
-| Space          | —                      | Handbrake (slides)   |
+| Space          | Melee attack           | Handbrake (slides)   |
+| Z / X          | Previous / next weapon | —                    |
+| E              | Talk / equipment       | —                    |
+| H              | —                      | Horn                 |
 | F / Enter      | Get in or steal a car  | Get out (when slow)  |
 | M              | City map               | City map             |
 | Esc / P        | Pause                  | Pause                |
@@ -29,7 +32,7 @@ Touch screens get a stick and buttons.
 - **Vehicles** are today's Exeter: superminis, hatchbacks, SUVs, estates, vans, taxis, bin lorries and ambulances, all original unbranded designs, mixed roughly like UK roads, in the paint colours most common now. Taxis are mostly private hire (ordinary, mostly white cars with door signs), plus a few hackney cabs with roof lights. Single- and double-decker buses run the 47 mapped bus route directions (OpenStreetMap route relations), follow them in their direction of travel and know their route number and destination; long-distance coaches are left out. Liveries are original, not any operator's.
 - **Pedestrians** walk the footways and pavements and run from fast cars.
 - **Trains** run on the mapped track, stop at St David's, Central, St James Park and St Thomas, pass under the hill through St David's and Blackboy tunnels, and reverse at the edge of the map. They don't stop for you.
-- **Pager jobs** send you to one of 209 real named places against the clock; consecutive jobs multiply the pay.
+- **Contact jobs** have distinct stages, vehicle and on-foot objectives, timed deliveries and escape conditions. Consecutive completed jobs multiply the pay.
 - **Wanted level**: running people over, wrecking cars and stealing police cars draws the police. They route along the road network. Stop next to them and you're **BUSTED**.
 - Drive into the Exe and the car sinks. Cars climb and coast on Exeter's real slopes.
 
@@ -90,3 +93,7 @@ npm run build
 ## Credits
 
 Map data © OpenStreetMap contributors, ODbL 1.0. Elevation contains Environment Agency information © Environment Agency and/or database right 2022, Open Government Licence v3.0. See [DATA-LICENCE.md](DATA-LICENCE.md). Rendering uses [Three.js](https://threejs.org/); vehicles, people, trains and textures are original project code.
+
+## Engine integration
+
+See [the ENG14 engine audit](docs/engine-audit.md) for the implemented systems and outstanding manual acceptance checks. The existing checks run a production-build Chrome smoke test; run `npm run build` then `node scripts/browser-smoke.mjs` locally with Chrome installed (set `CHROME_BIN` if needed).

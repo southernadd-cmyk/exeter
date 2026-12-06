@@ -49,7 +49,7 @@ export class Player {
     const target=this.nearestAccess();
     if(!target)return false;
     const {v,path}=target;
-    const occupied=(v.driver==="ai"&&v.ai)||v.driver==="police";
+    const occupied=!!v.driver&&v.driver!=="player";
     this.resetMotion();v.interaction=true;v.vx=v.vz=v.speed=v.yaw=0;
     this.access={v,path,kind:occupied?"jack":"enter",time:0,origin:[v.x,v.z],heading:v.heading,ejected:false,stage:"approach",approachTime:0};
     return true;
@@ -78,7 +78,9 @@ export class Player {
   }
   cancelAccess(){
     const a=this.access;if(!a)return;
-    a.v.interaction=false;a.v.setDoor(0);this.releaseVictim(a);this.access=null;
+    a.v.interaction=false;a.v.setDoor(0);
+    if(a.ejected&&a.victim)this.finishVictim(a);
+    this.releaseVictim(a);this.access=null;
     if(a.ejected&&!this.vehicle){a.v.driver=null;a.v.ai=null;}
     this.mesh.visible=!this.vehicle;setPedFrame(this.mesh,0);
     if(!this.vehicle){
@@ -88,6 +90,16 @@ export class Player {
     }
   }
   releaseVictim(a){if(a.victim){this.game.view.scene.remove(a.victim);a.victim.material.dispose();a.victim=null;}}
+  finishVictim(a){
+    const v=a.v,[ex,ez]=victimPose(v,1),r=pushOut(this.game.world,ex,ez,.35,{water:true,y:v.y});
+    const b=pushOutVehicles(this.game.vehicles,r.x,r.z,v.y,.32),safe=pushOut(this.game.world,b.x,b.z,.32,{water:true,y:v.y});
+    const y=surfaceHeight(this.game.world,safe.x,safe.z,v.y);
+    if(Math.abs(y-v.y)<1.4&&Math.hypot(safe.x-ex,safe.z-ez)<2){
+      const ped=this.game.peds.spawnFree(safe.x,safe.z);
+      if(ped){ped.y=y;ped.heading=Math.atan2(safe.x-v.x,-(safe.z-v.z));ped.stagger=.35;ped.panic=4;ped.threat={x:this.x,z:this.z,vx:0,vz:0};const look=PED_LOOKS.indexOf(a.victimLook);if(look>=0)ped.look=look;}
+    }
+    this.releaseVictim(a);
+  }
   updateAccess(dt){
     const a=this.access,v=a.v;
     if(v.wrecked||v.sinking||!this.game.vehicles.includes(v)||Math.hypot(v.x-a.origin[0],v.z-a.origin[1])>.45||Math.abs(Math.atan2(Math.sin(v.heading-a.heading),Math.cos(v.heading-a.heading)))>.18){
@@ -128,13 +140,7 @@ export class Player {
       setPedFrame(a.victim,t.victimProgress<.6?ACCESS_POSES.step:ACCESS_POSES.stumble);
     }
     if(t.eject&&!a.ejected){a.ejected=true;v.driver=null;v.ai=null;v.chase=null;this.game.events.emit("carjack",{vehicle:v});}
-    if(a.victim&&t.victimProgress>=1){
-      const [ex,ez]=victimPose(v,1),r=pushOut(this.game.world,ex,ez,.35,{water:true,y:v.y});
-      const safe=pushOutVehicles(this.game.vehicles,r.x,r.z,v.y,.32);
-      const ped=this.game.peds.spawnFree(safe.x,safe.z);
-      if(ped){ped.y=v.y;ped.heading=inward+Math.PI;ped.stagger=.35;ped.panic=4;ped.threat={x:this.x,z:this.z,vx:0,vz:0};const look=PED_LOOKS.indexOf(a.victimLook);if(look>=0)ped.look=look;}
-      this.releaseVictim(a);
-    }
+    if(a.victim&&t.victimProgress>=1)this.finishVictim(a);
     this.x=ox+(ix-ox)*t.slide;this.z=oz+(iz-oz)*t.slide;this.y=v.y;
     this.heading=inward+(a.kind==="exit"?Math.PI:0);
     this.mesh.position.set(this.x,this.y+Math.sin(t.slide*Math.PI)*.12,this.z);this.mesh.rotation.y=-this.heading;
@@ -152,8 +158,8 @@ export class Player {
   resetMotion(){this.moveSpeed=0;this.walkCycle={gait:"idle",phase:0};}
   update(input, dt) {
     const world = this.game.world;
-    if(this.access||this.vehicle){this.melee.cancel();this.resetMotion();}
-    if(this.access){this.updateAccess(dt);return;}
+    if(this.access||this.vehicle){this.melee.cancel();this.resetMotion();this.reaction=null;this.hitStun=0;}
+    if(this.access){this.updateAccess(dt);if(!this.vehicle||this.access)return;}
     if (this.vehicle) {
       const v = this.vehicle;
       v.drive(input, dt);
@@ -218,8 +224,9 @@ export class Player {
     const r = pushOutVehicles(this.game.vehicles, this.x, this.z, this.y, 0.35);
     if (r.x === this.x && r.z === this.z) return;
     const safe = pushOut(this.game.world, r.x, r.z, 0.35, { water: true, y: this.y });
-    this.x = safe.x; this.z = safe.z;
-    this.y = surfaceHeight(this.game.world, this.x, this.z, this.y);
+    const y=surfaceHeight(this.game.world,safe.x,safe.z,this.y);
+    if(Math.abs(y-this.y)>1.3||Math.hypot(safe.x-this.x,safe.z-this.z)>2)return;
+    this.x = safe.x; this.z = safe.z;this.y=y;
     this.mesh.position.set(this.x, this.y, this.z);
   }
   hurt(n) {

@@ -23,6 +23,10 @@ export function roadblockCandidate(pos,q,width,units){
     !units.some(v=>sameFloor(v,q)&&flatDistance(v,q)<12);
 }
 
+export function dispatchNeeded(cars,officers,stars,inCar){
+  const want=Math.min(5,stars+1),drivers=cars.filter(c=>!c.roadblock).length;
+  return drivers+officers.length<want||inCar&&drivers<Math.min(2,want)&&drivers+officers.length<want+2;
+}
 export function shouldExit(car,target,visible){
   return visible&&!target.inCar&&!car.roadblock&&!car.interaction&&sameFloor(car,target)&&flatDistance(car,target)<18&&Math.hypot(car.vx,car.vz)<1.3;
 }
