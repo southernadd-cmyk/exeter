@@ -4,7 +4,7 @@ import { mergeRoadTags } from "../lanes.js";
 import { buildPlatforms, stationStops } from "../platforms.js";
 import { applyBuildingTags } from "../buildings.js";
 import { attachPlaces } from "../details.js";
-import { applyElevation } from "../elevation.js";
+import { applyElevation, surfaceHeight } from "../elevation.js";
 import { loadTerrain } from "../terrain.js";
 import { project } from "../geo.js";
 import { CityView } from "./view.js";
@@ -14,7 +14,6 @@ import { Pedestrians } from "./peds.js";
 import { Railway, STATIONS } from "./trains.js";
 import { Player } from "./player.js";
 import { advanceClock, clockLabel, headingTowards } from "./daylight.js";
-import { surfaceHeight } from "../elevation.js";
 import { Police } from "./police.js";
 import { MapImage, drawMinimap, drawRoute } from "./hud.js";
 import { missionRoute, cameraHeight } from "./navigation.js";
@@ -224,7 +223,6 @@ async function init() {
     game.player.heading = headingTowards(game.player.x,game.player.z,car.x,car.z);
     game.player.mesh.position.set(game.player.x,game.player.y,game.player.z);
     game.player.mesh.rotation.y = -game.player.heading;
-    game.startPose = { x:game.player.x,z:game.player.z,heading:game.player.heading };
   }
   game.view.setTime(game.hour,null);
   game.view.snap(game.player.position);
