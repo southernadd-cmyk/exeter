@@ -6,10 +6,10 @@ import {canvas,textureFrom} from "./art.js";
 // Exact OSM IDs, not name matches (Guildhall shopping centre is not Guildhall).
 // Reference sources and limitations are recorded in docs/landmark-accuracy.md.
 export const LANDMARK_MODELS={
- "way/1024956472":{key:"johnLewis",name:"John Lewis",front:[-3.52660,50.72551],roof:"flat",retainRetail:true},
+ "way/1024956472":{key:"sidwellRetail",name:"Adjacent retail block",front:[-3.52660,50.72551],roof:"flat",retainRetail:true},
  "way/923930861":{key:"sidwellPoint",name:"St Sidwell’s Point",front:[-3.52402,50.72565],roof:"flat"},
- "way/83891471":{key:"sidwellMethodist",name:"Sidwell Street Methodist Church",front:[-3.52529,50.72712],roof:"slate"},
- "way/39537875":{key:"sidwellRetail",name:"Sidwell Street retail block",front:[-3.52634,50.72593],roof:"flat",retainRetail:true},
+ "way/83891471":{key:"sidwellParish",name:"St Sidwell’s Community Centre",front:[-3.52529,50.72712],roof:"lead"},
+ "way/39537875":{key:"johnLewis",name:"John Lewis",front:[-3.52688,50.72572],roof:"flat",retainRetail:true},
  "way/283406587":{key:"tuckers",name:"Tuckers Hall",front:[-3.53515755,50.72067875],roof:"slate"},
  "way/281565583":{key:"priory",name:"St Nicholas Priory",front:[-3.5350158,50.7218729],roof:"slate"},
  "way/177964269":{key:"maryarches",name:"St Mary Arches",tower:[-3.533945,50.722298],towerWidth:3.4,roof:"slate"},
@@ -42,7 +42,8 @@ export const LANDMARK_MODELS={
 export const LANDMARK_COLOURS={
  johnLewis:["#42525a","#c7c8c1","#e4e1d8","#6b929c"],
  sidwellPoint:["#263849","#c8c8be","#e2e0d5","#385c7c"],
- sidwellMethodist:["#786c59","#c1ad8d","#dfd0b4","#34414a"],
+ sidwellParish:["#8b7659","#c7ad82","#e0cdb0","#34464a"],
+ johnLewisTower:["#586064","#c7c5b9","#e0ded2","#547782"],
  sidwellRetail:["#69534a","#a9937d","#d4c7b0","#43565c"],
  tuckers:["#674537","#a1684c","#d7c29e","#303a3b"],
  priory:["#765040","#a37b5e","#c4ae8b","#373d3d"],
@@ -106,6 +107,16 @@ export function namedLandmarkGeometries(f,world){
  const model=landmarkModel(f);if(!model)return null;
  const key=model.key,clone={...f,architecture:{type:"residential"},tags:{...f.tags}};
  const surveyed=Number.parseFloat(f.tags.height)||Number.parseFloat(f.tags["building:levels"])*3+1||12;
+ if(key==="johnLewis"){
+   // The bundled elevation record is a footprint-wide maximum, not a separate podium survey.
+   clone.tags.height=String(Math.min(surveyed,Math.max(8,surveyed*.32)));
+   clone.tags["roof:shape"]="flat";clone.tags["roof:height"]="0";
+ }
+ if(key==="sidwellParish"){
+   clone.tags["roof:shape"]="gabled";clone.tags["roof:material"]="copper";
+   clone.tags.height=String(Math.min(surveyed,Math.max(6,surveyed*.78)));
+   clone.tags["roof:height"]=String(Math.min(2.8,surveyed*.22));
+ }
  if(model.tower){
    // The survey maximum represents the tower, not the entire nave. Retain
    // that top level, reconstruct a lower nave and a separate square tower.
@@ -151,7 +162,21 @@ export function namedLandmarkGeometries(f,world){
      }else if(e.len>3)strip(parts,e,Math.min(3.3,h*.35),.22,.18,trim);
    }
    if(front&&modern)strip(parts,front,Math.min(3.5,h*.32),.18,.55,"lm-dark-"+key);
- }else if(key==="sidwellMethodist"&&front){
+   if(key==="johnLewis"){
+     // Upper tower: fit an oriented rectangle wholly inside the western portion of the mapped outline.
+     const [x,z]=project([-3.52685,50.72594]);
+     const a=project([-3.52712,50.7258565]),q=project([-3.5266948,50.7261165]);
+     const angle=-Math.atan2(q[1]-a[1],q[0]-a[0]);
+     let w=25,d=15;
+     const inside=()=>[-1,0,1].every(i=>[-1,0,1].every(j=>pointInPolygon(x+i*w/2*Math.cos(angle)+j*d/2*Math.sin(angle),z-i*w/2*Math.sin(angle)+j*d/2*Math.cos(angle),f.points)));
+     while(w>2&&!inside()){w*=.9;d*=.9;}
+     if(w>2&&surveyed>h&&inside()){
+       const rise=surveyed-h;
+       box(parts,"lm-wall-johnLewisTower",w,rise,d,x,h+rise/2,z,angle);
+       box(parts,"lm-trim-johnLewisTower",w,.20,d,x,surveyed-.10,z,angle);
+     }
+   }
+ }else if(key==="sidwellParish"&&front){
    facade(parts,front,"lm-front-"+key,h,.04);
    const w=front.len*.94,angle=-Math.atan2(front.uz,front.ux);
    for(const u of [-.43,-.25,.25,.43]){
@@ -159,6 +184,18 @@ export function namedLandmarkGeometries(f,world){
    }
    strip(parts,front,h-.13,.25,.30,trim,w);
    if(style.rise>.3)pediment(parts,front,h,Math.min(style.rise,2),w*.76,trim);
+   for(const e of es.filter(e=>e.len>5&&e!==front))facade(parts,e,"lm-front-"+key,h,.04);
+   // Approximate bell tower within the mapped church outline, using the survey maximum.
+   const [x,z]=project([-3.52496,50.72732]);let width=4;
+   while(width>1&& ![-1,1].every(i=>[-1,1].every(j=>pointInPolygon(x+i*width/2,z+j*width/2,f.points))))width*=.85;
+   if(width>1&&surveyed>style.height&&pointInPolygon(x,z,f.points)){
+     box(parts,"lm-wall-"+key,width,surveyed-.25,width,x,(surveyed-.25)/2,z);
+     box(parts,trim,width,.25,width,x,surveyed-.125,z);
+     for(const side of [-1,1]){
+       box(parts,"lm-dark-"+key,width*.48,.95,.08,x,surveyed-1.05,z+side*(width/2+.04));
+       box(parts,"lm-dark-"+key,.08,.95,width*.48,x+side*(width/2+.04),surveyed-1.05,z);
+     }
+   }
  }else if(key==="tuckers"&&front){
    facade(parts,front,"lm-front-"+key,h,.04);
    const w=front.len*.96,angle=-Math.atan2(front.uz,front.ux);
@@ -411,8 +448,13 @@ export function landmarkTexture(key,front=false){
    if(front&&key!=="sidwellRetail"){ctx.fillStyle=trim;ctx.fillRect(0,89,128,12);ctx.fillStyle=dark;ctx.font="bold 9px monospace";ctx.textAlign="center";ctx.fillText(key==="johnLewis"?"JOHN LEWIS":"ST SIDWELL’S POINT",64,98,122);}
    return textureFrom(c,!front);
  }
- if(key==="sidwellMethodist"&&front){
-   window(40,14,48,65,true);for(const x of [8,98])window(x,37,22,37,true);
+ if(key==="johnLewisTower"){
+   rect(body,0,0,128,128);
+   for(let y=0;y<128;y+=32){rect(dark,0,y,128,1);for(let x=6;x<128;x+=32){rect(glass,x,y+5,9,22);rect(trim,x+10,y+4,2,24);}}
+   return textureFrom(c,true);
+ }
+ if(key==="sidwellParish"&&front){
+   for(const x of [8,38,68,98])window(x,12,18,76,true);
    for(const x of [15,51,87])window(x,91,24,36,true);
    rect(trim,0,82,128,4);return textureFrom(c,false);
  }
