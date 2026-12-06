@@ -33,3 +33,9 @@ No source photograph is bundled. The models are stylised interpretations, not ex
 - Hele Building (way/202550311): teal metal cladding, white upper walls, window bands and sunshade detail. Reference: https://www.geograph.org.uk/photo/371960 and https://www.geograph.org.uk/photo/3701201
 
 Tower placement and lower nave heights are reference-informed estimates within mapped footprints; survey maximum is retained for tower tops. Station canopy and cupola dimensions and frontage alignment are approximations, and the campus is not a full reconstruction. Older photographic references may not show recent alterations. Visual validation is outstanding.
+
+## Pass 03 — named retail frontage
+
+The bundled snapshot identifies Marks & Spencer, Tesco Express, Bang & Olufsen, Mol's Coffee House, Sainsbury's, Aldi, Waitrose, Poundland and numerous named pubs and cafés. Exact building IDs and contained mapped POIs receive individual text signage, category-aware pixel windows and street-facing sloping fascias. Multi-unit frontages are estimated; no shop is assigned using name/address proximity alone. The atlas is shared across chunks to avoid a draw call or texture per business.
+
+Initial `retail.geojson` contains 42 existing mapped nightlife point records, not a newly downloaded shop census. `npm run map:retail` imports additional named retail nodes from `.cache/exeter-osm.json` (created by `npm run map:fetch`); upper-floor-only nodes are excluded. The raw OSM API was inaccessible during implementation, so unmapped High Street shops remain generic. Current tenancy and brand colours are not surveyed; artwork is approximate. Real frontage dimensions and sign visibility still require a live visual check.

@@ -19,7 +19,8 @@
     "map:junctions": "node scripts/fetch-junctions.mjs",
     "map:restrictions": "node scripts/fetch-restrictions.mjs",
     "map:walls": "node scripts/fetch-walls.mjs",
-    "map:platforms": "node scripts/fetch-platforms.mjs"
+    "map:platforms": "node scripts/fetch-platforms.mjs",
+    "map:retail": "node scripts/import-retail.mjs"
   },
   "dependencies": {
     "three": "0.187.0"
