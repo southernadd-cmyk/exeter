@@ -107,35 +107,52 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
   );
   // Union each pavement layer across the entire road group before painting
   // the next one. This avoids dark outlines across adjoining pavements.
-  const sidewalkWidth = (f) => {
-    const tag = f.tags.sidewalk;
-    if (["no", "none", "separate"].includes(tag)) return 0;
-    if (!tag && /^(motorway|trunk|service|track)/.test(f.tags.highway || "")) return 0;
-    const width = Number.parseFloat(f.tags["sidewalk:width"]);
-    return width > 0 && width <= 8 ? width : 1.8;
+  // OSM left/right are relative to the direction of the mapped way.
+  // Reference audit: Hele Road (way/8025647) is explicitly left-only,
+  // as are sections of Howell Road and Southernhay East. Do not infer
+  // a second pavement there merely to make the street symmetrical.
+  const sidewalks = f => {
+    const t=f.tags, tag=t.sidewalk;
+    const absent=v=>["no","none","separate"].includes(v);
+    const fallback=!absent(tag) && (!!tag || !/^(motorway|trunk|service|track)/.test(t.highway||""));
+    return [-1,1].flatMap(side=>{
+      const key=side===1?"left":"right";
+      const explicit=t["sidewalk:"+key]??t["sidewalk:both"];
+      const on=explicit!==undefined ? !absent(explicit) :
+        fallback && (tag!=="left"&&tag!=="right"||tag===key);
+      if(!on)return [];
+      const w=Number.parseFloat(t["sidewalk:"+key+":width"]??t["sidewalk:both:width"]??t["sidewalk:width"]);
+      return [{side,w:w>0&&w<=8?w:1.8}];
+    });
   };
-  const pavementStroke = (f, extra, style) => {
-    const w = sidewalkWidth(f);
-    if (!w) return;
-    line(ctx, f.points);
-    ctx.strokeStyle = style;
-    ctx.lineWidth = f.width + extra(w);
-    ctx.stroke();
+  // An offset stroke with a round join, bounded at each mapped way end.
+  // All paved bands are painted before the asphalt union so adjoining
+  // carriageways open the junction mouths.
+  const pavementStroke=(f,part,style)=>{
+    for(const {side,w} of sidewalks(f)){
+      const kerb=part==="kerb"||part==="shadow";
+      const width=kerb?(part==="kerb"?.75:.32):w+(part==="edge"?.6:0);
+      const offset=side*(f.width/2+(kerb?0:w/2));
+      offsetLine(ctx,f.points,offset);
+      ctx.strokeStyle=style;ctx.lineWidth=width;ctx.stroke();
+    }
   };
-  const casing = (roads) => {
-    for (const f of roads) pavementStroke(f, w => 2 * w + 0.6, "#646358");
-    for (const f of roads) pavementStroke(f, w => 2 * w, pattern(ctx, "paving"));
-    // Kerbs follow the carriageway union rather than the boundary of an
-    // individual way. The asphalt pass removes all interior kerb strokes.
-    for (const f of roads) pavementStroke(f, () => 0.75, "#c7c2b1");
-    for (const f of roads) pavementStroke(f, () => 0.32, "#827e72");
+  const casing=roads=>{
+    for(const f of roads)pavementStroke(f,"edge","#646358");
+    for(const f of roads)pavementStroke(f,"paving",pattern(ctx,"paving"));
+    for(const f of roads)pavementStroke(f,"kerb","#c7c2b1");
+    for(const f of roads)pavementStroke(f,"shadow","#827e72");
   };
+  // Surface tags apply to vehicular ways too: e.g. Brunel Close and
+  // Mildmay Close near St David's are mapped as paving stones.
+  const materials=new Map(Object.entries({
+    asphalt:"asphalt",concrete:"concrete",grass:"grass",ground:"soil",
+    dirt:"soil",gravel:"dirt",compacted:"dirt",paving_stones:"paving",
+    sett:"cobble",cobblestone:"cobble",unhewn_cobblestone:"cobble"
+  }));
   const road = (f) => {
     line(ctx, f.points);
-    ctx.strokeStyle = pattern(
-      ctx,
-      foot(f) ? ({asphalt:"asphalt",concrete:"concrete",grass:"grass",ground:"soil",dirt:"soil",gravel:"dirt",compacted:"dirt",paving_stones:"paving",sett:"cobble",cobblestone:"cobble"}[f.tags.surface] || "paving") : "asphalt",
-    );
+    ctx.strokeStyle = pattern(ctx,materials.get(f.tags.surface) || (foot(f)?"paving":"asphalt"));
     ctx.lineWidth = f.width;
     ctx.stroke();
     if (f.tags.highway === "steps") {
