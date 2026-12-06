@@ -105,8 +105,14 @@ export function resolveContact(a,b,c){
   const relative=(av[0]-bv[0])*nx+(av[1]-bv[1])*nz;
   if(relative<0){
     const ca=cross(ax,az,nx,nz),cb=cross(bx,bz,nx,nz);
-    const j=-(1.18)*relative/(sum+ca*ca*invMoment(a)+cb*cb*invMoment(b));
+    const j=-(1+(relative<-5?.18:0))*relative/(sum+ca*ca*invMoment(a)+cb*cb*invMoment(b));
     impulse(a,j*nx,j*nz,ax,az);impulse(b,-j*nx,-j*nz,bx,bz);
+    // Coulomb-limited tangential impulse: glancing contact retains some
+    // momentum but does not slide indefinitely along another vehicle.
+    const tx=-nz,tz=nx,aa=contactVelocity(a,ax,az),bb=contactVelocity(b,bx,bz);
+    const ta=cross(ax,az,tx,tz),tb=cross(bx,bz,tx,tz);
+    const jt=clamp(-((aa[0]-bb[0])*tx+(aa[1]-bb[1])*tz)/(sum+ta*ta*invMoment(a)+tb*tb*invMoment(b)),-j*.28,j*.28);
+    impulse(a,jt*tx,jt*tz,ax,az);impulse(b,-jt*tx,-jt*tz,bx,bz);
   }
   const correction=Math.max(0,c.depth-.015)*.86/sum;
   a.x+=nx*correction*ia;a.z+=nz*correction*ia;b.x-=nx*correction*ib;b.z-=nz*correction*ib;

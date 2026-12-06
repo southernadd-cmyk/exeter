@@ -10,7 +10,8 @@ import { project } from "../geo.js";
 import { CityView } from "./view.js";
 import { Network, canDrive, canBus, canWalk } from "./network.js";
 import { Traffic, Vehicle } from "./vehicles.js";
-import { vehicleContact, resolveContact, refreshSpeed } from "./driving.js";
+import { refreshSpeed } from "./driving.js";
+import {solveVehicles,impactDamage} from "./collisionSolver.js";
 import { Pedestrians } from "./peds.js";
 import { Railway, STATIONS } from "./trains.js";
 import { Player } from "./player.js";
@@ -276,30 +277,30 @@ function setupEvents() {
   ev.on("npcMeleeHit",()=>{game.effects.shake=Math.max(game.effects.shake,.12);game.combatAudio.play("fists",true);});
   ev.on("meleeSwing",({weapon,hit})=>game.combatAudio.play(weapon,hit));
   ev.on("weaponPickup",({id})=>{message("Picked up "+MELEE.find(w=>w.id===id).name,2);game.combatAudio.play("pickup");});
-  ev.on("pedKilled", () => {
-    addCash(10, "");
-    game.police.crime(0.7);
+  ev.on("pedKilled", ({playerCaused}) => {
+    if(playerCaused){addCash(10,"");game.police.crime(.7);}
   });
   ev.on("carjack", ({ vehicle }) => {
     const route = vehicle.route ? `: route ${vehicle.route.ref}${vehicle.route.to ? ` to ${vehicle.route.to}` : ""}` : "";
     message(`Stole ${/^([aeiou]|SUV)/i.test(vehicle.spec.name) ? "an" : "a"} ${vehicle.spec.name}${route}`, 3);
     game.police.crime(vehicle.type === "police" ? 2 : 0.25);
   });
-  ev.on("explode", ({ vehicle }) => {
-    game.effects.explosion(vehicle.x, vehicle.y, vehicle.z);
-    if (vehicle !== game.player.vehicle) addCash(50, "wreck");
-    game.police.crime(vehicle.type === "police" ? 1.5 : 0.6);
-    for (const p of [...game.peds.near(vehicle.x, vehicle.z, 6)]) game.peds.kill(p);
-    for (const v of game.vehicles) if (v !== vehicle && Math.hypot(v.x - vehicle.x, v.z - vehicle.z) < 6) v.damage(40);
-    const pl = game.player;
-    if (!pl.vehicle && Math.hypot(pl.x - vehicle.x, pl.z - vehicle.z) < 6) pl.hurt(70);
+  ev.on("explode", ({vehicle,playerCaused})=>{
+    game.effects.explosion(vehicle.x,vehicle.y,vehicle.z);
+    if(playerCaused){if(vehicle!==game.player.vehicle)addCash(50,"wreck");game.police.crime(vehicle.type==="police"?1.5:.6);}
+    const near=a=>Math.abs(a.y-vehicle.y)<2&&Math.hypot(a.x-vehicle.x,a.z-vehicle.z)<6;
+    for(const p of [...game.peds.near(vehicle.x,vehicle.z,6)])if(near(p))game.peds.kill(p,0,0,playerCaused);
+    for(const v of game.vehicles)if(v!==vehicle&&near(v))v.damage(40,playerCaused);
+    const pl=game.player;if(!pl.vehicle&&near(pl))pl.hurt(70);
   });
   ev.on("splash", ({ vehicle }) => {
     game.effects.splash(vehicle.x, vehicle.y, vehicle.z);
     if (vehicle === game.player.vehicle) message("Into the Exe!", 2);
   });
-  ev.on("crash", ({ vehicle, impact }) => {
-    if (vehicle === game.player.vehicle && impact > 10) game.effects.shake = Math.min(1, impact / 25);
+  ev.on("crash", ({vehicle,impact,point})=>{
+    if(!vehicle)return;
+    if(impact>5)game.effects.crash(point?.[0]??vehicle.x,vehicle.y,point?.[1]??vehicle.z,impact);
+    if(vehicle===game.player.vehicle&&impact>5)game.effects.shake=Math.max(game.effects.shake,Math.min(.85,impact/26));
   });
   ev.on("trainStop", ({ station }) => {
     const [px, , pz] = game.player.position;
@@ -484,6 +485,7 @@ function step(dt) {
   game.peds.update(dt, focus);
   game.railway.update(dt);
   game.police.update(dt);
+  for(const v of game.vehicles)v.updateDamage(dt);
   // Unattended cars coast to a stop.
   for (const v of game.vehicles)
     if (!v.interaction && !v.driver && (Math.abs(v.vx) + Math.abs(v.vz) > 0.05 || v.sinking)) v.drive({ throttle: 0, steer: 0, handbrake: true }, dt);
@@ -514,35 +516,32 @@ function redLight([x0, z0], v) {
 function collisions(dt) {
   const player = game.player;
   const vehicles=game.vehicles;
-  const active=v=>v.driver==="player"||v.driver==="police"||v.stunned>0||(!v.driver&&Math.hypot(v.vx,v.vz)>.05);
-  const physical=vehicles.filter(active),changed=new Set();
-  // Each pair receives at most one damage event per tick. Two solver passes
-  // help clear overlaps without repeating the same impact damage.
-  for(let pass=0;pass<2;pass++)for(let i=0;i<vehicles.length;i++)for(let j=i+1;j<vehicles.length;j++){
-    const a=vehicles[i],b=vehicles[j];
-    if(!active(a)&&!active(b))continue;
-    if(Math.abs(a.y-b.y)>1.8||Math.abs(a.x-b.x)>14||Math.abs(a.z-b.z)>14)continue;
-    const c=vehicleContact(a,b);if(!c)continue;
-    const impact=resolveContact(a,b,c);changed.add(a);changed.add(b);
-    if(impact>1.2){
-      for(const v of [a,b])if(v.driver==="ai"&&!v.interaction)v.stunned=Math.max(v.stunned,Math.min(2,impact*.12+.25));
+  const physical=vehicles.filter(v=>!v.wrecked&&v.sinking<1&&Math.hypot(v.vx,v.vz)>3);
+  solveVehicles(vehicles,{
+    onMoved:v=>{
+      // A car pushed sideways against scenery must not remain inside it.
+      if(!v.interaction&&!v.sinking)v.resolveScenery();
+      refreshSpeed(v);v.sync(dt);
+    },
+    onImpact:({a,b,impact,point})=>{
+      for(const v of [a,b])if(v.driver==="ai"&&!v.interaction&&impact>2)v.stunned=Math.max(v.stunned,Math.min(1.8,impact*.1+.18));
+      if(impact<=4||a.impactCooldown>0&&b.impactCooldown>0)return;
+      const playerCaused=a.driver==="player"||b.driver==="player"||a.playerDamageTime>0||b.playerDamageTime>0;
+      a.impactCooldown=b.impactCooldown=.16;
+      a.damage(impactDamage(impact,b.spec.mass,a.spec.mass),playerCaused);
+      b.damage(impactDamage(impact,a.spec.mass,b.spec.mass),playerCaused);
+      game.events.emit("crash",{vehicle:a.driver==="player"?a:b.driver==="player"?b:a,impact,point});
+      if((a.driver==="player"||b.driver==="player")&&(a.type==="police"||b.type==="police"))game.police.crime(.4);
     }
-    if(pass===0&&impact>5){
-      a.damage(impact*1.3);b.damage(impact*1.3);
-      if(a.driver==="player"||b.driver==="player"){
-        game.events.emit("crash",{vehicle:player.vehicle,impact});
-        if(a.type==="police"||b.type==="police")game.police.crime(.4);
-      }
-    }
-  }
-  for(const v of changed){refreshSpeed(v);if(!v.sinking)v.y=surfaceHeight(game.world,v.x,v.z,v.y);v.sync(dt);}
+  });
   // Running people over.
   for (const v of physical) {
     if (Math.hypot(v.vx,v.vz) < 3) continue;
     for (const p of [...game.peds.near(v.x, v.z, 6)]) {
       if (Math.abs(v.y - p.y) < 1.8 && v.circles().some(([cx, cz]) => Math.hypot(p.x - cx, p.z - cz) < v.radius + 0.35)) {
-        if (v.driver === "player") game.peds.kill(p, v.vx, v.vz);
-        else p.panic = 2;
+        if(v.driver==="player")game.peds.kill(p,v.vx,v.vz,true);
+        else if(!(p.knocked>0)&&Math.hypot(v.vx,v.vz)>8)game.peds.hit(p,35,null,null);
+        else p.panic=2;
       }
     }
   }
@@ -550,7 +549,7 @@ function collisions(dt) {
   const rail = game.railway;
   for (const v of game.vehicles) {
     if (v.wrecked) continue;
-    const h = rail.hit(v.x, v.z, v.radius + 0.4, v.y);
+    const h = v.circles().map(([x,z])=>rail.hit(x,z,v.radius+.4,v.y)).find(Boolean);
     if (h) {
       const sx = -h.fz,
         sz = h.fx,
@@ -559,11 +558,12 @@ function collisions(dt) {
       v.z += sz * side * 1.5;
       v.vx = sx * side * 8 + h.fx * 6;
       v.vz = sz * side * 8 + h.fz * 6;
-      v.damage(1000);
+      v.damage(1000,v.driver==="player");
+      v.sync(dt);
     }
   }
   if (!player.vehicle && rail.hit(player.x, player.z, 0.4, player.y)) player.hurt(1000);
-  for (const p of [...game.peds.list]) if (rail.hit(p.x, p.z, 0.4)) game.peds.kill(p);
+  for (const p of [...game.peds.list]) if (rail.hit(p.x, p.z, 0.4,p.y)) game.peds.kill(p,0,0,false);
   // Arrest requires sustained contact on the same level with a stopped suspect.
   if(game.police.stars>0&&game.police.arrest>=2&&!game.paused)
     respawn("BUSTED",-Math.min(game.cash,500));

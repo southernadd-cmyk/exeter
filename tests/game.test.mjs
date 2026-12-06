@@ -723,3 +723,23 @@ test("ENG04 handbrake overrides acceleration, drift recovers, braking precedes r
  for(let i=0;i<90;i++)driveMotion(b,{throttle:-1},1/60);
  assert.ok(b.speed<0);
 });
+
+test("ENG05 broad phase includes ordinary traffic, deduplicates long vehicles and respects levels",async()=>{
+ const {candidatePairs,solveVehicles}=await import("../src/game/collisionSolver.js");
+ const spec={width:2,length:4,mass:1};
+ const a={x:11,y:0,z:0,heading:0,vx:8,vz:0,yaw:0,spec,type:"hatch",driver:"ai"};
+ const b={...a,x:12.7,vx:0};
+ const upper={...a,y:6};
+ const distant={...a,x:100};
+ assert.equal(candidatePairs([a,b,upper,distant]).length,3);
+ let events=0;
+ solveVehicles([a,b,upper,distant],{onImpact:()=>events++});
+ assert.equal(events,1);assert.ok(b.vx>0);assert.equal(upper.x,11);
+});
+test("ENG05 damage scales with severity and vehicle mass",async()=>{
+ const {impactDamage,wallDamage}=await import("../src/game/collisionSolver.js");
+ assert.equal(impactDamage(3,2,1),0);
+ assert.ok(impactDamage(15,6,1)>impactDamage(15,1,6));
+ assert.ok(wallDamage(20)>wallDamage(8));
+ assert.ok(wallDamage(100)<=85);
+});

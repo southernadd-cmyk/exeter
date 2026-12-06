@@ -5,6 +5,7 @@ import { pushOut, inWater } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 
 import { driveMotion, wallImpulse, refreshSpeed } from "./driving.js";
+import {wallDamage} from "./collisionSolver.js";
 import { sameLevel,laneGap,exitBlocked,nearestOnEdge } from "./trafficIntelligence.js";
 // Bus route directions (indices into busRoutes) that run along this edge its way.
 const busRels = (edge) =>
@@ -41,7 +42,7 @@ export class Vehicle {
     this.pitch = 0;
     this.radius = this.spec.width / 2;
     this.interaction = false;
-    this.yaw=0;this.slip=0;this.drifting=false;
+    this.yaw=0;this.slip=0;this.drifting=false;this.impactCooldown=0;this.smokeTimer=0;this.playerDamageTime=0;
   }
   get forward() {
     return [Math.sin(this.heading), -Math.cos(this.heading)];
@@ -98,9 +99,10 @@ export class Vehicle {
       }
       if (!this.sinking) this.y = surfaceHeight(world, this.x, this.z, this.y);
     }
-    if (impact > 4) {
-      this.damage(impact * (impact > 12 ? 3 : 1.4));
-      this.game.events.emit("crash", { vehicle: this, impact });
+    if(impact>4&&this.impactCooldown<=0){
+      this.impactCooldown=.16;
+      this.damage(wallDamage(impact),this.driver==="player");
+      this.game.events.emit("crash",{vehicle:this,impact,point:[this.x,this.z]});
     }
     const ground = surfaceHeight(world, this.x, this.z, this.y);
     if (!this.sinking && ground < world.terrain.heightAt(this.x, this.z) + 0.3 && inWater(world, this.x, this.z)) {
@@ -116,16 +118,39 @@ export class Vehicle {
     refreshSpeed(this);
     this.sync(dt);
   }
-  damage(amount) {
-    if (this.wrecked) return;
-    this.health -= amount;
-    if (this.health <= 0) this.explode();
+  resolveScenery(){
+    for(let pass=0;pass<3;pass++){
+      let best=null;
+      for(const [x,z] of this.circles()){
+        const r=pushOut(this.game.world,x,z,this.radius,{y:this.y}),depth=Math.hypot(r.px,r.pz);
+        if(r.hit&&depth>1e-5&&(!best||depth>best.depth))best={r,depth,x,z};
+      }
+      if(!best)break;
+      const {r,depth,x,z}=best,nx=r.px/depth,nz=r.pz/depth;
+      wallImpulse(this,nx,nz,x-nx*this.radius,z-nz*this.radius);
+      this.x+=r.px;this.z+=r.pz;
+    }
+    this.y=surfaceHeight(this.game.world,this.x,this.z,this.y);
+  }
+  damage(amount,playerCaused=false) {
+    if(this.wrecked||amount<=0)return;
+    if(playerCaused)this.playerDamageTime=6;
+    this.health=Math.max(0,this.health-amount);
+    const h=this.health/this.maxHealth;
+    this.mesh.material.color.setRGB(.45+.55*h,.43+.57*h,.40+.60*h);
+    if(this.health<=0)this.explode();
+  }
+  updateDamage(dt){
+    this.impactCooldown=Math.max(0,this.impactCooldown-dt);this.playerDamageTime=Math.max(0,this.playerDamageTime-dt);
+    if(this.wrecked||this.sinking||this.health/this.maxHealth>.35)return;
+    this.smokeTimer-=dt;
+    if(this.smokeTimer<=0){this.smokeTimer=this.health/this.maxHealth<.15?.16:.34;this.game.effects?.vehicleSmoke(this);}
   }
   explode() {
     this.wrecked = true;
     this.health = 0;
     this.mesh.material.color.set(0x222222);
-    this.game.events.emit("explode", { vehicle: this });
+    this.game.events.emit("explode", { vehicle: this,playerCaused:this.driver==="player"||this.playerDamageTime>0 });
   }
   sync(dt) {
     const [fx, fz] = this.forward,
