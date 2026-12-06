@@ -109,12 +109,12 @@ export function namedLandmarkGeometries(f,world){
  const surveyed=Number.parseFloat(f.tags.height)||Number.parseFloat(f.tags["building:levels"])*3+1||12;
  if(key==="johnLewis"){
    // The bundled elevation record is a footprint-wide maximum, not a separate podium survey.
-   clone.tags.height=String(Math.min(surveyed,Math.max(8,surveyed*.32)));
+   clone.tags.height=String(Math.min(surveyed,Math.max(8,surveyed*.48)));
    clone.tags["roof:shape"]="flat";clone.tags["roof:height"]="0";
  }
  if(key==="sidwellParish"){
    clone.tags["roof:shape"]="gabled";clone.tags["roof:material"]="copper";
-   clone.tags.height=String(Math.min(surveyed,Math.max(6,surveyed*.78)));
+   clone.tags.height=String(surveyed);
    clone.tags["roof:height"]=String(Math.min(2.8,surveyed*.22));
  }
  if(model.tower){
@@ -185,17 +185,6 @@ export function namedLandmarkGeometries(f,world){
    strip(parts,front,h-.13,.25,.30,trim,w);
    if(style.rise>.3)pediment(parts,front,h,Math.min(style.rise,2),w*.76,trim);
    for(const e of es.filter(e=>e.len>5&&e!==front))facade(parts,e,"lm-front-"+key,h,.04);
-   // Approximate bell tower within the mapped church outline, using the survey maximum.
-   const [x,z]=project([-3.52496,50.72732]);let width=4;
-   while(width>1&& ![-1,1].every(i=>[-1,1].every(j=>pointInPolygon(x+i*width/2,z+j*width/2,f.points))))width*=.85;
-   if(width>1&&surveyed>style.height&&pointInPolygon(x,z,f.points)){
-     box(parts,"lm-wall-"+key,width,surveyed-.25,width,x,(surveyed-.25)/2,z);
-     box(parts,trim,width,.25,width,x,surveyed-.125,z);
-     for(const side of [-1,1]){
-       box(parts,"lm-dark-"+key,width*.48,.95,.08,x,surveyed-1.05,z+side*(width/2+.04));
-       box(parts,"lm-dark-"+key,.08,.95,width*.48,x+side*(width/2+.04),surveyed-1.05,z);
-     }
-   }
  }else if(key==="tuckers"&&front){
    facade(parts,front,"lm-front-"+key,h,.04);
    const w=front.len*.96,angle=-Math.atan2(front.uz,front.ux);
