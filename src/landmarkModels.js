@@ -6,6 +6,12 @@ import {canvas,textureFrom} from "./art.js";
 // Exact OSM IDs, not name matches (Guildhall shopping centre is not Guildhall).
 // Reference sources and limitations are recorded in docs/landmark-accuracy.md.
 export const LANDMARK_MODELS={
+ "way/283406587":{key:"tuckers",name:"Tuckers Hall",front:[-3.53515755,50.72067875],roof:"slate"},
+ "way/281565583":{key:"priory",name:"St Nicholas Priory",front:[-3.5350158,50.7218729],roof:"slate"},
+ "way/177964269":{key:"maryarches",name:"St Mary Arches",tower:[-3.533945,50.722298],towerWidth:3.4,roof:"slate"},
+ "way/177964270":{key:"stolave",name:"St Olave’s Church",tower:[-3.53394,50.721724],towerWidth:3.5,roof:"slate"},
+ "way/50362877":{key:"sacredheart",name:"Sacred Heart Church",tower:[-3.53112,50.72148],towerWidth:5,roof:"slate"},
+ "way/278216115":{key:"cornexchange",name:"Exeter Corn Exchange",front:[-3.5329628,50.72152695],roof:"flat",retainRetail:true},
  "way/41713684":{key:"princessNorth",name:"Princesshay north retail block",front:[-3.52835,50.72485],roof:"flat",retailComplex:true},
  "way/167238710":{key:"princessEast",name:"Princesshay east retail block",front:[-3.52720,50.72539],roof:"flat",retailComplex:true},
  "way/167238730":{key:"princessSouth",name:"Princesshay south retail block",front:[-3.52774,50.72452],roof:"flat",retailComplex:true},
@@ -30,6 +36,12 @@ export const LANDMARK_MODELS={
  "way/202550311":{key:"hele",name:"Exeter College Hele Building",front:[-3.53819,50.72823],roof:"lead"}
 };
 export const LANDMARK_COLOURS={
+ tuckers:["#674537","#a1684c","#d7c29e","#303a3b"],
+ priory:["#765040","#a37b5e","#c4ae8b","#373d3d"],
+ maryarches:["#665b51","#998678","#d2c2a9","#3b454b"],
+ stolave:["#704639","#9f7255","#cbb391","#353e41"],
+ sacredheart:["#66616a","#a19a91","#e2d8bf","#37434b"],
+ cornexchange:["#67564b","#ab8268","#dfdcd0","#4d707c"],
  princessNorth:["#505b60","#b9b8ad","#e3e3d8","#52767e"],
  princessEast:["#794f43","#b58068","#d9d4c9","#42636b"],
  princessSouth:["#776050","#ac886d","#d9d2bd","#52747f"],
@@ -92,6 +104,8 @@ export function namedLandmarkGeometries(f,world){
    clone.tags.height=String(Math.min(surveyed*.65,Math.max(5,Number.parseFloat(f.tags["roof:height"])||surveyed*.51)));
    clone.tags["roof:shape"]="gabled";clone.tags["roof:height"]=String(Math.min(3,Number(clone.tags.height)*.3));
  }
+ if(["tuckers","priory"].includes(key)&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="gabled";
+ if(key==="cornexchange"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="flat";
  if(key==="institution"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="hipped";
  if(key==="central"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="hipped";
  if(key==="stdavids")clone.tags["roof:shape"]="flat";
@@ -113,7 +127,38 @@ export function namedLandmarkGeometries(f,world){
  }
  const es=edges(f),front=landmarkFront(f,model),h=profile.base;
  const trim="lm-trim-"+key;
- if(model.retailComplex){
+ if(key==="tuckers"&&front){
+   facade(parts,front,"lm-front-"+key,h,.04);
+   const w=front.len*.96,angle=-Math.atan2(front.uz,front.ux);
+   for(let i=0;i<=4;i++){
+     const u=(i/4-.5)*w,x=front.x+front.ux*u+front.nx*.12,z=front.z+front.uz*u+front.nz*.12;
+     box(parts,"lm-wall-"+key,.27,h*.91,.27,x,h*.48,z,angle);
+     box(parts,trim,.38,.19,.35,x,h*.94,z,angle);
+   }
+   strip(parts,front,h*.50,.18,.25,trim,w);
+   strip(parts,front,h-.12,.34,.37,trim,w);
+ }else if(key==="priory"){
+   for(const e of es.filter(e=>e.len>4))facade(parts,e,"lm-front-"+key,h,.035);
+   const [x,z]=project([-3.53516,50.72194]),radius=1.55;
+   if(Array.from({length:8},(_,i)=>i*Math.PI/4).every(a=>pointInPolygon(x+radius*Math.cos(a),z+radius*Math.sin(a),f.points))){
+     const y=style.height,top=Math.max(y,h+.75),g=new THREE.CylinderGeometry(radius,radius,top,8).toNonIndexed();
+     g.translate(x,top/2,z);parts.push({material:"lm-wall-"+key,geometry:g});
+     const rim=new THREE.CylinderGeometry(radius+.07,radius+.07,.24,8).toNonIndexed();rim.translate(x,top-.12,z);parts.push({material:trim,geometry:rim});
+     const slit=new THREE.BoxGeometry(.16,.9,.10).toNonIndexed();slit.translate(x,top-1.5,z-radius+.01);parts.push({material:"lm-dark-"+key,geometry:slit});
+   }else if(front)strip(parts,front,h-.16,.24,.22,trim);
+ }else if(key==="cornexchange"&&front){
+   facade(parts,front,"lm-front-"+key,h,.045);
+   for(const e of es.filter(e=>e.len>5)){
+     strip(parts,e,h-.14,.30,.26,trim);
+     strip(parts,e,Math.min(3.5,h*.34),.25,.35,trim);
+     if(e!==front&&e.len>12)facade(parts,e,"lm-front-"+key,h,.035);
+   }
+   const w=front.len*.92,angle=-Math.atan2(front.uz,front.ux);
+   for(let i=0;i<=3;i++){
+     const u=(i/3-.5)*w;
+     box(parts,trim,.28,h*.66,.31,front.x+front.ux*u+front.nx*.09,h*.65,front.z+front.uz*u+front.nz*.09,angle);
+   }
+ }else if(model.retailComplex){
    const parking=key==="guildParking",dark="lm-dark-"+key;
    // Mapped edges only; restrained parapets and bands follow the real perimeter.
    for(const e of es.filter(e=>e.len>.4)){
@@ -249,7 +294,7 @@ export function namedLandmarkGeometries(f,world){
  }else if(model.tower){
    const [x,z]=project(model.tower),max=surveyed,low=style.height*.65;
    let w=model.towerWidth||(key==="davidchurch"?7:4.6);
-   const quarter=["stmartin","ststephen","stpetrock"].includes(key);
+   const quarter=["stmartin","ststephen","stpetrock","maryarches","stolave","sacredheart"].includes(key);
    if(quarter)for(const e of es.filter(e=>e.len>3)){facade(parts,e,"lm-front-"+key,h);strip(parts,e,h-.18,.18,.15,trim);}
    while(w>1.5&&![-1,1].every(a=>[-1,1].every(b=>pointInPolygon(x+a*w/2,z+b*w/2,f.points))))w*=.85;
    if(w>1.5&&pointInPolygon(x,z,f.points)){
@@ -263,10 +308,13 @@ export function namedLandmarkGeometries(f,world){
        const e={a:[x-ux*w/2+nx*w/2,z-uz*w/2+nz*w/2],len:w,ux,uz,nx,nz,x:x+nx*w/2,z:z+nz*w/2};
        const before=parts.length;facade(parts,e,"lm-front-"+key,top);parts[before].geometry.translate(0,0,0);
        strip(parts,e,top-.1,.32,.3,trim);strip(parts,e,top*.62,.18,.18,trim);
-       if(key==="stmartin")strip(parts,e,max-.28,.40,.22,trim);
+       if(["stmartin","maryarches","sacredheart"].includes(key))strip(parts,e,max-.28,.40,.22,trim);
        else for(let j=0;j<4;j++){const u=(j/3-.5)*w*.9;box(parts,trim,w*.15,.55,w*.15,e.x+ux*u,max-.28,e.z+uz*u,-ang);}
      }
-     for(const dx of [-1,1])for(const dz of [-1,1])box(parts,trim,.38,top*.88,.38,x+dx*w*.47,top*.47,z+dz*w*.47);
+     for(const dx of [-1,1])for(const dz of [-1,1]){
+       box(parts,trim,.38,top*.88,.38,x+dx*w*.47,top*.47,z+dz*w*.47);
+       if(key==="maryarches"){const g=new THREE.SphereGeometry(.18,8,6).toNonIndexed();g.translate(x+dx*w*.43,max-.05,z+dz*w*.43);parts.push({material:trim,geometry:g});}
+     }
    }
  }else if(key==="hele"){
    for(const e of es.filter(e=>e.len>3)){
@@ -314,6 +362,29 @@ export function landmarkTexture(key,front=false){
      if(front&&key==="guildHigh"){rect(glass,0,8,128,84);for(let x=0;x<128;x+=16)rect(trim,x,8,2,84);for(let y=8;y<92;y+=21)rect(trim,0,y,128,2);}
    }
    return textureFrom(c,true);
+ }
+ if(key==="tuckers"&&front){
+   for(let i=0;i<4;i++){window(i*32+5,15,21,37,true);window(i*32+5,76,21,35,true);rect(trim,i*32+15,23,1,27);}
+   rect(dark,5,81,21,47);rect(trim,0,59,128,5);rect(trim,0,0,128,6);return textureFrom(c,false);
+ }
+ if(key==="priory"){
+   if(front){window(12,26,13,16);window(70,22,18,20);window(48,79,13,17);rect("#38545c",104,89,18,39);}
+   else for(const y of [23,80])window(56,y,12,18);
+   return textureFrom(c,!front);
+ }
+ if(front&&["maryarches","stolave","sacredheart"].includes(key)){
+   if(key==="sacredheart"){for(const x of [13,74])window(x,12,40,46,true);for(const x of [12,49,86])window(x,69,27,46,true);}
+   else {for(const x of [11,49,87])window(x,47,29,63,true);if(key==="maryarches"){
+     ctx.fillStyle=trim;ctx.beginPath();ctx.arc(64,28,12,0,Math.PI*2);ctx.fill();ctx.fillStyle=glass;ctx.beginPath();ctx.arc(64,28,9,0,Math.PI*2);ctx.fill();rect(trim,63,21,2,8);rect(trim,64,28,6,1);
+   }else {window(43,12,42,24,true);}}
+   rect(trim,0,0,128,4);return textureFrom(c,false);
+ }
+ if(key==="cornexchange"){
+   rect(body,0,0,128,128);
+   for(const y of [8,47]){rect(trim,0,y,128,4);for(let x=3;x<128;x+=21){rect(glass,x,y+5,18,29);rect("#a2babd",x+2,y+7,3,25);}}
+   rect(trim,0,88,128,5);
+   if(front){rect(dark,0,94,128,34);for(let x=3;x<128;x+=24)rect(glass,x,99,19,29);rect(trim,31,78,66,10);ctx.font="bold 7px monospace";ctx.textAlign="center";ctx.fillStyle=dark;ctx.fillText("CORN EXCHANGE",64,85,64);}
+   return textureFrom(c,!front);
  }
  if(key==="mols"){
    rect("#eee9dc",0,0,128,128);rect(dark,0,0,128,5);
