@@ -79,21 +79,30 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
       !isBridge(f.tags) &&
       !(f.kind === "road" && isTunnel(f.tags) && Number.parseFloat(f.tags.layer) < 0),
   );
-  const casing = (f) => {
+  // Union each pavement layer across the entire road group before painting
+  // the next one. This avoids dark outlines across adjoining pavements.
+  const sidewalkWidth = (f) => {
+    const tag = f.tags.sidewalk;
+    if (["no", "none", "separate"].includes(tag)) return 0;
+    if (!tag && /^(motorway|trunk|service|track)/.test(f.tags.highway || "")) return 0;
+    const width = Number.parseFloat(f.tags["sidewalk:width"]);
+    return width > 0 && width <= 8 ? width : 1.8;
+  };
+  const pavementStroke = (f, extra, style) => {
+    const w = sidewalkWidth(f);
+    if (!w) return;
     line(ctx, f.points);
-    const sidewalk = !["no", "none", "separate"].includes(f.tags.sidewalk);
-    ctx.strokeStyle = "#323343";
-    ctx.lineWidth = f.width + (sidewalk ? 4.2 : 0.7);
+    ctx.strokeStyle = style;
+    ctx.lineWidth = f.width + extra(w);
     ctx.stroke();
-    if (sidewalk) {
-      ctx.strokeStyle = pattern(ctx, "paving");
-      ctx.lineWidth = f.width + 3.6;
-      ctx.stroke();
-      ctx.strokeStyle = "#c7c2b1";
-      ctx.lineWidth = f.width + 0.75;
-      ctx.stroke();
-      ctx.strokeStyle="#827e72";ctx.lineWidth=f.width+.32;ctx.stroke();
-    }
+  };
+  const casing = (roads) => {
+    for (const f of roads) pavementStroke(f, w => 2 * w + 0.6, "#646358");
+    for (const f of roads) pavementStroke(f, w => 2 * w, pattern(ctx, "paving"));
+    // Kerbs follow the carriageway union rather than the boundary of an
+    // individual way. The asphalt pass removes all interior kerb strokes.
+    for (const f of roads) pavementStroke(f, () => 0.75, "#c7c2b1");
+    for (const f of roads) pavementStroke(f, () => 0.32, "#827e72");
   };
   const road = (f) => {
     line(ctx, f.points);
@@ -174,9 +183,9 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     laneArrows(ctx, f);
   };
   for (const { roads, rails } of transportLayers(visible)) {
-    for (const f of roads.filter((f) => !foot(f))) casing(f);
-    for (const f of roads.filter(foot)) road(f);
     const carriageways = roads.filter((f) => !foot(f));
+    casing(carriageways);
+    for (const f of roads.filter(foot)) road(f);
     for (const f of carriageways) road(f);
     for (const f of carriageways) edgeDetail(f, carriageways);
     for (const f of roads) markings(f);
