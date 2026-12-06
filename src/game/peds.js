@@ -3,6 +3,7 @@ import { PED_LOOKS, PedSpriteCrowd, gaitState } from "./pedSprites.js";
 import { SpatialIndex } from "../geo.js";
 import { pushOut } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
+import { temperament,retaliation,startFight,stopFight,updateFight } from "./npcCombat.js";
 import { crossingAhead,crossingAllowed } from "./trafficIntelligence.js";
 
 const MAX = 240;
@@ -52,6 +53,7 @@ export class Pedestrians {
       heading: 0,
       phase: Math.random() * 10,
       panic: 0,
+      temperament:temperament(),health:100,fight:null,attackFrame:null,
       free: null, // when fleeing or knocked off the path: free movement
       bounds: [0, 0, 0, 0],
     };
@@ -72,12 +74,18 @@ export class Pedestrians {
   near(x, z, r) {
     return this.index.query([x - r, z - r, x + r, z + r]);
   }
-  hit(p,damage,source){
+  hit(p,damage,source,weapon){
     if(!this.list.includes(p)||p.knocked>0)return;
     p.health=Math.max(0,(p.health??100)-damage);
     p.crossing=null;p.free=true;p.stagger=.35;p.panic=5;
-    if(p.health<=0){p.knocked=7;p.stagger=0;}
-    for(const other of this.near(p.x,p.z,9))if(other!==p&&Math.abs(other.y-p.y)<1.8)other.panic=Math.max(other.panic,3);
+    if(p.fight){p.fight.melee.cancel();p.attackFrame=null;}
+    if(p.health<=0){p.knocked=7;p.stagger=0;stopFight(p);}
+    else if(source===this.game.player){
+      if(p.fight&&p.health>25){p.fight.life=14;p.panic=0;}
+      else if(retaliation(p,weapon?.id!=="fists",this.list.filter(q=>q.fight&&q!==p).length))startFight(p);
+      else stopFight(p);
+    }
+    for(const other of this.list)if(other!==p&&!other.fight&&Math.abs(other.y-p.y)<1.8&&Math.hypot(other.x-p.x,other.z-p.z)<9)other.panic=Math.max(other.panic,3);
   }
   kill(p, vx = 0, vz = 0) {
     const i=this.list.indexOf(p);if(i<0)return;
@@ -121,6 +129,8 @@ export class Pedestrians {
         if(p.knocked===0){p.health=65;p.panic=5;}
       }else if(p.stagger>0){
         p.stagger=Math.max(0,p.stagger-dt);
+      }else if(p.fight){
+        updateFight(p,player,this.game,dt);
       }else if (p.panic > 0) {
         p.panic -= dt;
         p.crossing=null;

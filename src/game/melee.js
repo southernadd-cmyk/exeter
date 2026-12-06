@@ -1,3 +1,4 @@
+import { pushOut,pushOutVehicles } from "./collide.js";
 // Arcade melee: fictional game balance, not real-world weapon physics.
 export const MELEE=[
   {id:"fists",name:"Fists",reach:1.35,damage:18,cycle:.46,windup:.13},
@@ -32,4 +33,15 @@ export class MeleeState{
     const pose=this.elapsed<this.swing.windup?0:this.elapsed<this.swing.windup+.12?1:2;
     return 12+MELEE.indexOf(this.swing)*3+pose;
   }
+}
+
+export function meleeBlocked(game,a,b){
+  const d=Math.hypot(a.x-b.x,a.z-b.z),n=Math.ceil(d/.25);
+  for(let i=1;i<n;i++){
+    const f=i/n,x=a.x+(b.x-a.x)*f,z=a.z+(b.z-a.z)*f;
+    if(pushOut(game.world,x,z,.12,{y:a.y}).hit)return true;
+    const r=pushOutVehicles(game.vehicles,x,z,a.y,.12);
+    if(Math.hypot(r.x-x,r.z-z)>.03)return true;
+  }
+  return false;
 }

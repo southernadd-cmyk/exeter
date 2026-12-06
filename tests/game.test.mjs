@@ -574,3 +574,16 @@ test("GTA08 weapon swings hit once and cannot be switched mid-swing",async()=>{
  state.update(.1,true,()=>hits++);state.cancel();state.update(.5,false,()=>hits++);
  assert.equal(hits,1);
 });
+
+test("GTA09 civilians have different retaliation thresholds and a bounded fight count",async()=>{
+ const {temperament,retaliation,disengage,startFight,stopFight}=await import("../src/game/npcCombat.js");
+ assert.equal(temperament(()=>.1),"timid");assert.equal(temperament(()=>.8),"defensive");assert.equal(temperament(()=>.99),"tough");
+ const p={temperament:"defensive",health:80,x:0,y:0,z:0};
+ assert.equal(retaliation(p,false,0),true);assert.equal(retaliation(p,true,0),false);
+ assert.equal(retaliation(p,false,3),false);assert.equal(retaliation({...p,health:10},false,0),false);
+ assert.equal(retaliation({...p,temperament:"tough"},true,0),true);
+ const player={x:1,y:0,z:0,health:100};
+ assert.equal(disengage(p,player),false);assert.equal(disengage(p,{...player,y:5}),true);
+ assert.equal(disengage(p,{...player,vehicle:{}}),true);
+ startFight(p);assert.equal(p.fight.life,14);stopFight(p);assert.equal(p.fight,null);assert.equal(p.panic,5);
+});
