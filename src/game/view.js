@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralTexture, pattern, canvas } from "../art.js";
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
 import { isBridge, isTunnel, roadDeckHalfWidth, roadDeckEdge, parkingSigns, carParkSurfaceAt } from "../elevation.js";
+import { subtractRailClearance } from "../railClearance.js";
 import { arrowShapes, laneLines } from "../lanes.js";
 import { isWall, wallColour, wallProfile } from "../walls.js";
 import { inWater } from "./collide.js";
@@ -29,6 +30,24 @@ function appendGeometry(batches, key, g, dy) {
   target.normal.push(g.getAttribute("normal").array);
   const uv = g.getAttribute("uv");
   target.uv.push(uv ? uv.array : new Float32Array((pos.length / 3) * 2));
+}
+// Only explicitly audited railway overpasses and facility passages are
+// clipped. Ordinary buildings and buried tunnel roofs are untouched.
+function clearRailGeometry(g,volumes,base){
+  const src=g.index?g.toNonIndexed():g;
+  const p=src.getAttribute("position"),n=src.getAttribute("normal"),u=src.getAttribute("uv");
+  const tris=[];
+  for(let i=0;i<p.count;i+=3){
+    tris.push([0,1,2].map(k=>{const j=i+k;return [p.getX(j),p.getY(j),p.getZ(j),n.getX(j),n.getY(j),n.getZ(j),u?.getX(j)||0,u?.getY(j)||0];}));
+  }
+  const result=subtractRailClearance(tris,volumes,base),pos=[],normal=[],uv=[];
+  for(const t of result)for(const v of t){pos.push(...v.slice(0,3));normal.push(...v.slice(3,6));uv.push(...v.slice(6,8));}
+  const out=new THREE.BufferGeometry();
+  out.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  out.setAttribute("normal",new THREE.Float32BufferAttribute(normal,3));
+  out.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+  if(src!==g)src.dispose();
+  return out;
 }
 function combined(attributes) {
   const g = new THREE.BufferGeometry();
@@ -832,7 +851,9 @@ export class CityView {
           geometry.dispose();
           continue;
         }
-        appendGeometry(batches, canopy ? "canopy" : material, geometry, base);
+        const cleared=f.railClearance?.length?clearRailGeometry(geometry,f.railClearance,base):geometry;
+        if(cleared.getAttribute("position").count)appendGeometry(batches, canopy ? "canopy" : material, cleared, base);
+        if(cleared!==geometry)cleared.dispose();
         geometry.dispose();
       }
       for (let i = 0; i < b.edges.length; i += 3) edges.push(b.edges[i], b.edges[i + 1] + base, b.edges[i + 2]);
