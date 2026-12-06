@@ -6,7 +6,7 @@ import {accessTimeline} from "./vehicleAccess.js";
 import { policeActive,canObserve,arrestPressure,heatStep,roadblockCandidate,sameFloor,flatDistance } from "./policeLogic.js";
 import { nearestOnEdge } from "./trafficIntelligence.js";
 import { FootOfficer,officerExitPoint } from "./footPolice.js";
-import { shouldExit,footArrest,searchGoals,policeGoal,advanceLine } from "./policeLogic.js";
+import { shouldExit,footArrest,searchGoals,policeGoal,advanceLine,dispatchNeeded } from "./policeLogic.js";
 
 export class Police {
   constructor(game, network) {
@@ -129,7 +129,7 @@ export class Police {
       if(units.length){const n=this.searchRound++%units.length,ordered=[...units.slice(n),...units.slice(0,n)];
         const goals=searchGoals(this.net,destination,ordered);ordered.forEach((u,i)=>{u.searchGoal=goals[i];if(u.chase)u.chase.timer=0;else u.routeTimer=0;});}
     }
-    if(destination&&this.lost<8&&this.cars.filter(c=>!c.roadblock).length+this.officers.length<want&&this.spawnTimer<=0){
+    if(destination&&this.lost<8&&dispatchNeeded(this.cars,this.officers,this.stars,target.inCar)&&this.spawnTimer<=0){
       this.spawnTimer=2.5;
       for(let i=0;i<4;i++){
         const a=Math.random()*Math.PI*2;
@@ -157,7 +157,7 @@ export class Police {
       if(shouldExit(c,target,this.visible)&&officerExitPoint(game,c)){
         c.vx=c.vz=c.speed=c.yaw=0;c.interaction=true;this.exits.set(c,{time:0});continue;
       }
-      if(!target.inCar&&this.visible&&sameFloor(c,target)&&flatDistance(c,target)<15&&!c.roadblock){
+      if(!target.inCar&&this.visible&&sameFloor(c,target)&&flatDistance(c,target)<15&&!c.roadblock&&officerExitPoint(game,c)){
         c.drive({throttle:0,steer:0,serviceBrake:1},dt);continue;
       }
       if(c.roadblock){
@@ -203,7 +203,7 @@ export class Police {
       }
     }
     if(!this.visible&&d<3&&Math.abs(car.y-py)<1.6)desired=0;
-    if(this.visible&&!this.game.player.vehicle&&d<10)desired=0;
+    if(this.visible&&!this.game.player.vehicle&&d<10&&officerExitPoint(this.game,car))desired=0;
     let input=trafficControls(car,goal,desired);
     ch.stuck=desired>2&&Math.abs(car.speed)<.7?(ch.stuck||0)+dt:0;
     if(ch.stuck>2){ch.reverse=.65;ch.stuck=0;ch.timer=0;}

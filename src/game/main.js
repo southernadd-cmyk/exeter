@@ -498,6 +498,7 @@ function step(dt) {
   game.junctions.update(dt);
   game.signals.update();
   const before = player.vehicle ? [player.vehicle.x, player.vehicle.z] : null;
+  const controlled=player.vehicle;
   player.update(input, dt);
   // Only while still driving: getting out this frame leaves no vehicle.
   if (before && player.vehicle) redLight(before, player.vehicle);
@@ -507,15 +508,16 @@ function step(dt) {
   game.railway.update(dt);
   game.police.update(dt);
   for(const v of game.vehicles)v.updateDamage(dt);
-  // Unattended cars coast to a stop.
-  for (const v of game.vehicles)
-    if (!v.interaction && !v.driver && (Math.abs(v.vx) + Math.abs(v.vz) > 0.05 || v.sinking)) v.drive({ throttle: 0, steer: 0, handbrake: true }, dt);
+  // Damaged AI and abandoned cars still coast and sink; a controlled
+  // vehicle has already advanced once this tick, even if the player exited.
+  for(const v of game.vehicles)
+    if(v!==controlled&&v!==player.vehicle&&!v.interaction&&(!v.driver||v.wrecked||v.sinking)&&(Math.abs(v.vx)+Math.abs(v.vz)>.05||v.sinking>0&&v.sinking<4))v.drive({throttle:0,steer:0,handbrake:true},dt);
   collisions(dt);
   player.resolveCars();
   game.missions.update(dt);
   game.equipment.update();
   game.effects.update(dt);
-  if (player.health <= 0) respawn("WASTED", -Math.min(game.cash, 200));
+  if (player.health <= 0&&!game.paused) respawn("WASTED", -Math.min(game.cash, 200));
 }
 
 // Driving through a red light in view of the police is a (small) crime.
@@ -592,6 +594,7 @@ function collisions(dt) {
 
 function respawn(word, penalty) {
   const el = $("#bigText");
+  if(!el.hidden)return;
   el.textContent = word;
   el.hidden = false;
   game.paused = true;resetInput();clock.reset();interpolation.reset();

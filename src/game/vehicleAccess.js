@@ -28,6 +28,7 @@ export function approachPath(v,x,z,clear=()=>true){
   const end=[d.side*w,d.hinge+d.length*.55],start=[a,b];
   const candidates=[];
   if(a*d.side>=w-.3)candidates.push([end]);
+  if(Math.abs(b)>=v.spec.length/2+.3){const endZ=Math.sign(b)*l;candidates.push([[a,endZ],[d.side*w,endZ],end]);}
   // A passenger-side approach walks around a bumper instead of crossing
   // the bonnet or teleporting through the vehicle.
   for(const back of [-l,l]){
