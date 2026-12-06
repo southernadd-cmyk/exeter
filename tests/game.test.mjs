@@ -1144,3 +1144,26 @@ test("RL09: Central station facade opens only around the mapped passenger stairc
   const hit=pushOut(world,x,z,.35,{y:t.y});
   assert.ok(Math.hypot(hit.x-x,hit.z-z)<.2,"Central stair facade still blocks the mapped route");
 });
+
+test("RL11: four mapped station bridges retain decks and exact passenger openings",async()=>{
+  const {stationBridgeDetails,STATION_BRIDGE_STYLES}=await import("../src/stationBridges.js");
+  const before=JSON.stringify(world.bridges.map(f=>[f.osmId,f.points,f.heights]));
+  const details=stationBridgeDetails(world);
+  assert.equal(details.length,4);
+  for(const d of details){
+    assert.equal(d.style,STATION_BRIDGE_STYLES[d.id]);
+    assert.ok(d.panels.length>0&&d.beams.length>0,d.id);
+    assert.deepEqual(d.sections,world.roadParapets.filter(p=>p.roadId===d.id));
+    for(const key of ["panels","roof","trim","glazing"])assert.ok(d[key].every(Number.isFinite)&&d[key].length%9===0,d.id);
+    if(d.style==="east")assert.equal(d.roof.length,0);
+    else assert.ok(d.roof.length>0,d.id);
+    if(d.style==="lattice")assert.ok(d.glazing.length>0,d.id);
+    for(const p of d.sections){
+      for(const t of [0,.5,1]){
+        const x=p.a[0]+(p.b[0]-p.a[0])*t,z=p.a[1]+(p.b[1]-p.a[1])*t,y=p.ha+(p.hb-p.ha)*t;
+        assert.ok(!railSupportConflict(world,x,z,y+.12,y+3.2,.045),d.id+" side encroaches on railway");
+      }
+    }
+  }
+  assert.equal(JSON.stringify(world.bridges.map(f=>[f.osmId,f.points,f.heights])),before);
+});

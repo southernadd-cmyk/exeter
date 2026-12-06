@@ -5,6 +5,7 @@ import { isBridge, isTunnel, roadDeckHalfWidth, roadDeckEdge, parkingSigns, carP
 import { subtractRailClearance, railSupportConflict } from "../railClearance.js";
 import { railTreeCrown, FENCE_HEIGHT } from "../railCorridor.js";
 import { NEW_NORTH_BRIDGE, newNorthMasonry, railCuttingPanels } from "../railMasonry.js";
+import { stationBridgeDetails, STATION_BRIDGE_STYLES } from "../stationBridges.js";
 import { arrowShapes, laneLines } from "../lanes.js";
 import { isWall, wallColour, wallProfile } from "../walls.js";
 import { inWater } from "./collide.js";
@@ -177,6 +178,7 @@ export class CityView {
     this.buildRailFences();
     this.buildPlatforms();
     this.buildStationCanopies();
+    this.buildStationFootbridges();
     this.resize();
   }
   // Railway platforms: a concrete top at 915 mm above the rail, a white
@@ -247,6 +249,35 @@ export class CityView {
       col = [];
     for (let i = 0; i < lines.length; i += 6) pos.push(lines[i], lines[i + 1], lines[i + 2]), col.push(lines[i + 3], lines[i + 4], lines[i + 5]);
     mesh(pos, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), col);
+  }
+  buildStationFootbridges(){
+    const palettes={
+      central:{panels:0xc5c0af,glazing:0x8c9c9e,roof:0x666b69,trim:0xa9a699,beams:0x8a877b},
+      lattice:{panels:0x405a4e,glazing:0x9cadaa,roof:0x676f70,trim:0xe0dacc,beams:0x3d5549},
+      east:{panels:0x41667c,glazing:0x9cadaa,roof:0x6b7478,trim:0x506b7b,beams:0x315568}
+    };
+    for(const d of stationBridgeDetails(this.world)){
+      const colors=palettes[d.style];
+      const add=(pos,color,glass=false)=>{
+        if(!pos.length)return;
+        const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
+        const mat=new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide,transparent:glass,opacity:glass?.43:1,depthWrite:!glass});
+        applyOcclusionMaterial(mat,this.occlusionUniforms);
+        const m=new THREE.Mesh(g,mat);m.castShadow=!glass;m.receiveShadow=true;this.scene.add(m);
+      };
+      for(const key of ["panels","glazing","roof","trim"])add(d[key],colors[key],key==="glazing");
+      const pos=[];
+      for(const {a,b,r} of d.beams){
+        const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),v=B.clone().sub(A),len=v.length();
+        if(len<.001)continue;
+        const g=new THREE.CylinderGeometry(r,r,len,6).toNonIndexed();
+        g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize()));
+        g.translate(...A.add(B).multiplyScalar(.5).toArray());
+        for(const n of g.attributes.position.array)pos.push(n);
+        g.dispose();
+      }
+      add(pos,colors.beams);
+    }
   }
   buildStationCanopies(){
     const top=[],fascia=[],posts=[];
@@ -753,6 +784,7 @@ export class CityView {
     };
     const buffers=Object.fromEntries(Object.keys(styles).map(k=>[k,{face:[],cap:[],rail:[]}]));
     for(const s of world.roadParapets || []){
+      if(STATION_BRIDGE_STYLES[s.roadId])continue; // detailed sides use the same physical segments
       const dx=s.b[0]-s.a[0], dz=s.b[1]-s.a[1], l=Math.hypot(dx,dz);
       if(!l)continue;
       const key=styles[s.style]?s.style:"stone", buf=buffers[key];
