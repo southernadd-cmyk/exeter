@@ -521,6 +521,93 @@ export class CityView {
       quad(out.walls, P(-o, track + 4.8), P(o, track + 4.8), P(o, top), P(-o, top));
       quad(mouths, P(-o, track - 0.5, -0.3), P(o, track - 0.5, -0.3), P(o, track + 4.8, -0.3), P(-o, track + 4.8, -0.3));
     }
+    // RD05C: original landmark superstructures, attached to the surveyed
+    // deck rather than changing its height or traffic graph. References:
+    // geograph.org.uk/photo/4535926, commons.wikimedia.org/wiki/File:Millers_Crossing,_Exeter_-_geograph.org.uk_-_782875.jpg
+    // and geograph.org.uk/photo/1919172. Dimensions except the 24 m Miller
+    // mast and six Iron Bridge spans are visual approximations.
+    const landmarkBeams = new Map();
+    const beam = (a,b,r,colour) => {
+      const A=new THREE.Vector3(...a), B=new THREE.Vector3(...b);
+      const d=B.clone().sub(A), length=d.length();
+      if(length<.001)return;
+      const g=new THREE.CylinderGeometry(r,r,length,6,1);
+      g.rotateX(0);
+      const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+      g.applyQuaternion(q);
+      g.translate(...A.clone().add(B).multiplyScalar(.5).toArray());
+      appendGeometry(landmarkBeams,colour,g,0);
+      g.dispose();
+    };
+    for(const f of world.bridges){
+      if(f.kind!=="road"||!f.heights)continue;
+      const name=f.tags.name||"";
+      const iron=name==="Iron Bridge" && f.tags.highway==="unclassified";
+      const mill=name==="Miller's Crossing" && f.tags.surface==="concrete";
+      const trew=name==="Trew's Weir Suspension Bridge";
+      if(!iron&&!mill&&!trew)continue;
+      const P=f.points,H=f.heights, lengths=[0];
+      for(let i=1;i<P.length;i++)lengths.push(lengths[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));
+      const total=lengths.at(-1);
+      if(total<5)continue;
+      const half=roadDeckHalfWidth(f);
+      const at=(t,o,y)=>{
+        const dist=Math.max(0,Math.min(total,t*total));
+        let i=1;
+        while(i<P.length-1 && lengths[i]<dist)i++;
+        const l=lengths[i]-lengths[i-1]||1,u=(dist-lengths[i-1])/l;
+        const dx=(P[i][0]-P[i-1][0])/l,dz=(P[i][1]-P[i-1][1])/l;
+        return [P[i-1][0]+dx*l*u+dz*o,H[i-1]+(H[i]-H[i-1])*u+y,P[i-1][1]+dz*l*u-dx*o];
+      };
+      if(iron){
+        const green=0x38574e;
+        for(const side of [-1,1]){
+          const o=side*(half-.35);
+          for(let k=0;k<6;k++){
+            const arch=(u)=>at((k+u)/6,o,-.9-3.0*(2*u-1)**2);
+            for(let j=0;j<12;j++)beam(arch(j/12),arch((j+1)/12),.13,green);
+            for(let j=1;j<8;j++){
+              const u=j/8;
+              beam(arch(u),at((k+u)/6,o,-.35),.045,green);
+            }
+            if(k>0){
+              const a=arch(0), ground=terrain.heightAt(a[0],a[2]);
+              if(a[1]>ground)beam([a[0],ground,a[2]],a,.22,green);
+            }
+          }
+        }
+      }else if(mill){
+        const steel=0xc4c9c9, cable=0xa6afb1;
+        // The main river span has a tall inclined A-frame at the island end.
+        const mast=at(.94,0,24);
+        for(const side of [-1,1]){
+          const foot=at(.99,side*(half+.45),0);
+          beam(foot,mast,.30,steel);
+          for(const t of [.06,.30,.54,.76])beam(mast,at(t,side*(half-.18),.1),.045,cable);
+          beam(mast,at(1,side*(half+1.3),-1.2),.09,cable);
+        }
+      }else{
+        const tower=0xd2d1c5, cable=0x3a4742;
+        for(const t of [.04,.96]){
+          for(const side of [-1,1])beam(at(t,side*(half+.22),0),at(t,side*(half+.22),6),.14,tower);
+          beam(at(t,-half-.22,6),at(t,half+.22,6),.13,tower);
+        }
+        for(const side of [-1,1]){
+          const o=side*(half-.15);
+          const top=t=>at(t,o,1.65+4.35*((t-.5)/.46)**2);
+          const n=24;
+          for(let j=0;j<n;j++){
+            const t0=.04+.92*j/n,t1=.04+.92*(j+1)/n;
+            beam(top(t0),top(t1),.065,cable);
+            if(j>0)beam(top(t0),at(t0,o,1.05),.025,cable);
+          }
+        }
+      }
+    }
+    for(const [colour,attrs] of landmarkBeams){
+      const m=new THREE.Mesh(combined(attrs),new THREE.MeshLambertMaterial({color:colour}));
+      m.castShadow=true;m.receiveShadow=true;this.scene.add(m);
+    }
     // Road deck: asphalt; its lane lines are separate strips.
     const roadTex = canvas(64);
     let ctx = roadTex.getContext("2d");
