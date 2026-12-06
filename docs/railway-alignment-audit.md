@@ -25,3 +25,8 @@ Classify centreline/building intersections at runtime; selectively subtract a 4.
 
 ## Outstanding
 Live visual verification at Queen Street, all four named tunnel mouths, St David's depot and the wash. Road/rail vertical clearance measurements, continuous retaining walls, real bridge arches at New North Road, near-miss structures and fences, and station-specific structural detail remain separate follow-ups. Photographs were used as references, not copied into the game. Clearances are game approximations, not engineering measurements.
+
+## RL04 — New North Road and Central cutting masonry
+The mapped road bridge is way/26626694; it crosses three mapped railway ways (1455021190, 1455021195 and 32485611). The new structure follows the existing curved road deck and track geometry rather than a fixed span pattern. Stone spandrels, brick soffits and arch ring courses replace generic piers at this bridge. Conservative cell-by-cell clearance checks omit masonry wherever the existing road elevation cannot accommodate it. Inferred retaining wall panels and coping are limited to steep banks along the mapped Central approach rails, avoiding platforms, roads, buildings and railway envelopes.
+
+References: https://sremg.org.uk/structures/struct_14.html (stone piers and brick reinforcement); https://historicengland.org.uk/images-books/photos/item/EHC01/314/43/25 (segmental arches); https://sremg.org.uk/structures/struct_11.html (Central retaining wall). These are architectural references; arch widths, curvature, retaining panel locations and materials are approximate, not a measured reconstruction. Actual deck-height deficiencies are not corrected in this pass. Blind-arch detailing and live visual verification remain outstanding.

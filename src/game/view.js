@@ -3,6 +3,7 @@ import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralText
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
 import { isBridge, isTunnel, roadDeckHalfWidth, roadDeckEdge, parkingSigns, carParkSurfaceAt } from "../elevation.js";
 import { subtractRailClearance, railSupportConflict } from "../railClearance.js";
+import { NEW_NORTH_BRIDGE, newNorthMasonry, railCuttingPanels } from "../railMasonry.js";
 import { arrowShapes, laneLines } from "../lanes.js";
 import { isWall, wallColour, wallProfile } from "../walls.js";
 import { inWater } from "./collide.js";
@@ -316,6 +317,7 @@ export class CityView {
       terrain = this.terrain;
     const out = { road: [], roadUv: [], rail: [], railUv: [], sides: [], walls: [], lines: [] };
     const parking = {road:[],roadUv:[],sides:[]};
+    const masonry={stone:[],brick:[],ring:[],cutting:[],coping:[]};
     const quad = (arr, a, b, c, d) => arr.push(...a, ...b, ...c, ...a, ...c, ...d);
     // Track lifted above the ground model next to a bridge (see gradeRails)
     // is drawn the same way: a raised deck with walls down to the ground.
@@ -362,6 +364,10 @@ export class CityView {
       const lines = f.carParkInternal || rail || f.tags.highway?.match(/foot|path|cycle|steps|pedestrian/) ? [] : laneLines(f);
       const edgeP=rail?null:roadDeckEdge(P,1,roadDeckHalfWidth(f)),
         edgeN=rail?null:roadDeckEdge(P,-1,roadDeckHalfWidth(f));
+      if(!rail&&f.osmId===NEW_NORTH_BRIDGE){
+        const structure=newNorthMasonry(world,f,edgeP,edgeN,terrain);
+        for(const key of ["stone","brick","ring"])masonry[key]=structure[key];
+      }
       let run = 0; // distance along the bridge, to keep the dashes in step
       // Mapped lane arrows on the deck, at the deck's level under each one.
       if (bridge && !rail)
@@ -473,7 +479,7 @@ export class CityView {
               quad(out.walls, [p0[0], g0, p0[1]], [p1[0], g1, p1[1]], [p1[0], y1, p1[1]], [p0[0], y0, p0[1]]);
             }
           }
-        } else if (bridge && i % 2 === 0) {
+        } else if (bridge && f.osmId!==NEW_NORTH_BRIDGE && i % 2 === 0) {
           // Road bridges: piers every other vertex where the deck is high.
           const g = terrain.heightAt(ax, az);
           if (ha - g > 2.5) {
@@ -501,6 +507,13 @@ export class CityView {
           }
         }
       }
+    }
+    for(const p of railCuttingPanels(world,terrain)){
+      const [nx,nz]=p.normal;
+      const at=(q,y,offset=0)=>[q[0]+nx*offset,y,q[1]+nz*offset];
+      quad(masonry.cutting,at(p.p,p.bottom0),at(p.q,p.bottom1),at(p.q,p.top1),at(p.p,p.top0));
+      quad(masonry.coping,at(p.p,p.top0,-.12),at(p.q,p.top1,-.12),at(p.q,p.top1,.32),at(p.p,p.top0,.32));
+      quad(masonry.cutting,at(p.p,p.bottom0,.25),at(p.q,p.bottom1,.25),at(p.q,p.top1,.25),at(p.p,p.top0,.25));
     }
     // Recessed railway bores: masonry surrounds, a short open track throat,
     // and a dark back face below the hill rather than a black panel at the mouth.
@@ -714,6 +727,9 @@ export class CityView {
           mesh(buffers[key][part],null,mat).castShadow=true;
         }
     mesh(out.walls, null, new THREE.MeshLambertMaterial({ color: 0x8a5442, side: THREE.DoubleSide })).castShadow = true;
+    for(const [key,color] of Object.entries({stone:0x8f8373,brick:0x895346,ring:0xa26d53,cutting:0x84776a,coping:0xb2a28a})){
+      if(masonry[key].length)mesh(masonry[key],null,new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide})).castShadow=true;
+    }
     if(portalBrick.length)mesh(portalBrick,null,new THREE.MeshLambertMaterial({color:0x78665a,side:THREE.DoubleSide})).castShadow=true;
     if(portalTrim.length)mesh(portalTrim,null,new THREE.MeshLambertMaterial({color:0xa99c88,side:THREE.DoubleSide})).castShadow=true;
     if(mouths.length)mesh(mouths, null, new THREE.MeshBasicMaterial({ color: 0x0b0a09, side: THREE.DoubleSide }));

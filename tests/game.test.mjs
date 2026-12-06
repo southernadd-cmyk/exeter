@@ -8,6 +8,8 @@ import { isWall, wallProfile } from "../src/walls.js";
 import { buildPlatforms, stationStops, nearestRail, PLATFORM_HEIGHT } from "../src/platforms.js";
 import { Terrain } from "../src/terrain.js";
 import { clearanceContains, subtractRailClearance, railSupportConflict } from "../src/railClearance.js";
+import { NEW_NORTH_BRIDGE, masonryCell, newNorthMasonry, railCuttingPanels } from "../src/railMasonry.js";
+import { roadDeckEdge, roadDeckHalfWidth } from "../src/elevation.js";
 import { applyElevation, surfaceHeight, isBridge, carvePortalThroats } from "../src/elevation.js";
 import { Network, canDrive, canWalk } from "../src/game/network.js";
 import { project, pointInPolygon } from "../src/geo.js";
@@ -988,5 +990,38 @@ test("RL03: mapped exposed railway envelopes reject intersecting pier supports",
     const a=f.points[0],b=f.points[1],h=(f.heights[0]+f.heights[1])/2;
     if(Math.hypot(b[0]-a[0],b[1]-a[1])<.01)continue;
     assert.ok(railSupportConflict(world,(a[0]+b[0])/2,(a[1]+b[1])/2,h-1,h+5),f.osmId);
+  }
+});
+
+
+test("RL04: segmental masonry cells preserve the railway clearance",()=>{
+  const rail={kind:"rail",points:[[-20,0],[20,0]],heights:[0,0],tags:{}};
+  const w={railSupportRails:[rail]};
+  const box=z=>[[-.3,z-.3],[.3,z-.3],[.3,z+.3],[-.3,z+.3]];
+  const crown=masonryCell(w,box(0),9,-1);
+  assert.ok(crown&&crown.bottom>5.5&&crown.arched);
+  assert.equal(masonryCell(w,box(0),4.5,-1),null);
+  const pier=masonryCell(w,box(8),9,-1);
+  assert.equal(pier.bottom,-1);
+  assert.ok(!pier.arched);
+});
+test("RL04: New North Road masonry follows the actual curved deck and leaves train clearance",()=>{
+  const f=world.features.find(f=>f.osmId===NEW_NORTH_BRIDGE);
+  assert.ok(f&&isBridge(f.tags));
+  const half=roadDeckHalfWidth(f);
+  const geometry=newNorthMasonry(world,f,roadDeckEdge(f.points,1,half),roadDeckEdge(f.points,-1,half),terrain);
+  assert.ok(geometry.stone.length>0&&geometry.brick.length>0);
+  for(const a of Object.values(geometry)){
+    assert.equal(a.length%9,0);
+    assert.ok(a.every(Number.isFinite));
+    for(let i=0;i<a.length;i+=9){
+      const x=(a[i]+a[i+3]+a[i+6])/3,y=(a[i+1]+a[i+4]+a[i+7])/3,z=(a[i+2]+a[i+5]+a[i+8])/3;
+      assert.ok(!railSupportConflict(world,x,z,y,y,0),"masonry crosses the railway envelope");
+    }
+  }
+  const panels=railCuttingPanels(world,terrain);
+  for(const p of panels){
+    assert.ok(p.top0>p.bottom0&&p.top1>p.bottom1);
+    assert.ok(!railSupportConflict(world,(p.p[0]+p.q[0])/2,(p.p[1]+p.q[1])/2,Math.min(p.bottom0,p.bottom1),Math.max(p.top0,p.top1),(Math.hypot(p.q[0]-p.p[0],p.q[1]-p.p[1])/2+.32)/Math.SQRT2));
   }
 });
