@@ -24,9 +24,11 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
   const c = canvas(size * ppm),
     ctx = c.getContext("2d");
   ctx.setTransform(ppm, 0, 0, ppm, -tx * size * ppm, -tz * size * ppm);
-  ctx.fillStyle = pattern(ctx, "grass");
+  // Unclassified ground is deliberately subdued; surveyed green spaces
+  // carry their own richer colours instead of looking like a single lawn.
+  ctx.fillStyle = pattern(ctx, "verge");
   ctx.fillRect(tx * size, tz * size, size, size);
-  ctx.fillStyle = "#8a896522";
+  ctx.fillStyle = "#8a89652e";
   ctx.fillRect(tx * size, tz * size, size, size);
   const features = world.index.query([
     tx * size - 25,
@@ -34,27 +36,51 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     (tx + 1) * size + 25,
     (tz + 1) * size + 25,
   ]);
-  const fills = {
-    green: "grass",
-    wood: "wood",
-    parking: "asphalt",
-    paving: "cobble",
-    water: "water",
+  const greenSurface = (f) => {
+    const t=f.tags;
+    if(t.surface==="asphalt")return "asphalt";
+    if(t.surface==="concrete")return "concrete";
+    if(t.surface==="artificial_turf")return "turf";
+    if(["clay","tartan"].includes(t.surface))return "clay";
+    if(t.landuse==="allotments")return "soil";
+    if(t.landuse==="meadow"||t.natural==="grassland")return "meadow";
+    if(["park","garden","pitch","playground"].includes(t.leisure)||t.landuse==="recreation_ground")return "lawn";
+    return "grass";
   };
-  for (const kind of ["green", "wood", "parking", "paving", "water"])
-    for (const f of features.filter((f) => f.kind === kind)) {
-      path(ctx, f.points);
-      ctx.fillStyle = pattern(ctx, fills[kind]);
-      ctx.fill("evenodd");
-      if (kind === "water") {
-        ctx.strokeStyle = "#8a8f7a";
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
+  const paintArea=(f,kind)=>{
+    path(ctx,f.points);
+    ctx.fillStyle=pattern(ctx,kind);
+    ctx.fill("evenodd");
+  };
+  const greens=features.filter(f=>f.kind==="green");
+  // Draw broad areas before smaller contained uses (e.g. hard courts
+  // within parks). Preserve mapped holes and leave water as the top layer.
+  const area=f=>Math.abs(f.points.reduce((sum,ring,j)=>{
+    let n=0;
+    for(let i=0;i<ring.length;i++){
+      const p=ring[i],q=ring[(i+1)%ring.length];
+      n+=p[0]*q[1]-q[0]*p[1];
+    }
+    return sum+(j===0?1:-1)*Math.abs(n/2);
+  },0));
+  greens.sort((a,b)=>area(b)-area(a));
+  for(const f of greens)paintArea(f,greenSurface(f));
+  for(const f of features.filter(f=>f.kind==="wood"))paintArea(f,"wood");
+  // Paved spaces must cover green polygons where the map records both.
+  for(const f of greens.filter(f=>["asphalt","concrete","clay","turf"].includes(greenSurface(f))))
+    paintArea(f,greenSurface(f));
+  for(const kind of ["parking","paving","water"])
+    for(const f of features.filter(f=>f.kind===kind)){
+      const t=f.tags;
+      const fill=kind==="water"?"water":t.surface==="concrete"?"concrete":
+        kind==="parking"||t.surface==="asphalt"?"asphalt":
+        t.surface==="paving_stones"?"paving":"cobble";
+      paintArea(f,fill);
+      if(kind==="water"){
+        ctx.strokeStyle="#8a8f7a";ctx.lineWidth=.8;ctx.stroke();
       }
-      if (kind === "parking") {
-        ctx.strokeStyle = "#cfcab088";
-        ctx.lineWidth = 0.15;
-        ctx.stroke();
+      if(kind==="parking"){
+        ctx.strokeStyle="#cfcab088";ctx.lineWidth=.15;ctx.stroke();
       }
     }
   // Building plots: a paved apron around each footprint reads as "city".
@@ -108,7 +134,7 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     line(ctx, f.points);
     ctx.strokeStyle = pattern(
       ctx,
-      foot(f) ? (f.tags.surface === "asphalt" ? "asphalt" : "paving") : "asphalt",
+      foot(f) ? ({asphalt:"asphalt",concrete:"concrete",grass:"grass",ground:"soil",dirt:"soil",gravel:"dirt",compacted:"dirt",paving_stones:"paving",sett:"cobble",cobblestone:"cobble"}[f.tags.surface] || "paving") : "asphalt",
     );
     ctx.lineWidth = f.width;
     ctx.stroke();
