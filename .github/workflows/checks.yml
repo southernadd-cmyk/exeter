@@ -35,3 +35,4 @@ jobs:
       - run: npm run map:audit
       - run: npm test
       - run: npm run build
+      - run: node scripts/browser-smoke.mjs

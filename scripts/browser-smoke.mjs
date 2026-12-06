@@ -1,0 +1,105 @@
+// Production-build browser smoke test; no new npm dependency.
+import {spawn} from "node:child_process";
+import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {existsSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import assert from "node:assert/strict";
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const chrome=process.env.CHROME_BIN||["/usr/bin/google-chrome","/usr/bin/google-chrome-stable","/usr/bin/chromium"].find(p=>existsSync(p));
+assert.ok(chrome,"Chrome not installed; set CHROME_BIN");
+const dir=await mkdtemp(join(tmpdir(),"exeter-smoke-"));
+const server=spawn(process.execPath,["node_modules/vite/bin/vite.js","preview","--host","127.0.0.1","--port","4173","--strictPort"],{stdio:"inherit"});
+const browser=spawn(chrome,["--headless=new","--no-sandbox","--disable-dev-shm-usage","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--remote-debugging-port=0","--user-data-dir="+dir,"--no-first-run","about:blank"],{stdio:"ignore"});
+let ws,serial=0;
+const errors=[],pending=new Map();
+async function until(fn,label,timeout=45000){
+  const end=Date.now()+timeout;
+  while(Date.now()<end){try{const r=await fn();if(r)return r;}catch{}await sleep(250);}
+  throw Error(label+" timed out");
+}
+function cdp(method,params={}){
+  return new Promise((resolve,reject)=>{
+    const id=++serial,timer=setTimeout(()=>{pending.delete(id);reject(Error(method+" timed out"));},30000);
+    pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));
+  });
+}
+async function evaluate(expression){
+  const r=await cdp("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true});
+  if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
+  return r.result.value;
+}
+const run=fn=>evaluate("("+fn.toString()+")()");
+try{
+  await until(async()=> (await fetch("http://127.0.0.1:4173/")).ok,"preview server",10000);
+  const port=await until(async()=> (await readFile(join(dir,"DevToolsActivePort"),"utf8")).split("\n")[0],"Chrome startup",10000);
+  const target=await until(async()=> (await (await fetch("http://127.0.0.1:"+port+"/json/list")).json()).find(t=>t.type==="page"),"Chrome page",10000);
+  ws=new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+  ws.onmessage=e=>{
+    const q=JSON.parse(e.data);
+    if(q.id){const p=pending.get(q.id);if(!p)return;clearTimeout(p.timer);pending.delete(q.id);if(q.error)p.reject(Error(JSON.stringify(q.error)));else p.resolve(q.result);return;}
+    if(q.method==="Runtime.exceptionThrown")errors.push(q.params.exceptionDetails.exception?.description||q.params.exceptionDetails.text);
+    if(q.method==="Runtime.consoleAPICalled"&&q.params.type==="error")errors.push(q.params.args.map(a=>a.description||a.value).join(" "));
+  };
+  await cdp("Runtime.enable");await cdp("Page.enable");
+  await cdp("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await cdp("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:2});
+  await cdp("Page.addScriptToEvaluateOnNewDocument",{source:"let __seed=1234567; Math.random=()=>((__seed=Math.imul(__seed,1664525)+1013904223>>>0)/4294967296);"});
+  await cdp("Page.navigate",{url:"http://127.0.0.1:4173/"});
+  await until(()=>evaluate("!!document.querySelector('#startButton') && !document.querySelector('#startButton').disabled"),"game load",55000);
+  assert.deepEqual(errors,[],"initialisation errors");
+  const started=await run(()=>{
+    document.querySelector("#startButton").click();
+    const g=window.exeterGame;g.frame(100);g.frame(100);
+    return {paused:g.paused,ticks:g.engine.ticks,touch:document.documentElement.classList.contains("touch"),canvas:document.querySelector("#city").width};
+  });
+  assert.equal(started.paused,false);assert.ok(started.ticks>=6);assert.ok(started.canvas>0);
+  console.log("PASS production load and simulation",started);
+  const map=await run(()=>{
+    const g=window.exeterGame;dispatchEvent(new KeyboardEvent("keydown",{code:"KeyM",bubbles:true}));dispatchEvent(new KeyboardEvent("keyup",{code:"KeyM",bubbles:true}));
+    g.frame(17);const opened=!document.querySelector("#mapOverlay").hidden;
+    document.querySelector("#mapPlus").click();const zoom=g.cityMap.view.zoom;
+    document.querySelector("#closeMap").click();return {opened,zoom,paused:g.paused};
+  });
+  assert.equal(map.opened,true);assert.ok(map.zoom>1);assert.equal(map.paused,false);
+  console.log("PASS map open, zoom and resume");
+  const access=await run(()=>{
+    const g=window.exeterGame,p=g.player,car=g.vehicles.find(v=>!v.driver&&!v.wrecked);
+    if(!car)return {error:"No starting car"};
+    let found=false;
+    for(const e of g.drive.near(p.x,p.z,150)){
+      if(e.length<22||e.width<5)continue;
+      const q=g.drive.at(e,e.length/2);car.place(q.x,q.z,Math.atan2(q.dx,-q.dz));
+      const x=car.x+Math.cos(car.heading)*(car.spec.width/2+.8),z=car.z+Math.sin(car.heading)*(car.spec.width/2+.8);
+      if(!p.clearAt(car,x,z))continue;
+      p.x=x;p.z=z;p.y=car.y;p.heading=car.heading-Math.PI/2;p.mesh.position.set(x,p.y,z);
+      if(p.nearestAccess()?.v===car){found=true;break;}
+    }
+    if(!found)return {error:"No clear access fixture"};
+    g.view.snap(p.position);
+    const key=(type,code)=>dispatchEvent(new KeyboardEvent(type,{code,bubbles:true}));
+    const tap=code=>{key("keydown",code);key("keyup",code);};
+    tap("KeyF");for(let i=0;i<18&&!p.vehicle;i++)g.frame(100);
+    if(p.vehicle!==car)return {error:"Entry did not complete",stage:p.access?.stage};
+    key("keydown","KeyW");g.frame(100);g.frame(100);key("keyup","KeyW");
+    const speed=Math.hypot(car.vx,car.vz);
+    car.vx=car.vz=car.speed=car.yaw=0;
+    tap("KeyF");for(let i=0;i<16&&p.vehicle;i++)g.frame(100);
+    return {entered:true,speed,exited:!p.vehicle,visible:p.mesh.visible,door:car.mesh.userData.accessDoor.pivot.visible};
+  });
+  assert.equal(access.error,undefined,JSON.stringify(access));assert.ok(access.speed>.1,JSON.stringify(access));assert.equal(access.exited,true);assert.equal(access.visible,true);assert.equal(access.door,false);
+  console.log("PASS entry, driving and exit",access);
+  await cdp("Emulation.setDeviceMetricsOverride",{width:844,height:390,deviceScaleFactor:1,mobile:true});
+  await sleep(250);
+  const layout=await run(()=>{
+    const rect=id=>{const r=document.querySelector(id).getBoundingClientRect();return {x:r.left,y:r.top,r:r.right,b:r.bottom};};
+    return {touch:document.documentElement.classList.contains("touch"),stick:rect("#stick"),attack:rect("#attackTouch"),w:innerWidth,h:innerHeight};
+  });
+  assert.equal(layout.touch,true);
+  for(const b of [layout.stick,layout.attack])assert.ok(b.x>=0&&b.y>=0&&b.r<=layout.w+1&&b.b<=layout.h+1&&b.r>b.x,JSON.stringify(layout));
+  assert.deepEqual(errors,[],"runtime errors");
+  console.log("PASS mobile landscape bounds and no uncaught browser errors");
+}finally{
+  ws?.close();browser.kill();server.kill();await sleep(150);await rm(dir,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
+}
