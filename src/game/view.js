@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { textureFrom, roofTexture, facadeTextures, canopyGeometry, cathedralTexture, pattern, canvas } from "../art.js";
 import { hash, inBounds, SpatialIndex, segmentDistanceSq } from "../geo.js";
-import { isBridge, isTunnel, roadDeckHalfWidth } from "../elevation.js";
+import { isBridge, isTunnel, roadDeckHalfWidth, roadDeckEdge } from "../elevation.js";
 import { arrowShapes, laneLines } from "../lanes.js";
 import { isWall, wallColour, wallProfile } from "../walls.js";
 import { inWater } from "./collide.js";
@@ -337,6 +337,8 @@ export class CityView {
         H = f.heights,
         thick = rail ? 1.0 : 1.1;
       const lines = rail || f.tags.highway?.match(/foot|path|cycle|steps|pedestrian/) ? [] : laneLines(f);
+      const edgeP=rail?null:roadDeckEdge(P,1,roadDeckHalfWidth(f)),
+        edgeN=rail?null:roadDeckEdge(P,-1,roadDeckHalfWidth(f));
       let run = 0; // distance along the bridge, to keep the dashes in step
       // Mapped lane arrows on the deck, at the deck's level under each one.
       if (bridge && !rail)
@@ -387,10 +389,10 @@ export class CityView {
             }
           }
         }
-        const al = [ax + ux * halfP, ha, az + uz * halfP],
-          ar = [ax - ux * halfN, ha, az - uz * halfN],
-          bl = [bx + ux * halfP, hb, bz + uz * halfP],
-          br = [bx - ux * halfN, hb, bz - uz * halfN];
+        const al = rail?[ax+ux*halfP,ha,az+uz*halfP]:[edgeP[i-1][0],ha,edgeP[i-1][1]],
+          ar = rail?[ax-ux*halfN,ha,az-uz*halfN]:[edgeN[i-1][0],ha,edgeN[i-1][1]],
+          bl = rail?[bx+ux*halfP,hb,bz+uz*halfP]:[edgeP[i][0],hb,edgeP[i][1]],
+          br = rail?[bx-ux*halfN,hb,bz-uz*halfN]:[edgeN[i][0],hb,edgeN[i][1]];
         if (rail) {
           quad(out.rail, ar, br, bl, al);
           // v runs across the track: 0.5 is the centre line, 4.8 m wide texture.

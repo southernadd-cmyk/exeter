@@ -217,27 +217,32 @@ export function bridgeParapetStyle(tags) {
   if (name === "new north road" || name === "queen street") return "masonry";
   return "stone";
 }
+// Shared cross sections for road deck edges and inset parapets.
+export function roadDeckEdge(P,side,half){
+  return P.map((p,i)=>{
+    const normal=(a,b)=>{
+      const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
+      return l>1e-8?[dz/l,-dx/l]:null;
+    };
+    let a=null,b=null;
+    for(let j=i-1;j>=0&&!a;j--)a=normal(P[j],p);
+    for(let j=i+1;j<P.length&&!b;j++)b=normal(p,P[j]);
+    const n=a||b||[0,0],m=b||n;
+    const x=n[0]+m[0],z=n[1]+m[1],l=Math.hypot(x,z);
+    const u=l>.01?[x/l,z/l]:n;
+    const scale=half/Math.max(.65,u[0]*n[0]+u[1]*n[1]);
+    return [p[0]+side*u[0]*scale,p[1]+side*u[1]*scale];
+  });
+}
 export function roadParapets(f, terrain) {
   const P = f.points, H = f.heights;
   if (!H || P.length < 2) return [];
   const half = Math.max(0.25, roadDeckHalfWidth(f) - 0.22);
-  const normal = (a,b) => {
-    const dx=b[0]-a[0], dz=b[1]-a[1], l=Math.hypot(dx,dz);
-    return l ? [dz/l,-dx/l] : null;
-  };
   const out=[];
-  for (const side of [-1,1]) {
-    const edge=P.map((p,i)=>{
-      const a=i ? normal(P[i-1],p) : null;
-      const b=i+1<P.length ? normal(p,P[i+1]) : null;
-      const n=a||b||[0,0], m=b||n;
-      const x=n[0]+m[0],z=n[1]+m[1], l=Math.hypot(x,z);
-      const u=l>0.01 ? [x/l,z/l] : n;
-      const scale=half/Math.max(0.65,u[0]*n[0]+u[1]*n[1]);
-      return [p[0]+side*u[0]*scale,p[1]+side*u[1]*scale];
-    });
+  for(const side of [-1,1]){
+    const edge=roadDeckEdge(P,side,half);
     for(let i=1;i<P.length;i++){
-      if(!normal(P[i-1],P[i]))continue;
+      if(Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1])<1e-8)continue;
       const a=edge[i-1],b=edge[i];
       if(!isBridge(f.tags) && Math.max(H[i-1]-terrain.heightAt(...a),H[i]-terrain.heightAt(...b))<0.65)continue;
       const center=[(P[i-1][0]+P[i][0])/2,(P[i-1][1]+P[i][1])/2];
