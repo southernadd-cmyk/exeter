@@ -10,6 +10,7 @@ export const PED_LOOKS=[
   {shirt:"#895491",light:"#bf8ec8",dark:"#57355c",skin:"#77503e",shade:"#52342a",hair:"#29262c",trousers:"#333e51"},
   {shirt:"#c7c4b7",light:"#f0e9d9",dark:"#878781",skin:"#dca986",shade:"#9d6b53",hair:"#77716b",trousers:"#454954"},
 ];
+export const POLICE_LOOK={shirt:"#26394d",light:"#637e98",dark:"#192637",skin:"#d6a078",shade:"#92654e",hair:"#26394d",trousers:"#202b3b",police:true};
 export const PLAYER_LOOK={shirt:"#d6a426",light:"#ffdf5d",dark:"#9c6522",skin:"#d9a078",shade:"#986345",hair:"#332a25",trousers:"#34405b"};
 export const CONTACT_LOOKS={
   mick:{...PED_LOOKS[0],shirt:"#805237",light:"#b57c4b",dark:"#52372c",hair:"#817368"},
@@ -96,7 +97,7 @@ export function drawPed(ctx,look,frame){
     rect(black,armX-1,armY,4,7);rect(look.dark,armX,armY+1,2,5);rect(look.skin,armX,armY,2,2);
     rect(black,5,3,6,6);rect(look.skin,6,3,4,5);rect(look.hair,5,4,6,3);
     if(weapon){
-      const colour=weapon===1?"#ac7950":"#8d9bab",edge=weapon===1?"#56371f":"#454b56";
+      const colour=look.police?"#545966":weapon===1?"#ac7950":"#8d9bab",edge=look.police?"#1c222b":weapon===1?"#56371f":"#454b56";
       if(pose===0){rect(edge,13,2,2,8);rect(colour,13,2,1,7);}
       else if(pose===1){rect(edge,10,0,6,2);rect(colour,10,0,5,1);}
       else {rect(edge,12,1,2,7);rect(colour,12,1,1,6);}
@@ -108,6 +109,7 @@ export function drawPed(ctx,look,frame){
     rect(look.skin,11,8,3,4);rect(look.hair,13,8,2,4);rect(shoe,1,7,2,6);
     rect(look.dark,8,5,4,3);rect(look.skin,11,5,2,2);
   }
+  if(look.police&&frame!==KNOCKED_FRAME){rect("#172331",5,3,6,3);rect("#b3bdc9",7,3,2,1);rect("#172331",5,6,6,1);}
   return {width:w,height:h};
 }
 let geometry;

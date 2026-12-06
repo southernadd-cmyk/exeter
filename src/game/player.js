@@ -199,9 +199,10 @@ export class Player {
   }
   strike(weapon){
     const game=this.game;
-    const target=meleeTarget(this,game.peds.list,weapon,(a,b)=>meleeBlocked(game,a,b));
+    const target=meleeTarget(this,[...game.peds.list,...(game.police?.officers||[])],weapon,(a,b)=>meleeBlocked(game,a,b));
     if(target){
-      game.peds.hit(target,weapon.damage,this,weapon);
+      if(target.onFoot&&target.driver==="police")target.hit(weapon.damage);
+      else game.peds.hit(target,weapon.damage,this,weapon);
       game.effects.meleeImpact(target.x,target.y,target.z);
       game.events.emit("meleeHit",{weapon:weapon.id,target});
     }
