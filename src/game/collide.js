@@ -85,6 +85,12 @@ export function pushOut(world, x, z, r, { water = false, y = null } = {}) {
       px += nx * (rr - distance);
       pz += nz * (rr - distance);
       hit = f;
+    } else if (f.kind === "stationColumn") {
+      if(y!==null&&(y>f.top||y+1.7<f.base))continue;
+      const dx=x-f.points[0],dz=z-f.points[1],d=Math.hypot(dx,dz),rr=r+f.radius;
+      if(d>=rr)continue;
+      const nx=d>1e-8?dx/d:1,nz=d>1e-8?dz/d:0;
+      x+=nx*(rr-d);z+=nz*(rr-d);px+=nx*(rr-d);pz+=nz*(rr-d);hit=f;
     } else if (f.kind === "tree" || f.kind === "statue") {
       const rr = r + (f.kind === "tree" ? 0.35 : f.radius || 0.9),
         dx = x - f.points[0],

@@ -1114,3 +1114,17 @@ test("RL08: real station platform meshes and stair treads expose consistent walk
   }
   console.log("RL08 mapped stairs:",world.stationStairs.map(s=>s.id).join(", "));
 });
+
+test("RL09: mapped canopies have rail-clear supports and collision at platform level",()=>{
+  assert.ok(world.stationCanopies.length>=2,"No mapped station roofs were upgraded");
+  for(const canopy of world.stationCanopies){
+    assert.ok(canopy.top.length>0&&canopy.top.every(Number.isFinite));
+    assert.ok(canopy.columns.length>=2);
+    for(const p of canopy.columns){
+      assert.ok(!railSupportConflict(world,...p.points,p.base,p.top,.15),p.id);
+      assert.ok(world.solid.query(p.bounds).includes(p),p.id);
+      assert.ok(Math.abs(p.base-world.platforms.map(q=>platformTriangleHeight(q,...p.points)).filter(y=>y!==null).sort((a,b)=>Math.abs(a-p.base)-Math.abs(b-p.base))[0])<.001,p.id);
+    }
+  }
+  assert.ok(world.roadParapets.some(p=>p.style==="stationRail"));
+});

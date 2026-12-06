@@ -4,6 +4,7 @@
 // platforms mapped as a line along the edge become a strip from that edge
 // away from the track.
 import { ShapeUtils, Vector2 } from "three";
+import { railSupportConflict } from "./railClearance.js";
 import { project, segmentDistanceSq, pointInPolygon, SpatialIndex, boundsOf } from "./geo.js";
 
 export const PLATFORM_HEIGHT = 0.915;
@@ -121,6 +122,7 @@ export function buildPlatforms(world, data) {
   world.platformIndex = index;
   buildStationAccess(world);
   openStationStairParapets(world);
+  prepareStationArchitecture(world);
   return platforms;
 }
 
@@ -235,6 +237,22 @@ export function openStationStairParapets(world) {
       else if(start!==null){emit(start,i);start=null;}
     }
   }
+  // Keep the stair-side handrails on the actual tread profile, not the
+  // approach-grade ramp. Leave both ends open.
+  for(const s of stairs)for(let k=0;k<s.treads.length;k++){
+    const t=s.treads[k];
+    // One continuous rail on either side, split at tread boundaries.
+    const dx=t.b[0]-t.a[0],dz=t.b[1]-t.a[1],l=Math.hypot(dx,dz);
+    if(l<.001||!Number.isFinite(t.below))continue;
+    for(const side of [-1,1]){
+      const half=s.half+.13,nx=-dz/l*half*side,nz=dx/l*half*side;
+      const a=[t.a[0]+nx,t.a[1]+nz],b=[t.b[0]+nx,t.b[1]+nz];
+      const center=[(t.a[0]+t.b[0])/2,(t.a[1]+t.b[1])/2];
+      if(world.railSupportRails&&railSupportConflict(world,(a[0]+b[0])/2,(a[1]+b[1])/2,t.below,t.y+1.2,(l/2+.13)/Math.SQRT2))continue;
+      out.push({kind:"bridgeParapet",roadId:s.id,style:"stationRail",a,b,ha:t.below,hb:t.y,center,
+        bounds:[Math.min(a[0],b[0])-.25,Math.min(a[1],b[1])-.25,Math.max(a[0],b[0])+.25,Math.max(a[1],b[1])+.25]});
+    }
+  }
   const index=new SpatialIndex(48);
   for(const p of out)index.add(p);
   world.roadParapets=out;
@@ -253,6 +271,83 @@ export function stationStairAt(world,x,z,y) {
     if(best===null||Math.abs(t.y-y)<Math.abs(best-y))best=t.y;
   }
   return best;
+}
+
+// Three mapped roof footprints at Exeter St Davids. Use a shallow pitched
+// sheet and cast-iron-style supports only where a platform really exists.
+export const STATION_CANOPIES=new Set(["way/495757084","way/495757085","way/495757086"]);
+export function prepareStationArchitecture(world){
+  const canopies=[],columns=[];
+  for(const f of world.features||[]){
+    if(!STATION_CANOPIES.has(f.osmId)||f.tags.building!=="roof"||!f.polygon)continue;
+    const ring=f.points[0].slice();
+    if(ring.length>2&&Math.hypot(ring[0][0]-ring.at(-1)[0],ring[0][1]-ring.at(-1)[1])<1e-6)ring.pop();
+    const b=boundsOf(ring),cx=(b[0]+b[2])/2,half=(b[2]-b[0])/2;
+    if(half<.1)continue;
+    const candidates=[];
+    for(let z=b[1]+3;z<b[3]-2;z+=7.5){
+      let best=null;
+      for(let x=b[0]+.5;x<b[2]-.4;x+=.5){
+        if(!pointInPolygon(x,z,[ring]))continue;
+        const y=platformAt(world,x,z);
+        if(y===null)continue;
+        const rail=nearestRail(world,x,z,8);
+        if(rail&&rail.d<2.65)continue;
+        if((world.stationStairs||[]).some(s=>s.treads.some(t=>segmentDistanceSq(x,z,t.a,t.b)<(s.half+.8)**2)))continue;
+        if((world.roads||[]).some(r=>r.tags.highway==="steps"&&r.points.some((p,i)=>i>0&&segmentDistanceSq(x,z,r.points[i-1],p)<2.5)))continue;
+        const solids=world.solid?.query([x-.35,z-.35,x+.35,z+.35])||[];
+        if(solids.some(g=>g!==f&&g.kind==="building"&&g.tags.building!=="roof"&&pointInPolygon(x,z,g.points)))continue;
+        const score=Math.abs(x-cx);
+        if(!best||score<best.score)best={x,z,y,score};
+      }
+      if(best)candidates.push(best);
+    }
+    if(candidates.length<2)continue;
+    // Entire roof sits above the highest nearby railway clearance envelope,
+    // including the short overhang on the track-facing side.
+    let eave=Math.max(...candidates.map(p=>p.y+3.15));
+    for(const r of world.railSupportRails||[]){
+      if(r.tags.tunnel==="yes"||!r.heights)continue;
+      for(let i=1;i<r.points.length;i++){
+        const a=r.points[i-1],q=r.points[i];
+        if(Math.max(a[0],q[0])<b[0]-2.3||Math.min(a[0],q[0])>b[2]+2.3||Math.max(a[1],q[1])<b[1]-2.3||Math.min(a[1],q[1])>b[3]+2.3)continue;
+        eave=Math.max(eave,r.heights[i-1]+5.1,r.heights[i]+5.1);
+      }
+    }
+    const roofY=x=>eave+.55*Math.max(0,1-Math.abs(x-cx)/half);
+    const own=[];
+    for(const p of candidates){
+      const top=roofY(p.x);
+      if(railSupportConflict(world,p.x,p.z,p.y,top,.15))continue;
+      const col={kind:"stationColumn",id:f.osmId+":"+own.length,points:[p.x,p.z],base:p.y,top,radius:.14,
+        bounds:[p.x-.2,p.z-.2,p.x+.2,p.z+.2]};
+      own.push(col);
+    }
+    if(own.length<2)continue;
+    // Split at the ridge so the rendered roof really is pitched.
+    const top=[];
+    // Triangulate the original footprint first; clip each triangle to the ridge.
+    // Avoid joining disconnected concave pieces during clipping.
+    const tris=ShapeUtils.triangulateShape(ring.map(p=>new Vector2(...p)),[]);
+    for(const ids of tris)for(const side of [-1,1]){
+      const tri=ids.map(i=>ring[i]),poly=[];
+      for(let i=0;i<3;i++){
+        const a=tri[i],q=tri[(i+1)%3],da=(a[0]-cx)*side,dq=(q[0]-cx)*side;
+        if(da>=0)poly.push(a);
+        if((da>=0)!==(dq>=0)){const t=da/(da-dq);poly.push([cx,a[1]+(q[1]-a[1])*t]);}
+      }
+      for(let i=1;i<poly.length-1;i++)for(const p of [poly[0],poly[i],poly[i+1]])top.push(p[0],roofY(p[0]),p[1]);
+    }
+    const fascia=[];
+    for(let i=0;i<ring.length;i++){
+      const a=ring[i],q=ring[(i+1)%ring.length],A=[a[0],roofY(a[0]),a[1]],B=[q[0],roofY(q[0]),q[1]],C=[q[0],roofY(q[0])-.18,q[1]],D=[a[0],roofY(a[0])-.18,a[1]];
+      fascia.push(...A,...B,...C,...A,...C,...D);
+    }
+    f.stationCanopy=true;canopies.push({id:f.osmId,top,fascia,eave,columns:own});
+    for(const p of own){columns.push(p);world.solid?.add(p);}
+  }
+  world.stationCanopies=canopies;world.stationColumns=columns;
+  return canopies;
 }
 
 // Where trains stop: the middle of each station's platforms (the station
