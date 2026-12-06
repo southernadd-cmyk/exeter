@@ -587,3 +587,19 @@ test("GTA09 civilians have different retaliation thresholds and a bounded fight 
  assert.equal(disengage(p,{...player,vehicle:{}}),true);
  startFight(p);assert.equal(p.fight.life,14);stopFight(p);assert.equal(p.fight,null);assert.equal(p.panic,5);
 });
+
+test("GTA10 police exit only for nearby visible suspects on foot",async()=>{
+ const {shouldExit,footArrest}=await import("../src/game/policeLogic.js");
+ const car={x:0,y:0,z:0,vx:0,vz:0,driver:"police"};
+ const target={x:5,y:0,z:0,speed:0,inCar:false};
+ assert.equal(shouldExit(car,target,true),true);
+ assert.equal(shouldExit(car,{...target,inCar:true},true),false);
+ assert.equal(shouldExit(car,{...target,y:8},true),false);
+ assert.equal(shouldExit({...car,vx:5},target,true),false);
+ assert.equal(shouldExit(car,target,false),false);
+ const officer={...car,onFoot:true,x:4};
+ assert.equal(footArrest(0,1,target,[officer]),1);
+ assert.equal(footArrest(0,1,target,[car]),0);
+ assert.equal(footArrest(1,1,{...target,speed:7},[officer]),0);
+ assert.equal(footArrest(1,1,target,[{...officer,knocked:2}]),0);
+});

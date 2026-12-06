@@ -129,7 +129,8 @@ export function drawMinimap(ctx, map, player, size, { target = null, contactTarg
   for (const v of police) {
     const [sx, sz] = toScreen(v.x, v.z);
     ctx.fillStyle = Math.floor(performance.now() / 250) % 2 ? "#3b6bff" : "#ff3b3b";
-    if(v.roadblock){
+    if(v.onFoot){ctx.fillRect(sx-2,sz-2,4,4);}
+    else if(v.roadblock){
       ctx.fillRect(sx-5,sz-3,10,6);
       ctx.strokeStyle="#fff";ctx.lineWidth=1;ctx.strokeRect(sx-5,sz-3,10,6);
     }else{

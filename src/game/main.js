@@ -256,7 +256,7 @@ async function init() {
 
 function setupEvents() {
   const ev = game.events;
-  ev.on("meleeHit",()=>game.police.crime(.65));
+  ev.on("meleeHit",({target})=>game.police.crime(target.onFoot&&target.driver==="police"?1.2:.65));
   ev.on("npcMeleeHit",()=>{game.effects.shake=Math.max(game.effects.shake,.12);});
   ev.on("pedKilled", () => {
     addCash(10, "");
@@ -401,7 +401,7 @@ function loop(now, manual = false) {
     route: currentRoute(),
     heading: v ? v.heading : game.player.heading,
     trains: game.railway.trains,
-    police: game.police.cars,
+    police: [...game.police.cars,...game.police.officers],
   });
   if (!manual) requestAnimationFrame(loop);
 }
