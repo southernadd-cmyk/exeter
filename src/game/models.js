@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { motorSprite } from "./retro.js";
 
 // Original low-poly vehicles and people. Each model is one merged geometry
 // with vertex colours, so a car is a single draw call. White vertices take
@@ -225,10 +226,7 @@ export function paintFor(type, random = Math.random) {
   return pickWeighted(CAR_COLOURS, random);
 }
 export function vehicleMesh(type, paint = paintFor(type)) {
-  const material = new THREE.MeshPhongMaterial({ vertexColors: true, color: 0xffffff, shininess: 36, specular: 0x777777 });
-  const mesh = new THREE.Mesh(vehicleGeometry(type, paint), material);
-  mesh.castShadow = true;
-  return mesh;
+  return motorSprite(type,VEHICLE_TYPES[type],paint);
 }
 
 export function personGeometry() {
