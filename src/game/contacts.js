@@ -50,7 +50,7 @@ export function createContacts(game) {
   });
 }
 export function nearContact(contacts,player,radius=4.5) {
-  if(player.vehicle) return null;
+  if(player.vehicle||player.access) return null;
   const [x,y,z]=player.position;
   return contacts.filter(c=>Math.abs(c.y-y)<2 && Math.hypot(c.point[0]-x,c.point[1]-z)<=radius)
     .sort((a,b)=>Math.hypot(a.point[0]-x,a.point[1]-z)-Math.hypot(b.point[0]-x,b.point[1]-z))[0]||null;

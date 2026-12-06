@@ -86,7 +86,7 @@ export class Police {
         c.driver = null;
         c.chase = null;
       }
-    for (const c of this.cars) this.drive(c, dt, px, pz);
+    for (const c of this.cars) if(!c.interaction && c.chase) this.drive(c, dt, px, pz);
     // Remove far-away police that have given up.
     for (const c of [...this.cars])
       if (Math.hypot(c.x - px, c.z - pz) > 500) {

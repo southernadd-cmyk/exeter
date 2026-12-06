@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { doorInfo } from "./vehicleAccess.js";
 
 // Original pixel artwork and Three.js integration; no GTA game assets.
 // Render the world at a stable logical resolution, leaving the DOM HUD sharp.
@@ -127,5 +128,22 @@ export function motorSprite(type,spec,paint){
   const material=new THREE.MeshLambertMaterial({map:textures.get(key),color:0xffffff,alphaTest:.5,side:THREE.DoubleSide});
   const mesh=new THREE.Mesh(planes.get(type),material);
   mesh.castShadow=true;mesh.receiveShadow=true;
+  // Independent hinged door, hidden when shut. The closed body sprite
+  // stays unchanged; an open door extends from the correct side.
+  const d=doorInfo(type,spec);
+  const pivot=new THREE.Object3D();
+  pivot.position.set(d.side*(spec.width/2-.04),spec.height*.82+.025,d.hinge);
+  const panel=new THREE.PlaneGeometry(.22,d.length);
+  panel.rotateX(-Math.PI/2);panel.translate(0,0,d.length/2);
+  const c=document.createElement("canvas");c.width=4;c.height=16;
+  const ctx=c.getContext("2d");ctx.fillStyle="#22232b";ctx.fillRect(0,0,4,16);
+  ctx.fillStyle=hex(paint);ctx.fillRect(1,1,2,14);
+  ctx.fillStyle="#66849a";ctx.fillRect(1,2,2,7);
+  ctx.fillStyle=shade(paint,1.2,20);ctx.fillRect(1,10,1,5);
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+  tex.magFilter=tex.minFilter=THREE.NearestFilter;tex.generateMipmaps=false;
+  const door=new THREE.Mesh(panel,new THREE.MeshLambertMaterial({map:tex,side:THREE.DoubleSide}));
+  door.castShadow=true;pivot.add(door);pivot.visible=false;mesh.add(pivot);
+  mesh.userData.accessDoor={pivot,door,side:d.side};
   return mesh;
 }

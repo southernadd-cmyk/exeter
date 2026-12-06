@@ -18,7 +18,8 @@ export const CONTACT_LOOKS={
   dot:{...PED_LOOKS[3],shirt:"#47743c",light:"#91ae66",dark:"#2b482c",hair:"#b5b9ad"},
   ron:{...PED_LOOKS[5],shirt:"#5a555c",light:"#93929c",dark:"#37343d",hair:"#4d5058"}
 };
-export const PED_FRAMES=9; // idle, four walk poses, four run poses
+export const PED_FRAMES=9; // crowd: idle, four walk poses, four run poses
+export const ACCESS_FRAMES=3; // reach, lean, climb
 export function gaitFrame(distance,state){
   if(state==="idle")return 0;
   const cycle=state==="run"?2.15:1.25;
@@ -68,6 +69,19 @@ export function drawPed(ctx,look,frame){
   rect(look.skin,10,3,1,1);
   // Nose/front highlight gives the rotating sprite a readable direction.
   rect(look.skin,7,2,2,2);rect(look.shade,7,2,1,1);
+  if(frame>=9){
+    // Side-reaching hand and a tucked/crouched silhouette for climbing.
+    ctx.clearRect(0,0,w,h);
+    const crouch=frame-9;
+    rect(black,4,6+crouch,8,8-crouch);rect(look.shirt,5,7+crouch,6,6-crouch);
+    rect(look.light,5,7+crouch,5,1);
+    rect(black,5,12,3,5);rect(black,9,12-crouch,3,5);
+    rect(look.trousers,6,13,1,3);rect(look.trousers,10,13-crouch,1,3);
+    rect(black,5,3+crouch,6,6);rect(look.skin,6,3+crouch,4,5);
+    rect(look.hair,5,4+crouch,5,3);
+    rect(black,7,1+crouch,4,4);rect(look.skin,8,1+crouch,2,3);
+    rect(look.dark,3,8+crouch,2,4);
+  }
   return {width:w,height:h};
 }
 let geometry;
@@ -83,7 +97,7 @@ const banks=new WeakMap();
 function framesFor(look){
   if(!banks.has(look)){
     const frames=[];
-    for(let i=0;i<PED_FRAMES;i++){
+    for(let i=0;i<PED_FRAMES+ACCESS_FRAMES;i++){
       const canvas=document.createElement("canvas");canvas.width=16;canvas.height=20;
       drawPed(canvas.getContext("2d"),look,i);
       const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;
