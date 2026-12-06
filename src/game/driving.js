@@ -32,7 +32,9 @@ export function driveMotion(v,input,dt,slope=0){
   // Opposite pedal brakes first; reverse has its own much lower speed cap.
   // Handbrake cuts engine thrust and never creates reverse motion.
   const accel=(v.spec.accel??7)*h.accel*power;
-  if(hand)forward=approach(forward,0,h.handBrake*dt);
+  const serviceBrake=clamp(input.serviceBrake||0,0,1);
+  if(serviceBrake>0)forward=approach(forward,0,h.brake*serviceBrake*dt);
+  else if(hand)forward=approach(forward,0,h.handBrake*dt);
   else if(throttle>0){
     if(forward<-.05)forward=approach(forward,0,h.brake*throttle*dt);
     else if(forward<speedLimit)forward=Math.min(speedLimit,forward+accel*Math.max(.12,1-(Math.max(0,forward)/speedLimit)**2)*throttle*dt);
@@ -42,7 +44,7 @@ export function driveMotion(v,input,dt,slope=0){
   }else forward=approach(forward,0,(h.coast+Math.abs(forward)*.09)*dt);
   // Real terrain remains, but steep slopes cannot overpower a stopped car
   // with the brakes held or make a damaged car accelerate indefinitely.
-  if(!hand)forward-=9.81*clamp(slope,-.3,.3)*.65*dt;
+  if(!hand&&!(serviceBrake>.8&&Math.abs(forward)<.1))forward-=9.81*clamp(slope,-.3,.3)*.65*dt;
   if(forward>speedLimit)forward=approach(forward,speedLimit,dt*6);
   if(forward<-h.reverse)forward=approach(forward,-h.reverse,dt*6);
   // Responsive manoeuvring at junction speeds; steering progressively
