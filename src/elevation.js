@@ -2,6 +2,7 @@ import { hash, lineDistanceSq, segmentDistanceSq, SpatialIndex, pointInPolygon, 
 import { fillGaps, isWall } from "./walls.js";
 import { platformAt } from "./platforms.js";
 import { attachRailClearance } from "./railClearance.js";
+import { prepareRailFences } from "./railCorridor.js";
 import { correctRailDecks, auditRailDeck } from "./railDecks.js";
 
 // Fallback when a building was not measurable in the LIDAR survey.
@@ -132,6 +133,7 @@ export function applyElevation(world, terrain, elevation) {
   world.carParkBayRows = parkingBayRows(world.carParkRoads,parkingBuilding,parkingObstacles);
   world.carParkRoads.push(...world.carParkBayRows);
   world.terrain = terrain;
+  world.railFences = prepareRailFences(world,terrain);
   world.surveyedBuildings = surveyed;
   world.bridges = world.features.filter(
     (f) => (f.kind === "road" || f.kind === "rail") && isBridge(f.tags),
