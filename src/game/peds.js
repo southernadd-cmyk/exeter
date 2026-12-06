@@ -1,10 +1,9 @@
 import * as THREE from "three";
-import { personGeometry } from "./models.js";
+import { PED_LOOKS, PedSpriteCrowd, gaitState } from "./pedSprites.js";
 import { SpatialIndex } from "../geo.js";
 import { pushOut } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 
-const SHIRTS = [0xc0392b, 0x2e86c1, 0xf1c40f, 0x27ae60, 0xe67e22, 0x8e44ad, 0xecf0f1, 0x34495e, 0xd35400, 0x16a085];
 const MAX = 240;
 
 // Pedestrians walk the mapped footways and the pavements beside roads.
@@ -15,17 +14,11 @@ export class Pedestrians {
     this.list = [];
     this.target = 160;
     this.timer = 0;
-    this.material = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.mesh = new THREE.InstancedMesh(personGeometry(), this.material, MAX);
-    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
-    this.mesh.castShadow = true;
-    this.mesh.frustumCulled = false;
-    game.view.scene.add(this.mesh);
+    this.sprites = new PedSpriteCrowd(game.view.scene,MAX);
     this.splats = [];
     this.splatGeometry = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2);
     this.splatMaterial = new THREE.MeshBasicMaterial({ color: 0x7a1010, transparent: true, opacity: 0.85, depthWrite: false });
     this.index = new SpatialIndex(32);
-    this.dummy = new THREE.Object3D();
   }
   offset(edge) {
     const road = !["footway", "path", "pedestrian", "steps", "cycleway"].includes(edge.tags.highway);
@@ -42,7 +35,8 @@ export class Pedestrians {
       s,
       side: Math.random() < 0.5 ? -1 : 1,
       speed: 1.1 + Math.random() * 0.6,
-      color: new THREE.Color(SHIRTS[Math.floor(Math.random() * SHIRTS.length)]),
+      look: Math.floor(Math.random()*PED_LOOKS.length),
+      gait: "idle",
       x: 0,
       z: 0,
       y: 0,
@@ -100,7 +94,7 @@ export class Pedestrians {
     const threat = player.vehicle && Math.abs(player.vehicle.speed) > 6 ? player.vehicle : null;
     this.index = new SpatialIndex(32);
     for (const p of this.list) {
-      p.phase += dt * p.speed * 4;
+      const oldX=p.x,oldZ=p.z;
       if (threat) {
         const d = Math.hypot(p.x - threat.x, p.z - threat.z);
         if (d < 14) p.panic = 3;
@@ -118,7 +112,6 @@ export class Pedestrians {
         p.z = r.z;
         p.heading = Math.atan2(dx, -dz);
         p.free = true;
-        p.phase += dt * 10;
       } else if (p.free) {
         // Walk back onto the nearest path.
         const hit = this.net.closest(p.x, p.z, 30);
@@ -141,6 +134,9 @@ export class Pedestrians {
         p.y = q.y;
       }
       p.y = surfaceHeight(world, p.x, p.z, p.y);
+      const moved=Math.hypot(p.x-oldX,p.z-oldZ);
+      p.gait=gaitState(moved,dt);
+      p.phase+=moved;
       p.bounds = [p.x, p.z, p.x, p.z];
       this.index.add(p);
     }
@@ -149,18 +145,6 @@ export class Pedestrians {
       const s = this.splats.shift();
       this.game.view.scene.remove(s.mesh);
     }
-    const d = this.dummy;
-    this.list.forEach((p, i) => {
-      if (i >= MAX) return;
-      d.position.set(p.x, p.y + Math.abs(Math.sin(p.phase)) * 0.08, p.z);
-      d.rotation.set(0, -p.heading, Math.sin(p.phase) * 0.06);
-      d.scale.setScalar(1);
-      d.updateMatrix();
-      this.mesh.setMatrixAt(i, d.matrix);
-      this.mesh.setColorAt(i, p.color);
-    });
-    this.mesh.count = Math.min(MAX, this.list.length);
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    this.sprites.update(this.list);
   }
 }

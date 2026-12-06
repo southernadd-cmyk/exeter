@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { personGeometry } from "./models.js";
+import { personSprite, CONTACT_LOOKS } from "./pedSprites.js";
 import { surfaceHeight } from "../elevation.js";
 import { missionRoute } from "./navigation.js";
 
@@ -40,7 +40,7 @@ export function contactPositions(world, walk) {
 }
 export function createContacts(game) {
   return contactPositions(game.world,game.walk).map(c=>{
-    const mesh=new THREE.Mesh(personGeometry(),new THREE.MeshLambertMaterial({vertexColors:true,color:c.colour}));
+    const mesh=personSprite(CONTACT_LOOKS[c.id]);
     mesh.position.set(c.point[0],c.y,c.point[1]);
     mesh.scale.setScalar(1.12);mesh.castShadow=true;
     const ring=new THREE.Mesh(new THREE.RingGeometry(0.8,1.1,16),new THREE.MeshBasicMaterial({color:0xff71cf,side:THREE.DoubleSide}));
