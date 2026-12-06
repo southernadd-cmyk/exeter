@@ -1,5 +1,5 @@
 import { pointInPolygon, lineDistanceSq } from "../geo.js";
-import { stationPassageAllows } from "../platforms.js";
+import { stationPassageAllows, COVERED_STATION_STAIR } from "../platforms.js";
 import { railFenceContact, FENCE_HALF } from "../railCorridor.js";
 import { isTunnel, surfaceHeight, carParkPassage } from "../elevation.js";
 
@@ -30,7 +30,7 @@ function closestOnRings(x, z, rings, closed) {
 function inPassage(world, x, z) {
   for (const f of world.nearby(x, z, 14))
     if (
-      f.kind === "road" &&
+      f.kind === "road" && f.osmId!==COVERED_STATION_STAIR &&
       isTunnel(f.tags) &&
       lineDistanceSq(x, z, f.points) < Math.max(1, f.width / 2) ** 2
     )

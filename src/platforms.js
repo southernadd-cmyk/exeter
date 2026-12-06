@@ -4,7 +4,7 @@
 // platforms mapped as a line along the edge become a strip from that edge
 // away from the track.
 import { ShapeUtils, Vector2 } from "three";
-import { railSupportConflict } from "./railClearance.js";
+import { railSupportConflict, subtractRailClearance } from "./railClearance.js";
 import { project, segmentDistanceSq, pointInPolygon, SpatialIndex, boundsOf } from "./geo.js";
 
 export const PLATFORM_HEIGHT = 0.915;
@@ -153,7 +153,8 @@ export function platformAt(world,x,z,y=null) {
 
 // Exact mapped passenger stairways at Exeter Central and St Davids.
 // Never infer a staircase just because two features cross in plan.
-export const STATION_STAIRS = new Set(["way/49401194","way/49401195","way/215482621","way/215482632","way/546542388","way/546542389"]);
+export const COVERED_STATION_STAIR="way/215482630";
+export const STATION_STAIRS = new Set(["way/49401194","way/49401195","way/215482621","way/215482632","way/546542388","way/546542389",COVERED_STATION_STAIR]);
 export function buildStationAccess(world) {
   const stairs=[];
   const roads=world.roads || [];
@@ -190,7 +191,21 @@ export function buildStationAccess(world) {
     };
     const half=Math.max(.65,Math.min(1.4,(f.width||2)/2));
     const treads=[];
-    for(let i=0;i<count;i++){
+    if(f.osmId===COVERED_STATION_STAIR&&points.length===4){
+      // Preserve both original bends: a level half-landing between the
+      // two flights, with all vertical rise allocated to the outer legs.
+      const lengths=distances.slice(1).map((d,i)=>d-distances[i]);
+      const active=lengths[0]+lengths[2];
+      if(active<1||rise/active>1.5)continue;
+      let y=landing;
+      for(let leg=0;leg<3;leg++){
+        const a=points[leg],b=points[leg+1],h=leg===1?0:rise*lengths[leg]/active;
+        const n=Math.max(1,Math.ceil(lengths[leg]/.35),Math.ceil(h/.18));
+        const at=t=>a.map((v,k)=>v+(b[k]-v)*t);
+        for(let k=0;k<n;k++)treads.push({a:at(k/n),b:at((k+1)/n),below:y+h*k/n,y:y+h*(k+1)/n,leg});
+        y+=h;
+      }
+    }else for(let i=0;i<count;i++){
       const a=pointAt(i/count),b=pointAt((i+1)/count);
       if(Math.hypot(b[0]-a[0],b[1]-a[1])<1e-6)continue;
       treads.push({a,b,y:landing+rise*(i+1)/count,below:landing+rise*i/count});
@@ -245,6 +260,9 @@ export function openStationStairParapets(world) {
     // One continuous rail on either side, split at tread boundaries.
     const dx=t.b[0]-t.a[0],dz=t.b[1]-t.a[1],l=Math.hypot(dx,dz);
     if(l<.001||!Number.isFinite(t.below))continue;
+    // The covered route already has a building enclosure; avoid short
+    // overlapping handrail caps at its tight switchback corners.
+    if(s.id===COVERED_STATION_STAIR&&(s.treads[k-1]?.leg!==t.leg||s.treads[k+1]?.leg!==t.leg))continue;
     for(const side of [-1,1]){
       const half=s.half+.13,nx=-dz/l*half*side,nz=dx/l*half*side;
       const a=[t.a[0]+nx,t.a[1]+nz],b=[t.b[0]+nx,t.b[1]+nz];
@@ -276,31 +294,70 @@ export function stationStairAt(world,x,z,y) {
 
 // Central's mapped passenger stair crosses the station facade. The
 // pedestrian opening is limited to that building, flight and height.
-export function prepareStationPassages(world){
-  const building=world.features?.find(f=>f.osmId==="way/28602910"&&f.kind==="building");
-  const stair=world.stationStairs?.find(s=>s.id==="way/49401194");
-  if(!building||!stair?.treads.length)return;
-  const first=stair.treads[0],last=stair.treads.at(-1),a=first.a,b=last.b;
+function passageVolume(a,b,ha,hb,half,height=2.7){
   const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
-  if(length<.01)return;
-  const volume={a,b,ha:first.below,hb:last.y,ux:dx/length,uz:dz/length,length,half:stair.half+.45,height:2.7};
-  building.stationPassage=volume;
-  building.railClearance=[...(building.railClearance||[]),volume];
+  if(length<.01)return null;
+  return {a,b,ha,hb,ux:dx/length,uz:dz/length,length,half,height};
+}
+export function prepareStationPassages(world){
+  for(const [buildingId,stairId] of [["way/28602910","way/49401194"],["way/28602973",COVERED_STATION_STAIR]]){
+    const building=world.features?.find(f=>f.osmId===buildingId&&f.kind==="building");
+    const stair=world.stationStairs?.find(s=>s.id===stairId);
+    if(!building||!stair?.treads.length)continue;
+    const groups=stairId===COVERED_STATION_STAIR?[0,1,2].map(leg=>stair.treads.filter(t=>t.leg===leg)):[stair.treads];
+    const volumes=groups.filter(g=>g.length).map(g=>passageVolume(g[0].a,g.at(-1).b,g[0].below,g.at(-1).y,stair.half+.45)).filter(Boolean);
+    if(!volumes.length)continue;
+    building.stationPassage=volumes[0]; // existing Central compatibility
+    building.stationPassages=volumes;
+    building.railClearance=[...(building.railClearance||[]),...volumes];
+  }
 }
 export function stationPassageAllows(f,x,z,y,r=0){
-  const c=f.stationPassage;
-  if(!c||!Number.isFinite(y))return false;
-  const dx=x-c.a[0],dz=z-c.a[1],s=dx*c.ux+dz*c.uz,v=dx*c.uz-dz*c.ux;
-  if(s<-.4||s>c.length+.4||Math.abs(v)+r>c.half)return false;
-  const h=c.ha+(c.hb-c.ha)*Math.max(0,Math.min(1,s/c.length));
-  return Math.abs(y-h)<.65;
+  if(!Number.isFinite(y))return false;
+  return (f.stationPassages||(f.stationPassage?[f.stationPassage]:[])).some(c=>{
+    const dx=x-c.a[0],dz=z-c.a[1],s=dx*c.ux+dz*c.uz,v=dx*c.uz-dz*c.ux;
+    if(s<-.4||s>c.length+.4||Math.abs(v)+r>c.half)return false;
+    const h=c.ha+(c.hb-c.ha)*Math.max(0,Math.min(1,s/c.length));
+    return Math.abs(y-h)<.65;
+  });
 }
 
+// Remove only canopy material entering the pedestrian/bridge envelope.
+// The rest of the mapped roof footprint is retained, including roof areas
+// below an elevated crossing. Do not place new supports in those volumes.
+export function stationCanopyClearances(world){
+  const ids=new Set(["way/215482624","way/215482627"]);
+  const volumes=[];
+  for(const f of world.bridges||[]){
+    if(!ids.has(f.osmId)||!f.heights)continue;
+    for(let i=1;i<f.points.length;i++){
+      const v=passageVolume(f.points[i-1],f.points[i],f.heights[i-1]-.85,f.heights[i]-.85,(f.width||2)/2+.75,4.1);
+      if(v)volumes.push(v);
+    }
+  }
+  for(const s of world.stationStairs||[]){
+    if(!ids.has(s.bridgeId))continue;
+    const groups=s.id===COVERED_STATION_STAIR?[0,1,2].map(leg=>s.treads.filter(t=>t.leg===leg)):[s.treads];
+    for(const g of groups){
+      if(!g.length)continue;
+      const v=passageVolume(g[0].a,g.at(-1).b,g[0].below-.1,g.at(-1).y-.1,s.half+.35,2.8);
+      if(v)volumes.push(v);
+    }
+  }
+  return volumes;
+}
+export function clipStationCanopy(positions,volumes){
+  const tris=[];
+  for(let i=0;i<positions.length;i+=9)tris.push([positions.slice(i,i+3),positions.slice(i+3,i+6),positions.slice(i+6,i+9)]);
+  return subtractRailClearance(tris,volumes,0).flat(2);
+}
 // Three mapped roof footprints at Exeter St Davids. Use a shallow pitched
 // sheet and cast-iron-style supports only where a platform really exists.
 export const STATION_CANOPIES=new Set(["way/495757084","way/495757085","way/495757086"]);
 export function prepareStationArchitecture(world){
   const canopies=[],columns=[];
+  const passages=stationCanopyClearances(world);
+  world.stationCanopyPassages=passages;
   for(const f of world.features||[]){
     if(!STATION_CANOPIES.has(f.osmId)||f.tags.building!=="roof"||!f.polygon)continue;
     const ring=f.points[0].slice();
@@ -342,6 +399,12 @@ export function prepareStationArchitecture(world){
     for(const p of candidates){
       const top=roofY(p.x);
       if(railSupportConflict(world,p.x,p.z,p.y,top,.15))continue;
+      if(passages.some(v=>{
+        const dx=p.x-v.a[0],dz=p.z-v.a[1],s=dx*v.ux+dz*v.uz,w=dx*v.uz-dz*v.ux;
+        if(s<-.4||s>v.length+.4||Math.abs(w)>v.half+.25)return false;
+        const y=v.ha+(v.hb-v.ha)*Math.max(0,Math.min(1,s/v.length));
+        return top>=y-.35&&p.y<=y+v.height;
+      }))continue;
       const col={kind:"stationColumn",id:f.osmId+":"+own.length,points:[p.x,p.z],base:p.y,top,radius:.14,
         bounds:[p.x-.2,p.z-.2,p.x+.2,p.z+.2]};
       own.push(col);
@@ -366,7 +429,9 @@ export function prepareStationArchitecture(world){
       const a=ring[i],q=ring[(i+1)%ring.length],A=[a[0],roofY(a[0]),a[1]],B=[q[0],roofY(q[0]),q[1]],C=[q[0],roofY(q[0])-.18,q[1]],D=[a[0],roofY(a[0])-.18,a[1]];
       fascia.push(...A,...B,...C,...A,...C,...D);
     }
-    f.stationCanopy=true;canopies.push({id:f.osmId,top,fascia,eave,columns:own});
+    const clippedTop=clipStationCanopy(top,passages),clippedFascia=clipStationCanopy(fascia,passages);
+    if(!clippedTop.length)continue;
+    f.stationCanopy=true;canopies.push({id:f.osmId,top:clippedTop,fascia:clippedFascia,eave,columns:own});
     for(const p of own){columns.push(p);world.solid?.add(p);}
   }
   world.stationCanopies=canopies;world.stationColumns=columns;

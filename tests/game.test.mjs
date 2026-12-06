@@ -1167,3 +1167,42 @@ test("RL11: four mapped station bridges retain decks and exact passenger opening
   }
   assert.equal(JSON.stringify(world.bridges.map(f=>[f.osmId,f.points,f.heights])),before);
 });
+
+test("RL12: covered St Davids switchback has two graded flights and a level landing",async()=>{
+  const {stationPassageAllows,COVERED_STATION_STAIR}=await import("../src/platforms.js");
+  const s=world.stationStairs.find(s=>s.id===COVERED_STATION_STAIR);
+  const f=world.features.find(f=>f.osmId==="way/28602973");
+  assert.ok(s,"mapped covered passenger entrance was not built");
+  assert.equal(s.bridgeId,"way/215482627");
+  assert.equal(f.stationPassages.length,3);
+  for(const leg of [0,1,2]){
+    const ts=s.treads.filter(t=>t.leg===leg);
+    assert.ok(ts.length>1);
+    assert.ok(ts.every(t=>leg===1?Math.abs(t.y-t.below)<1e-8:t.y>t.below));
+    for(const t of ts){
+      const x=(t.a[0]+t.b[0])/2,z=(t.a[1]+t.b[1])/2;
+      assert.ok(stationPassageAllows(f,x,z,t.y,.35),leg);
+      assert.ok(!stationPassageAllows(f,x,z,t.y+5,.35),leg);
+    }
+  }
+});
+test("RL12: canopy trimming preserves outside geometry and clears a crossing",async()=>{
+  const {clipStationCanopy}=await import("../src/platforms.js");
+  const v={a:[0,0],b:[10,0],ha:2,hb:2,ux:1,uz:0,length:10,half:1,height:3};
+  const outside=[0,3,4,10,3,4,5,3,7],inside=[2,3,0,3,3,0,3,3,.5];
+  assert.deepEqual(clipStationCanopy(outside,[v]),outside);
+  assert.equal(clipStationCanopy(inside,[v]).length,0);
+  assert.ok(world.stationCanopyPassages.length>=4);
+});
+
+test("RL12: St Davids south bridge rejects the roof return before clearance grading",()=>{
+  const f=world.roads.find(f=>f.osmId==="way/215482627");
+  assert.ok(f.stationRoofReturn,"expected mapped roof-return correction");
+  assert.equal(f.stationRoofReturn.raw,23.64);
+  assert.ok(f.stationRoofReturn.corrected<20);
+  const report=world.railDeckAudit.find(r=>r.road===f.osmId);
+  assert.ok(report&&report.after>=4.95-1e-6,"corrected footbridge still clears the railway");
+  const s=world.stationStairs.find(s=>s.id==="way/215482630");
+  assert.ok(s&&Math.abs(s.deck-f.heights.at(-1))<1e-8);
+  console.log("RL12 corrected bridge and stair",JSON.stringify({roofReturn:f.stationRoofReturn,deck:f.heights,landing:s.landing}));
+});
