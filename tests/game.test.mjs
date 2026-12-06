@@ -371,3 +371,27 @@ test("day/night simulation wraps midnight, pauses at zero dt, and starts facing 
     assert.ok(Math.abs(-Math.cos(h)-z/l)<1e-8);
   }
 });
+
+test("map zoom keeps the cursor anchored and clamps zoom",async()=>{
+  const {zoomAt}=await import("../src/game/citymap.js");
+  const v={zoom:1,x:10,y:20};zoomAt(v,2,100,100);
+  assert.deepEqual(v,{zoom:2,x:-80,y:-60});zoomAt(v,0.5,100,100);
+  assert.deepEqual(v,{zoom:1,x:10,y:20});
+  zoomAt(v,100,100,100);assert.equal(v.zoom,12);
+});
+test("mission contacts spawn at clear mapped meeting points and cannot assign jobs remotely",async()=>{
+  const {contactPositions,nearContact}=await import("../src/game/contacts.js");
+  const {Missions}=await import("../src/game/missions.js");
+  const walk=new Network(world.roads.filter(f=>canWalk(f.tags)),{oneways:false});
+  const contacts=contactPositions(world,walk);
+  assert.equal(contacts.length,5);
+  for(const c of contacts)assert.equal(world.blocked(...c.point,0.8),false);
+  const c=contacts[0],player={position:[c.point[0],c.y,c.point[1]],vehicle:null};
+  assert.equal(nearContact(contacts,player),c);
+  player.vehicle={};assert.equal(nearContact(contacts,player),null);
+  const game={player,effects:{marker(){}},events:{emit(){}}};const missions=new Missions(game);
+  missions.contacts=contacts;missions.select(c);missions.update(1000);
+  assert.equal(missions.target,null);assert.equal(missions.accept(),false);assert.equal(missions.brief(c),null);
+  player.vehicle=null;player.position=[c.point[0]+100,c.y,c.point[1]];
+  assert.equal(missions.brief(c),null);assert.deepEqual(missions.navigationTarget,c.point);
+});

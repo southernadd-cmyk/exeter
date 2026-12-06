@@ -104,7 +104,7 @@ export function drawRoute(ctx, route, toScreen) {
   ctx.restore();
 }
 
-export function drawMinimap(ctx, map, player, size, { target = null, route = [], heading = 0, vehicles = [], trains = [], police = [] } = {}) {
+export function drawMinimap(ctx, map, player, size, { target = null, contactTarget = false, contacts = [], route = [], heading = 0, vehicles = [], trains = [], police = [] } = {}) {
   const [px, , pz] = player;
   const zoom = 1.1; // canvas px per map px
   ctx.save();
@@ -133,6 +133,11 @@ export function drawMinimap(ctx, map, player, size, { target = null, route = [],
     ctx.arc(sx, sz, 3.5, 0, Math.PI * 2);
     ctx.fill();
   }
+  for(const c of contacts){
+    const [x,y]=toScreen(...c.point);
+    ctx.fillStyle="#ff71cf";ctx.strokeStyle="#111";ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(x,y-5);ctx.lineTo(x+5,y);ctx.lineTo(x,y+5);ctx.lineTo(x-5,y);ctx.closePath();ctx.fill();ctx.stroke();
+  }
   if (target) {
     let [sx, sz] = toScreen(target[0], target[1]);
     const dx = sx - size / 2,
@@ -143,11 +148,12 @@ export function drawMinimap(ctx, map, player, size, { target = null, route = [],
       sx = size / 2 + (dx / d) * max;
       sz = size / 2 + (dz / d) * max;
     }
-    ctx.fillStyle = "#ffdd33";
+    ctx.fillStyle = contactTarget ? "#ff71cf" : "#ffdd33";
     ctx.strokeStyle = "#000";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(sx, sz, 6, 0, Math.PI * 2);
+    if(contactTarget){ctx.moveTo(sx,sz-7);ctx.lineTo(sx+7,sz);ctx.lineTo(sx,sz+7);ctx.lineTo(sx-7,sz);ctx.closePath();}
+    else ctx.arc(sx, sz, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
