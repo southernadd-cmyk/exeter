@@ -67,3 +67,18 @@ Visual sources (reference only; no photographs are bundled):
 - Centre layout: https://guildhallshoppingexeter.co.uk/centre-information/
 
 The exact roof terrace, plant, and skylight positions are not surveyed; this is a stylised first pass, not photogrammetry. The glass canopy spanning the pedestrian street and detailed Higher Market portico are not yet modelled, pending alignment and live visual validation. Guildhall's High Street glass entrance is interpreted from historical photographs; current repairs and appearance are not verified. No new tenants are invented, and no streets, terrain or collision shapes are changed.
+
+## Pass 06 — Fore Street and South Street
+
+Six existing OSM footprints receive bespoke models: Tuckers Hall (way/283406587), St Nicholas Priory (way/281565583), St Mary Arches (way/177964269), St Olave's (way/177964270), Sacred Heart (way/50362877), and Exeter Corn Exchange (way/278216115). Tuckers Hall uses the photographed red sandstone four-bay Gothic frontage; the Priory uses sparse windows and an approximate polygonal turret. The churches use individual palettes, window motifs and tower parapets: St Mary Arches has plain parapet corner balls and a clock motif, St Olave's has battlements, and Sacred Heart has paired bell openings and a plain parapet (no spire was built). The Corn Exchange uses a modernist glazed concrete-and-brick facade and retains mapped retail signage. Existing height inputs and mapped footprint boundaries are retained; tower dimensions and positions are approximate, and nave profiles are stylised rather than measured. Current Corn Exchange repair appearance is not verified. No photos are bundled.
+
+References:
+- Fore Street aerial and South Street aerial: Thomas Faull, Getty Images, August 1 2023 and January 15 2024 (visual context only).
+- Tuckers Hall: https://historicengland.org.uk/listing/the-list/list-entry/1103965 and https://www.geograph.org.uk/photo/213538
+- Priory: https://historicengland.org.uk/listing/the-list/list-entry/1239752 and https://nicholaspriory.com/
+- St Mary Arches: https://historicengland.org.uk/listing/the-list/list-entry/1239677
+- St Olave's: https://historicengland.org.uk/listing/the-list/list-entry/1103969
+- Sacred Heart: https://historicengland.org.uk/listing/the-list/list-entry/1223756 and https://taking-stock.org.uk/building/exeter-sacred-heart/
+- Corn Exchange: https://www.gethinthomas.blog/post/exeter-photo-walk-5
+
+Live visual checks and the detailed street-by-street roof and tenant survey remain outstanding. No navigation, terrain, collision or gameplay changes.
