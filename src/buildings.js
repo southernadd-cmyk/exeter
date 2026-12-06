@@ -242,7 +242,7 @@ export function buildingGeometries(feature,world=null) {
     ...(specialWalls.length?[{material:`wall-type-${type}`,geometry:geometry(specialWalls,specialUvs)}]:[]),
     ...(frontWalls.length?[{material:`wall-front-${type}`,geometry:geometry(frontWalls,frontUvs)}]:[]),
     {
-      material: `${style.roof}${style.seed % 3}`,
+      material: typed&&style.shape==="flat"&&["industrial","garage","sports","school","hospital","office","shop"].includes(type)?`arch-roof-${type}`:`${style.roof}${style.seed % 3}`,
       geometry: geometry(positions, uvs),
     },
   ];
@@ -255,7 +255,10 @@ export function buildingGeometries(feature,world=null) {
     if(type==="church"){
       // A low ridge finial, not a fabricated steeple. Measured roof shape
       // and footprint remain authoritative; small mapped chapels stay small.
-      if(style.height>5){const g=new THREE.BoxGeometry(.28,.65,.28).toNonIndexed();g.translate(centre[0],profile.heightAt(centre)+.18,centre[1]);result.push({material:"arch-stone",geometry:g});}
+      if(style.height>5){
+        const y=profile.heightAt(centre),post=new THREE.BoxGeometry(.18,.78,.18).toNonIndexed(),bar=new THREE.BoxGeometry(.65,.16,.16).toNonIndexed();
+        post.translate(centre[0],y+.35,centre[1]);bar.translate(centre[0],y+.5,centre[1]);result.push({material:"arch-stone",geometry:post},{material:"arch-stone",geometry:bar});
+      }
     }else if (style.shape !== "flat" && style.footprint < 300 && (!typed||type==="pub"||type==="hotel")) {
       const g = new THREE.BoxGeometry(0.65, 1.1, 0.55).toNonIndexed();
       g.translate(centre[0], profile.heightAt(centre) + 0.35, centre[1]);
