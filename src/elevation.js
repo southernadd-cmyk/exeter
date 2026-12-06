@@ -409,23 +409,25 @@ class MaxHeap {
 export function surfaceHeight(world, x, z, y = null) {
   const ground = world.terrain.heightAt(x, z);
   let best = ground;
-  for (const f of world.bridgesNear(x, z)) {
+  for (const f of world.bridgesNear?.(x, z) || []) {
     const half = f.kind === "rail" ? 2.8 : roadDeckHalfWidth(f);
+    let nearest = Infinity, level = null;
     for (let i = 1; i < f.points.length; i++) {
-      const a = f.points[i - 1],
-        b = f.points[i];
-      if (segmentDistanceSq(x, z, a, b) > half * half) continue;
-      const dx = b[0] - a[0],
-        dz = b[1] - a[1],
-        t = Math.max(
-          0,
-          Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)),
-        );
-      const h = f.heights[i - 1] + (f.heights[i] - f.heights[i - 1]) * t;
-      // Only step onto a deck when arriving at (roughly) its level.
-      if (h > ground && (y === null || Math.abs(h - y) < 2.5))
-        best = Math.max(best, h);
+      const a = f.points[i - 1], b = f.points[i];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz);
+      if (!len) continue;
+      const raw = ((x - a[0]) * dx + (z - a[1]) * dz) / (len * len);
+      // Do not extend a deck beyond its terminal cross-section: that would
+      // let a car climb onto it before the ramp actually reaches the end.
+      if (f.kind === "road" && ((i === 1 && raw < -0.01 / len) || (i === f.points.length - 1 && raw > 1 + 0.01 / len))) continue;
+      const t = Math.max(0, Math.min(1, raw));
+      const d = (x - a[0] - dx * t) ** 2 + (z - a[1] - dz * t) ** 2;
+      if (d > half * half || d >= nearest) continue;
+      nearest = d;
+      level = f.heights[i - 1] + (f.heights[i] - f.heights[i - 1]) * t;
     }
+    if (level !== null && level > ground && (y === null || Math.abs(level - y) < 2.5)) best = Math.max(best, level);
   }
   // Railway platforms: up the 0.9 m step from the track bed or the ground.
   const platform = platformAt(world, x, z);
