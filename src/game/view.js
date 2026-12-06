@@ -151,6 +151,7 @@ export class CityView {
     this.focus = new THREE.Vector3();
     this.buildBridges();
     this.buildParkingSigns();
+    this.buildParkingBays();
     this.buildWalls();
     this.buildPlatforms();
     this.resize();
@@ -729,6 +730,30 @@ export class CityView {
       const mat=new THREE.MeshBasicMaterial({map:textureFrom(c,false),side:THREE.DoubleSide});
       applyOcclusionMaterial(mat,this.occlusionUniforms);
       const m=new THREE.Mesh(g,mat);this.scene.add(m);
+    }
+  }
+  buildParkingBays(){
+    const deck=[],marks=[],sides=[];
+    const quad=(out,a,b,c,d)=>out.push(...a,...b,...c,...a,...c,...d);
+    for(const f of this.world.carParkBayRows||[]){
+      const [a,b]=f.inner,[c,d]=f.outer,y=f.heights[0]+.12;
+      const p=(t,u,h=y)=>[a[0]+(b[0]-a[0])*t+(c[0]-a[0])*u,h,a[1]+(b[1]-a[1])*t+(c[1]-a[1])*u];
+      quad(deck,p(0,0),p(1,0),p(1,1),p(0,1));
+      quad(sides,p(0,1,y-.32),p(1,1,y-.32),p(1,1),p(0,1));
+      for(const t of [0,1])quad(sides,p(t,0,y-.32),p(t,1,y-.32),p(t,1),p(t,0));
+      const length=Math.hypot(b[0]-a[0],b[1]-a[1]),w=.06/length;
+      for(let i=0;i<=f.count;i++){
+        const t=i/f.count,t0=Math.max(0,t-w),t1=Math.min(1,t+w);
+        quad(marks,p(t0,.15,y+.025),p(t1,.15,y+.025),p(t1,.98,y+.025),p(t0,.98,y+.025));
+      }
+      quad(marks,p(0,.96,y+.025),p(1,.96,y+.025),p(1,.98,y+.025),p(0,.98,y+.025));
+    }
+    for(const [pos,color] of [[deck,0x656968],[sides,0x8d8d85],[marks,0xe5dfce]]){
+      if(!pos.length)continue;
+      const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
+      const mat=new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide});
+      applyOcclusionMaterial(mat,this.occlusionUniforms);
+      const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;this.scene.add(mesh);
     }
   }
   terrainMesh(tx, tz, texture) {
