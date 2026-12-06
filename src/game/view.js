@@ -9,6 +9,7 @@ import { landmarkParts, cathedralGeometries } from "../landmarks.js";
 import { propGeometries } from "../details.js";
 import { buildingGeometries } from "../buildings.js";
 import { groundTile } from "./ground.js";
+import { daylight } from "./daylight.js";
 
 export const CHUNK = 128;
 const GRID = 4;
@@ -66,6 +67,12 @@ export class CityView {
     this.sun.shadow.normalBias = 0.4;
     this.scene.add(this.sun, this.sun.target);
     this.sunOffset = new THREE.Vector3(-160, 300, 120);
+    this.dayColour = new THREE.Color(0xfff0d6);
+    this.nightColour = new THREE.Color(0x8296df);
+    this.skyDay = new THREE.Color(0xc2d3de);
+    this.skyNight = new THREE.Color(0x151d36);
+    this.headlight = new THREE.SpotLight(0xffe7b0, 0, 26, Math.PI/5, 0.7, 1.4);
+    this.scene.add(this.headlight, this.headlight.target);
     this.landmarkParts = landmarkParts(landmarkData);
     this.materials = new Map();
     for (const kind of ["slate", "red", "flat", "lead"])
@@ -76,7 +83,7 @@ export class CityView {
         );
     for (const kind of ["brick", "stone", "pale"]) {
       const t = facadeTextures(kind);
-      this.materials.set(`wall-${kind}`, new THREE.MeshLambertMaterial({ map: t.map }));
+      this.materials.set(`wall-${kind}`, new THREE.MeshLambertMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: 0xffe4a0, emissiveIntensity: 0 }));
     }
     this.materials.set(
       "canopy",
@@ -84,7 +91,7 @@ export class CityView {
     );
     this.materials.set("chimney", new THREE.MeshLambertMaterial({ color: 0x887466 }));
     this.materials.set("equipment", new THREE.MeshLambertMaterial({ color: 0x8d9996 }));
-    this.materials.set("lampGlass", new THREE.MeshLambertMaterial({ color: 0xfff0b0, emissive: 0x806020 }));
+    this.materials.set("lampGlass", new THREE.MeshLambertMaterial({ color: 0xfff0b0, emissive: 0xffd37c, emissiveIntensity: 0 }));
     for (const [name, kind, color] of [
       ["cathedralStone", "stone", 0xc6c2b5],
       ["cathedralMetal", "metal", 0xbabdb4],
@@ -576,6 +583,9 @@ export class CityView {
         pole.translate(f.points[0], 2.95, f.points[1]);
         appendGeometry(batches, "iron", pole, base);
         pole.dispose();
+        const head = new THREE.BoxGeometry(0.65,0.19,0.42).toNonIndexed();
+        head.translate(f.points[0]+0.24,5.9,f.points[1]);
+        appendGeometry(batches,"lampGlass",head,base); head.dispose();
         continue;
       }
       if (f.kind !== "building") continue;
@@ -678,6 +688,24 @@ export class CityView {
       while (this.chunks.size > 60 && old.length) this.disposeChunk(old.shift());
     }
     return needed.length - budget;
+  }
+  setTime(hour, vehicle) {
+    const t = daylight(hour);
+    this.hemi.intensity = 0.48 + t.day*0.76;
+    this.hemi.color.copy(this.nightColour).lerp(this.skyDay,t.day);
+    this.sun.intensity = 0.16 + t.day*1.7;
+    this.sun.color.copy(this.nightColour).lerp(this.dayColour,t.day);
+    this.sun.color.lerp(new THREE.Color(0xffad69), t.twilight*0.28);
+    this.sunOffset.set(t.sunX,t.sunY,100);
+    this.scene.background.copy(this.skyNight).lerp(this.skyDay,t.day);
+    for (const kind of ["brick","stone","pale"]) this.materials.get("wall-"+kind).emissiveIntensity = t.night*0.85;
+    this.materials.get("lampGlass").emissiveIntensity = t.night*1.8;
+    this.headlight.intensity = vehicle && !vehicle.wrecked ? t.night*65 : 0;
+    if (vehicle) {
+      const [fx,fz]=vehicle.forward;
+      this.headlight.position.set(vehicle.x+fx*vehicle.spec.length/2,vehicle.y+0.95,vehicle.z+fz*vehicle.spec.length/2);
+      this.headlight.target.position.set(vehicle.x+fx*14,vehicle.y,vehicle.z+fz*14);
+    }
   }
   render(target, dt, { height = 48, lead = [0, 0] } = {}) {
     this.frame++;

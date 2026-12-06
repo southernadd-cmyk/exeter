@@ -15,13 +15,35 @@ function box(w, h, d, x, y, z, color) {
   g.deleteAttribute("uv");
   return g;
 }
+// Eight-sided bevelled profile with a tapered shoulder, rather than a box.
+// Each face has its own normal, preserving the crisp retro low-poly shading.
+function body(w,h,d,x,y,z,color,taper=0.91) {
+  const ring = (ww,dd,yy) => {
+    const a=ww/2,b=dd/2,k=Math.min(0.18,ww*0.12,dd*0.12);
+    return [[-a+k,yy,-b],[a-k,yy,-b],[a,yy,-b+k],[a,yy,b-k],[a-k,yy,b],[-a+k,yy,b],[-a,yy,b-k],[-a,yy,-b+k]];
+  };
+  const rings=[ring(w*0.96,d*0.98,-h/2),ring(w,d,h*0.13),ring(w*taper,d*0.95,h/2)];
+  const pos=[];
+  const tri=(a,b,c)=>pos.push(...a,...b,...c);
+  for(let j=1;j<rings.length;j++) for(let i=0;i<8;i++){
+    const k=(i+1)%8,a=rings[j-1][i],b=rings[j-1][k],c=rings[j][k],e=rings[j][i];
+    tri(a,e,c);tri(a,c,b);
+  }
+  for(let i=1;i<7;i++){tri(rings[0][0],rings[0][i],rings[0][i+1]);tri(rings[2][0],rings[2][i+1],rings[2][i]);}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();g.translate(x,y,z);
+  const colours=new Float32Array(pos.length),c=new THREE.Color(color);
+  for(let i=0;i<pos.length;i+=3)c.toArray(colours,i);
+  g.setAttribute("color",new THREE.BufferAttribute(colours,3));
+  return g;
+}
 function merge(parts) {
   const g = mergeGeometries(parts);
   parts.forEach((p) => p.dispose());
   g.computeBoundingSphere();
   return g;
 }
-const GLASS = 0x1d2a33,
+const GLASS = 0x345064,
   TYRE = 0x151515,
   LIGHT = 0xfff3c4,
   TAIL = 0xb0201c,
@@ -76,6 +98,9 @@ function lamps(parts, L, W, y, rear = y + 0.05) {
   for (const s of [-1, 1]) {
     parts.push(box(0.36, 0.14, 0.05, s * (W / 2 - 0.3), y, -L / 2 - 0.01, LIGHT));
     parts.push(box(0.3, 0.16, 0.05, s * (W / 2 - 0.25), rear, L / 2 + 0.01, TAIL));
+    // Visible from above, with inset lamp surrounds.
+    parts.push(box(0.35,0.035,0.16,s*(W/2-0.28),y+0.15,-L/2+0.13,LIGHT));
+    parts.push(box(0.30,0.035,0.13,s*(W/2-0.25),rear+0.10,L/2-0.12,TAIL));
   }
 }
 const lightbar = (parts, y, z, w = 1.1) => parts.push(box(w, 0.12, 0.26, 0, y + 0.06, z, BLUE_LAMP));
@@ -129,16 +154,17 @@ function carGeometry(type) {
     [cf, cb] = t.cabin,
     cabinLen = L - cf - cb,
     cabinZ = (cf - cb) / 2;
-  parts.push(box(W, belt - clear, L, 0, (clear + belt) / 2, 0, PAINT));
+  parts.push(body(W, belt - clear, L, 0, (clear + belt) / 2, 0, PAINT));
   if (t.box) {
     // Cab and cargo box under one roof.
     parts.push(box(W, H - belt, L - cf + 0.15, 0, belt + (H - belt) / 2, (cf - 0.15) / 2, PAINT));
     parts.push(box(W + 0.02, Math.min(0.55, H - belt - 0.2), 0.8, 0, belt + 0.32, -L / 2 + cf + 0.25, GLASS));
     parts.push(box(W - 0.16, 0.5, 0.06, 0, belt + 0.3, -L / 2 + cf - 0.13, GLASS));
   } else {
-    parts.push(box(W - 0.14, H - belt - 0.05, cabinLen, 0, belt + (H - belt - 0.05) / 2, cabinZ, GLASS));
+    parts.push(body(W - 0.14, H - belt - 0.05, cabinLen, 0, belt + (H - belt - 0.05) / 2, cabinZ, GLASS, 0.83));
     // Roof, set back so the windscreen and rear window show from above.
-    parts.push(box(W - 0.3, 0.06, Math.max(0.6, cabinLen - 1.25), 0, H - 0.02, cabinZ + 0.2, PAINT));
+    parts.push(body(W - 0.42, 0.08, Math.max(0.6, cabinLen - 1.25), 0, H - 0.02, cabinZ + 0.12, PAINT));
+    parts.push(box(W*0.55,0.025,0.07,0,belt+0.015,-L/2+0.42,TRIM));
     for (const s of [-1, 1]) parts.push(box(0.16, 0.1, 0.12, s * (W / 2 + 0.06), belt + 0.08, -L / 2 + cf + 0.15, PAINT)); // mirrors
   }
   if (type === "pickup") parts.push(box(W - 0.25, 0.08, cb - 0.25, 0, belt - 0.05, L / 2 - cb / 2, TRIM)); // load bed
@@ -174,11 +200,10 @@ export function vehicleGeometry(type, paint = PAINT) {
   return geometryCache.get(key);
 }
 
-// Paint weighted roughly like cars on UK roads now: grey, black, white and
-// blue lead, then silver and red (SMMT colour statistics, rounded).
+// UK fleet neutrals with an intentionally more colourful retro-game mix.
 const CAR_COLOURS = [
-  [0x6e7378, 12], [0x4a4f55, 10], [0x111214, 18], [0xf1f1ee, 15], [0x1f3f7a, 9], [0x4f7fb8, 6],
-  [0xb8bcc0, 12], [0xa8201c, 9], [0x2c4a32, 3], [0xd8692a, 2], [0x7a5a3c, 2], [0xe0cc8a, 1], [0x5a2a5e, 1],
+  [0x858b94, 10], [0x4a4f55, 7], [0x171a22, 10], [0xf1f1ee, 13], [0x214c9c, 9], [0x4f8dc8, 7],
+  [0xb8bcc0, 9], [0xc52d27, 11], [0x31814b, 6], [0xe58a25, 5], [0x8a6947, 2], [0xdcc84b, 5], [0x8a487e, 4], [0x228c90, 4],
 ];
 const VAN_COLOURS = [[0xf3f3f0, 78], [0xb8bcc0, 8], [0x1f3f7a, 6], [0x111214, 5], [0xa8201c, 3]];
 const PRIVATE_HIRE_COLOURS = [[0xf1f1ee, 80], [0xb8bcc0, 10], [0x111214, 6], [0x4a4f55, 4]];
@@ -200,7 +225,7 @@ export function paintFor(type, random = Math.random) {
   return pickWeighted(CAR_COLOURS, random);
 }
 export function vehicleMesh(type, paint = paintFor(type)) {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xffffff });
+  const material = new THREE.MeshPhongMaterial({ vertexColors: true, color: 0xffffff, shininess: 36, specular: 0x777777 });
   const mesh = new THREE.Mesh(vehicleGeometry(type, paint), material);
   mesh.castShadow = true;
   return mesh;

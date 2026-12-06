@@ -55,6 +55,7 @@ body {
   right: 16px;
   text-align: right;
 }
+ #clock { font: bold 14px monospace; color: #ffebaa; margin-top: 3px; }
 #cash {
   font-size: 30px;
   color: #7dff6a;

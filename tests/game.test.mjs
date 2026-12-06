@@ -354,3 +354,20 @@ test("camera remains closer on foot and at speed", async () => {
   assert.ok(cameraHeight(true,20)>60);
   assert.equal(cameraHeight(true,100),112);
 });
+
+test("day/night simulation wraps midnight, pauses at zero dt, and starts facing the car", async () => {
+  const { advanceClock, daylight, clockLabel, headingTowards, DAY_SECONDS } = await import("../src/game/daylight.js");
+  assert.equal(advanceClock(9,0),9);
+  assert.ok(Math.abs(advanceClock(9,DAY_SECONDS)-9)<1e-8);
+  assert.equal(clockLabel(24),"00:00");
+  assert.equal(clockLabel(9.5),"09:30");
+  assert.equal(daylight(12).day,1);
+  assert.equal(daylight(0).night,1);
+  assert.ok(daylight(6.5).day>0 && daylight(6.5).day<1);
+  assert.ok(daylight(19).day>0 && daylight(19).day<1);
+  for(const [x,z] of [[0,-3],[3,0],[-3,0],[0,3],[2,2]]){
+    const h=headingTowards(0,0,x,z), l=Math.hypot(x,z);
+    assert.ok(Math.abs(Math.sin(h)-x/l)<1e-8);
+    assert.ok(Math.abs(-Math.cos(h)-z/l)<1e-8);
+  }
+});
