@@ -838,3 +838,18 @@ test("ENG11 lighting keeps streets readable and lamps only active after dark",as
  assert.ok(night.street>0&&night.windows>0&&night.hemi>0.5);
  assert.ok(day.sun>night.sun);
 });
+
+test("ENG12 audio is distance limited, distinct by vehicle and responds to motion",async()=>{
+ const {audioDistance,motorSound,tyreLevel,sirenPitch,audibleVehicles}=await import("../src/game/cityAudio.js");
+ const pos={x:0,y:0,z:0};
+ assert.equal(audioDistance(pos,pos),1);
+ assert.equal(audioDistance({x:100,y:0,z:0},pos),0);
+ assert.ok(audioDistance({x:0,y:8,z:0},pos)<1);
+ const car={...pos,type:"sports",spec:{mass:1},driver:"player",vx:0,vz:0};
+ const bus={...car,type:"bus",spec:{mass:6}};
+ assert.ok(motorSound(car).pitch>motorSound(bus).pitch);
+ assert.ok(motorSound({...car,vz:15,audioThrottle:1}).pitch>motorSound(car).pitch);
+ assert.equal(tyreLevel(car),0);assert.ok(tyreLevel({...car,vz:15,slip:4})>0);
+ assert.ok(sirenPitch(.3)>sirenPitch(0));
+ assert.equal(audibleVehicles([car,{...bus,wrecked:true}],pos,car).length,1);
+});

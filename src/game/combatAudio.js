@@ -5,7 +5,7 @@ export class CombatAudio{
   play(kind,hit=false){
     const c=this.ctx;if(this.muted||!c||c.state!=="running")return;
     const time=c.currentTime,duration=kind==="pickup"?.14:hit?.12:.09;
-    const gain=c.createGain();gain.connect(c.destination);gain.gain.setValueAtTime(.045,time);gain.gain.exponentialRampToValueAtTime(.001,time+duration);
+    const gain=c.createGain();gain.connect(this.output||c.destination);gain.gain.setValueAtTime(.045,time);gain.gain.exponentialRampToValueAtTime(.001,time+duration);
     const osc=c.createOscillator();osc.type=kind==="crowbar"?"triangle":kind==="pickup"?"sine":"triangle";
     const pitch=kind==="pickup"?650:kind==="bat"?115:kind==="crowbar"?260:85;
     osc.frequency.setValueAtTime(hit?pitch:pitch*2,time);osc.frequency.exponentialRampToValueAtTime(kind==="pickup"?880:pitch*.55,time+duration);
@@ -15,7 +15,7 @@ export class CombatAudio{
       for(let i=0;i<len;i++)data[i]=(Math.random()*2-1)*(1-i/len)**3;
       const noise=c.createBufferSource(),filter=c.createBiquadFilter(),level=c.createGain();noise.buffer=buf;
       filter.type="lowpass";filter.frequency.value=kind==="fists"?420:kind==="bat"?900:2200;
-      level.gain.value=kind==="fists"?.11:.16;noise.connect(filter);filter.connect(level);level.connect(c.destination);noise.start(time);
+      level.gain.value=kind==="fists"?.11:.16;noise.connect(filter);filter.connect(level);level.connect(this.output||c.destination);noise.start(time);
       noise.onended=()=>{noise.disconnect();filter.disconnect();level.disconnect();};
     }
   }

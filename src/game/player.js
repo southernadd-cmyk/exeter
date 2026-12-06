@@ -115,6 +115,7 @@ export class Player {
       return;
     }
     a.time+=dt;const t=accessTimeline(a.kind,a.time);
+    if(t.door>.1&&!a.doorOpened){a.doorOpened=true;this.game.events.emit("door",{vehicle:v});}
     v.setDoor(t.door);
     if(a.kind==="jack"&&a.time>=.34&&!a.ejected&&!a.victim){
       a.victimLook=v.driver==="police"?POLICE_LOOK:PED_LOOKS[(v.ai?.id||0)%PED_LOOKS.length];
@@ -139,7 +140,7 @@ export class Player {
     this.mesh.position.set(this.x,this.y+Math.sin(t.slide*Math.PI)*.12,this.z);this.mesh.rotation.y=-this.heading;
     this.mesh.visible=t.slide<.76;setPedFrame(this.mesh,t.pose);
     if(!t.done)return;
-    v.setDoor(0);v.interaction=false;this.releaseVictim(a);this.access=null;
+    v.setDoor(0);this.game.events.emit("door",{vehicle:v});v.interaction=false;this.releaseVictim(a);this.access=null;
     if(a.kind==="exit"){
       this.vehicle=null;v.driver=null;v.ai=null;this.mesh.visible=true;
       this.x=ox;this.z=oz;this.mesh.position.set(ox,this.y,oz);this.mesh.rotation.y=-this.heading;
