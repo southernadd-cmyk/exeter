@@ -272,10 +272,22 @@ try{
         site("new-north-road","way/26626694",100),
         site("st-davids-depot","way/375002061",100),
         site("train-wash","way/954613881",90),
-        ...w.railPortals.map((p,i)=>({id:p.name.toLowerCase().replace(/[^a-z]+/g,"-")+"-"+(i+1),x:p.x,y:p.y,z:p.z,dx:p.dx,dz:p.dz,height:80,portal:true}))
+        ...w.railPortals.map((p,i)=>({id:p.name.toLowerCase().replace(/[^a-z]+/g,"-")+"-"+(i+1),x:p.x,y:p.y,z:p.z,dx:p.dx,dz:p.dz,height:80,portal:true})),
+        // Close-ups use the actual mapped stair endpoints and deck heights.
+        // Two angles per route expose the lower approach and upper junction.
+        ...(w.stationStairs||[]).flatMap(s=>{
+          const first=s.treads[0],last=s.treads.at(-1);
+          const approach=(id,t,reverse)=>{
+            const dx=t.b[0]-t.a[0],dz=t.b[1]-t.a[1],l=Math.hypot(dx,dz)||1;
+            const q=reverse?t.b:t.a;
+            return {id:"steps-"+s.id.split("/").at(-1)+"-"+id,x:q[0],z:q[1],y:reverse?s.deck:s.landing,
+              dx:(reverse?1:-1)*dx/l,dz:(reverse?1:-1)*dz/l,height:24,detail:true};
+          };
+          return [approach("lower",first,false),approach("upper",last,true)];
+        })
       ];
     });
-    assert.equal(sites.length,9,"Expected both stations, bridge, depot, wash and all four portals");
+    assert.equal(sites.length,23,"Nine overview/portal views plus fourteen stair endpoint close-ups");
     for(const site of sites){
       const data=await evaluate("("+((s)=>{
         const g=window.exeterGame,v=g.view;
@@ -289,10 +301,10 @@ try{
         v.sun.target.position.set(s.x,s.y,s.z);
         const capture=(oblique)=>{
           if(oblique){
-            const dx=s.portal?s.dx:.65,dz=s.portal?s.dz:.75;
-            const d=s.portal?24:Math.min(95,s.height*.55);
+            const dx=s.portal||s.detail?s.dx:.65,dz=s.portal||s.detail?s.dz:.75;
+            const d=s.portal?24:s.detail?9:Math.min(95,s.height*.55);
             v.camera.up.set(0,1,0);
-            v.camera.position.set(s.x+dx*d,s.y+(s.portal?8:s.height*.55),s.z+dz*d);
+            v.camera.position.set(s.x+dx*d,s.y+(s.portal?8:s.detail?5:s.height*.55),s.z+dz*d);
             v.camera.lookAt(s.x,s.y+(s.portal?2:1),s.z);
           }else{
             v.camera.up.set(0,0,-1);
@@ -303,14 +315,14 @@ try{
           v.renderer.render(v.scene,v.camera);
           return v.renderer.domElement.toDataURL("image/png").split(",")[1];
         };
-        const png=capture(s.portal);
+        const png=capture(s.portal||s.detail);
         v.camera.up.set(0,0,-1);
         return png;
       }).toString()+")("+JSON.stringify(site)+")");
       const png=Buffer.from(data,"base64");
       assert.ok(png.length>1000&&png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),"Invalid screenshot "+site.id);
       await writeFile(join(output,site.id+".png"),png);
-      console.log("RL10 visual capture",site.id,png.length);
+      console.log("RL14 visual capture",site.id,png.length);
     }
     await writeFile(join(output,"sites.json"),JSON.stringify(sites,null,2));
     assert.deepEqual(errors,[],"railway capture runtime errors");
