@@ -4,6 +4,7 @@ import { mergeRoadTags } from "../lanes.js";
 import { buildPlatforms, stationStops } from "../platforms.js";
 import { applyBuildingTags } from "../buildings.js";
 import {annotateArchitecture} from "../architecture.js";
+import {annotateRetail} from "../retail.js";
 import { attachPlaces } from "../details.js";
 import { applyElevation, surfaceHeight } from "../elevation.js";
 import { loadTerrain } from "../terrain.js";
@@ -174,7 +175,7 @@ game.addCash = addCash;
 
 async function init() {
   status("Reading the city map…");
-  const [data, landmarks, places, buildingTags, roadTags, elevation, terrain, junctionData, restrictionData, walls, platformData] = await Promise.all([
+  const [data, landmarks, places, buildingTags, roadTags, elevation, terrain, junctionData, restrictionData, walls, platformData,retailData] = await Promise.all([
     gunzipJson(`${BASE}data/exeter.geojson.gz`),
     json(`${BASE}data/landmarks.geojson`),
     json(`${BASE}data/places.geojson`),
@@ -186,6 +187,7 @@ async function init() {
     json(`${BASE}data/restrictions.json`),
     json(`${BASE}data/walls.geojson`),
     json(`${BASE}data/platforms.geojson`),
+    json(`${BASE}data/retail.geojson`),
   ]);
   // Retaining walls are fetched apart from the base map.
   data.features.push(...walls.features);
@@ -195,7 +197,7 @@ async function init() {
   applyBuildingTags(world, buildingTags);
   mergeRoadTags(world, roadTags.features);
   game.busRoutes = roadTags.busRoutes || [];
-  attachPlaces(world, places);world.architectureCount=annotateArchitecture(world);
+  attachPlaces(world, places);world.architectureCount=annotateArchitecture(world);annotateRetail(world,retailData);
   applyElevation(world, terrain, elevation);
   // Platforms stand on the track levels; trains stop at their middles.
   const stops = stationStops(platformData, buildPlatforms(world, platformData));

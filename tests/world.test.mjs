@@ -189,3 +189,16 @@ test("named Exeter landmarks resolve by OSM ID and have unique geometry",async()
    for(const p of result.parts){assert.ok(p.geometry.getAttribute("position").array.every(Number.isFinite),model.name);p.geometry.dispose();}
  }
 });
+
+test("retail storefronts use exact mapped building names and reject unmatched POIs",async()=>{
+ const {annotateRetail,retailGeometries,retailFrontages}=await import("../src/retail.js");
+ const {buildingStyle}=await import("../src/buildings.js");
+ const units=annotateRetail(world,{features:[{id:"node/not-mapped",properties:{name:"No invented shop",shop:"books"},geometry:{type:"Point",coordinates:[0,0]}}]});
+ assert.ok(units.some(u=>u.name==="Marks & Spencer"));
+ assert.ok(units.some(u=>u.name==="Tesco Express"));
+ assert.ok(!units.some(u=>u.name==="No invented shop"));
+ const f=world.features.find(f=>f.osmId==="way/287279886");
+ const fronts=retailFrontages(f,world);assert.ok(fronts.length);
+ const parts=retailGeometries(f,world,buildingStyle(f));assert.ok(parts.length>=2);
+ for(const p of parts){assert.ok(p.geometry.getAttribute("position").array.every(Number.isFinite));assert.ok(p.geometry.getAttribute("uv").array.every(v=>v>=0&&v<=1));p.geometry.dispose();}
+});
