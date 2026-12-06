@@ -207,6 +207,16 @@ export function roadDeckHalfWidth(f) {
 
 // Shared physical and rendered parapet centre lines. Miter adjacent
 // segments at bends, bounded to avoid spikes at tight corners.
+// Named OSM records select original, reference-inspired details.
+export function bridgeParapetStyle(tags) {
+  const name = (tags.name || "").toLowerCase();
+  if (name === "iron bridge") return "iron";
+  if (name === "exe bridges") return "concrete";
+  if (name.includes("miller") && name.includes("crossing")) return "modern";
+  if (name.includes("trew") && name.includes("suspension")) return "suspension";
+  if (name === "new north road" || name === "queen street") return "masonry";
+  return "stone";
+}
 export function roadParapets(f, terrain) {
   const P = f.points, H = f.heights;
   if (!H || P.length < 2) return [];
@@ -231,7 +241,7 @@ export function roadParapets(f, terrain) {
       const a=edge[i-1],b=edge[i];
       if(!isBridge(f.tags) && Math.max(H[i-1]-terrain.heightAt(...a),H[i]-terrain.heightAt(...b))<0.65)continue;
       const center=[(P[i-1][0]+P[i][0])/2,(P[i-1][1]+P[i][1])/2];
-      out.push({kind:"bridgeParapet",a,b,ha:H[i-1],hb:H[i],center,
+      out.push({kind:"bridgeParapet",a,b,ha:H[i-1],hb:H[i],center, style: bridgeParapetStyle(f.tags),
         bounds:[Math.min(a[0],b[0])-.25,Math.min(a[1],b[1])-.25,Math.max(a[0],b[0])+.25,Math.max(a[1],b[1])+.25]});
     }
   }
