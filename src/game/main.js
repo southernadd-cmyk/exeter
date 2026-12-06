@@ -451,7 +451,7 @@ function redLight([x0, z0], v) {
       b = (v.x - stop.x) * stop.dx + (v.z - stop.z) * stop.dz,
       side = Math.abs((v.x - stop.x) * stop.dz - (v.z - stop.z) * stop.dx);
     if (a < 0 && b >= 0 && side < stop.width / 2 + 1.5 && game.junctions.light(stop) === "red") {
-      const seen = game.police.cars.some((c) => Math.hypot(c.x - v.x, c.z - v.z) < 60);
+      const seen = game.police.cars.some(c=>c.driver==="police"&&!c.wrecked&&Math.abs(c.y-v.y)<2&&Math.hypot(c.x-v.x,c.z-v.z)<60&&!game.police.blocked(c,v));
       message(seen ? "Ran a red light — in front of the police!" : "Ran a red light", 1.5);
       if (seen) game.police.crime(1);
     }
@@ -512,14 +512,9 @@ function collisions(dt) {
   }
   if (!player.vehicle && rail.hit(player.x, player.z, 0.4, player.y)) player.hurt(1000);
   for (const p of [...game.peds.list]) if (rail.hit(p.x, p.z, 0.4)) game.peds.kill(p);
-  // Busted: police right next to you while you're slow or on foot.
-  if (game.police.stars > 0) {
-    const pos = player.position,
-      slow = !player.vehicle || Math.abs(player.vehicle.speed) < 1.5;
-    const near = game.police.cars.some((c) => Math.hypot(c.x - pos[0], c.z - pos[2]) < (player.vehicle ? 7.5 : 3.5) && Math.abs(c.speed) < 4);
-    game.bustTimer = slow && near ? (game.bustTimer || 0) + dt : 0;
-    if (game.bustTimer > 1.2) respawn("BUSTED", -Math.min(game.cash, 500));
-  }
+  // Arrest requires sustained contact on the same level with a stopped suspect.
+  if(game.police.stars>0&&game.police.arrest>=2&&!game.paused)
+    respawn("BUSTED",-Math.min(game.cash,500));
 }
 
 function respawn(word, penalty) {
@@ -565,6 +560,11 @@ function updateHud() {
   $("#clock").textContent = clockLabel(game.hour);
   $("#cash").textContent = `£${game.cash.toLocaleString()}`;
   $("#stars").textContent = "★".repeat(game.police.stars) + "☆".repeat(4 - game.police.stars);
+  const police=game.police,wanted=$("#wantedState");
+  wanted.hidden=police.stars===0;
+  wanted.textContent=police.arrest>0?"ARREST "+Math.ceil(police.arrest/2*100)+"%":
+    police.visible?"PURSUIT":police.lost>10?"LOSING POLICE":"SEARCHING";
+  wanted.classList.toggle("arrest",police.arrest>0);
   $("#health").style.width = `${player.health}%`;
   $("#speed").textContent = v ? `${Math.round(Math.abs(v.speed) * 2.237)}` : "—";
   $("#vehicleHealth").style.width = v ? `${Math.max(0, (v.health / v.maxHealth) * 100)}%` : "0%";

@@ -453,3 +453,5 @@ html:not(.touch) .touch-only,
 .brief-card h2{font-size:21px;margin:6px 0;color:#ffdf24;}.brief-card h3{font-size:16px;margin:6px 0;}
 .brief-card p{font:15px/1.5 system-ui;margin:10px 0;}.brief-actions{display:flex;gap:8px;flex-wrap:wrap;}
 @media(max-width:720px){.map-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(100px,32vh);}.map-side{padding:8px;}.map-key{display:inline-flex;margin:2px 8px 2px 0;font-size:12px;}.map-side h3:not(:first-child){margin-top:8px;}#mapContacts{grid-template-columns:repeat(2,minmax(0,1fr));}.map-buttons button{padding:6px 8px!important;}.brief-card{grid-template-columns:80px minmax(0,1fr);padding:12px;gap:10px;}#briefPortrait{width:80px;height:100px;}.brief-card h2{font-size:18px;}}
+
+#wantedState{font-size:10px;font-weight:800;letter-spacing:.07em;color:#ffe096;margin-top:2px;text-align:right}#wantedState.arrest{color:#ff6969}#wantedState[hidden]{display:none}
