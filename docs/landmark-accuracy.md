@@ -53,3 +53,17 @@ References:
 - St Petrock's: https://historicengland.org.uk/listing/the-list/list-entry/1333409
 
 Visual inspection from the live game camera is outstanding. This pass is not a full High Street roof-by-roof reconstruction; the Royal Clarence redevelopment is excluded pending current references.
+
+## Pass 05 — Princesshay and Guildhall shopping quarter
+
+Four separate mapped Princesshay blocks (way/41713684, way/167238710, way/167238730, way/177199546), two Guildhall retail blocks (way/7972912, way/286628688), and the existing Guildhall car park outline (way/522644781) receive separate colour palettes, glazing, parapets and roof surfaces. The civic Guildhall retains its historic model. Recorded roof profiles and heights take precedence; flat roofs are the fallback for these specific modern complexes. Representative skylights/service structures are kept within mapped roof footprints. Car park markings are illustrative and do not introduce parking or driving mechanics. Existing named retail signage remains enabled on the shopping blocks.
+
+Visual sources (reference only; no photographs are bundled):
+- Aerial roofscape: https://webbaviation.co.uk/aerial/picture.php?/3392/categories
+- Princesshay architecture and rooftop homes: https://www.chapmantaylor.com/projects/princesshay
+- White, brick and glazed facades: https://panterhudspith.com/project/princesshay/
+- Curved terracotta and covered street: https://www.cbre.co.uk/insights/case-studies/princesshay-exeter
+- Guildhall entrance and historic Higher Market context: https://www.socotecbuildingcontrol.co.uk/case-studies/exeter-guildhall-shopping-centre
+- Centre layout: https://guildhallshoppingexeter.co.uk/centre-information/
+
+The exact roof terrace, plant, and skylight positions are not surveyed; this is a stylised first pass, not photogrammetry. The glass canopy spanning the pedestrian street and detailed Higher Market portico are not yet modelled, pending alignment and live visual validation. Guildhall's High Street glass entrance is interpreted from historical photographs; current repairs and appearance are not verified. No new tenants are invented, and no streets, terrain or collision shapes are changed.

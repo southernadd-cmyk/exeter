@@ -6,6 +6,13 @@ import {canvas,textureFrom} from "./art.js";
 // Exact OSM IDs, not name matches (Guildhall shopping centre is not Guildhall).
 // Reference sources and limitations are recorded in docs/landmark-accuracy.md.
 export const LANDMARK_MODELS={
+ "way/41713684":{key:"princessNorth",name:"Princesshay north retail block",front:[-3.52835,50.72485],roof:"flat",retailComplex:true},
+ "way/167238710":{key:"princessEast",name:"Princesshay east retail block",front:[-3.52720,50.72539],roof:"flat",retailComplex:true},
+ "way/167238730":{key:"princessSouth",name:"Princesshay south retail block",front:[-3.52774,50.72452],roof:"flat",retailComplex:true},
+ "way/177199546":{key:"princessSquare",name:"Princesshay square retail block",front:[-3.52842,50.72400],roof:"flat",retailComplex:true},
+ "way/7972912":{key:"guildCentre",name:"Guildhall Shopping Centre main block",front:[-3.53176,50.72438],roof:"flat",retailComplex:true},
+ "way/286628688":{key:"guildHigh",name:"Guildhall Shopping Centre High Street block",front:[-3.53211,50.72306],roof:"flat",retailComplex:true},
+ "way/522644781":{key:"guildParking",name:"Guildhall Car Park",roof:"flat",retailComplex:true},
  "way/287278414":{key:"guildhall",name:"Guildhall",front:[-3.531699,50.723279],roof:"lead"},
  "way/191449778":{key:"ramm",name:"Royal Albert Memorial Museum",front:[-3.532471,50.725112],roof:"slate"},
  "way/200071228":{key:"customhouse",name:"Custom House",front:[-3.531543,50.718829],roof:"slate"},
@@ -23,6 +30,13 @@ export const LANDMARK_MODELS={
  "way/202550311":{key:"hele",name:"Exeter College Hele Building",front:[-3.53819,50.72823],roof:"lead"}
 };
 export const LANDMARK_COLOURS={
+ princessNorth:["#505b60","#b9b8ad","#e3e3d8","#52767e"],
+ princessEast:["#794f43","#b58068","#d9d4c9","#42636b"],
+ princessSouth:["#776050","#ac886d","#d9d2bd","#52747f"],
+ princessSquare:["#656663","#dad9d0","#f1eee3","#64828b"],
+ guildCentre:["#655e50","#b7a58e","#e4d8bf","#475f65"],
+ guildHigh:["#595e61","#d2c9bc","#e3ddcd","#526f79"],
+ guildParking:["#52565a","#8c8c87","#d4d2c8","#323e43"],
  mols:["#292b2a","#ece7d8","#f3eee0","#272d32"],
  institution:["#a39c8d","#d3ccbc","#eee5d4","#384954"],
  stmartin:["#795241","#a37c63","#e9ddc3","#344047"],
@@ -81,17 +95,66 @@ export function namedLandmarkGeometries(f,world){
  if(key==="institution"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="hipped";
  if(key==="central"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="hipped";
  if(key==="stdavids")clone.tags["roof:shape"]="flat";
+ if(model.retailComplex&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="flat";
  if(!clone.tags["roof:material"])clone.tags["roof:material"]=model.roof==="lead"?"lead":"slate";
  const b=buildingGeometries(clone,world),style=b.style,profile=roofProfile({points:f.points,tags:{...clone.tags,height:String(style.height),"roof:shape":style.shape,"roof:height":String(style.rise)}});
  const parts=[];
  for(const p of b.parts){
    if(p.material==="chimney"||p.material==="equipment"||p.material.startsWith("arch-")){p.geometry.dispose();continue;}
    if(p.material.startsWith("wall-"))p.material="lm-wall-"+key;
+   else if(model.retailComplex&&style.shape==="flat"&&/^(flat|slate|red|lead)\d$/.test(p.material)){
+     p.material="lm-roof-"+key;
+     // Parking texture repeats on a ten-metre module: each bay is about 2.5m wide.
+     if(key==="guildParking"){
+       const uv=p.geometry.getAttribute("uv");for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*.4,uv.getY(i)*.4);
+     }
+   }
    parts.push(p);
  }
  const es=edges(f),front=landmarkFront(f,model),h=profile.base;
  const trim="lm-trim-"+key;
- if(key==="mols"&&front){
+ if(model.retailComplex){
+   const parking=key==="guildParking",dark="lm-dark-"+key;
+   // Mapped edges only; restrained parapets and bands follow the real perimeter.
+   for(const e of es.filter(e=>e.len>.4)){
+     strip(parts,e,Math.max(.2,h-.19),Math.min(.38,h*.3),.18,trim);
+     if(e.len>4){
+       if(parking){for(let y=2.5;y<h-1;y+=3.1)strip(parts,e,y,.23,.18,trim);}
+       else {strip(parts,e,Math.min(3.6,h*.38),.23,.20,trim);if(h>8)strip(parts,e,h*.72,.16,.18,trim);}
+     }
+   }
+   if(front&&!parking){
+     facade(parts,front,"lm-front-"+key,h,.04);
+     if(key==="guildHigh"){
+       // Distinguish the High Street glass entrance from the historic civic Guildhall.
+       const w=Math.min(front.len*.88,8),angle=-Math.atan2(front.uz,front.ux);
+       for(let i=0;i<=5;i++){
+         const u=(i/5-.5)*w;
+         box(parts,trim,.10,h*.7,.20,front.x+front.ux*u+front.nx*.12,h*.45,front.z+front.uz*u+front.nz*.12,angle);
+       }
+       strip(parts,front,Math.min(3.3,h*.35),.28,.45,dark,w);
+     }
+   }
+   // The aerial photo shows stepped service roofs, skylights and rooftop
+   // terraces. Place small representative masses wholly inside each footprint.
+   // Do not guess extra buildings or extend across public squares.
+   if(!parking&&style.shape==="flat"){
+     const ring=ringOf(f),xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);
+     const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+     const step=key==="guildCentre"?18:12;
+     let count=0;
+     for(let x=minX+step/2;x<maxX-step/2&&count<18;x+=step){
+       for(let z=minZ+step/2;z<maxZ-step/2&&count<18;z+=step){
+         const w=key==="princessSouth"?4.6:3.4,d=key==="guildCentre"?5.4:3;
+         if(![-1,0,1].every(a=>[-1,0,1].every(b=>pointInPolygon(x+a*(w/2+.8),z+b*(d/2+.8),f.points))))continue;
+         const y=profile.heightAt([x,z]),skylight=count%3!==0;
+         box(parts,trim,w,.24,d,x,y+.12,z);
+         box(parts,skylight?dark:"lm-wall-"+key,w*.86,skylight?.40:.85,d*.82,x,y+(skylight?.44:.66),z);
+         count++;
+       }
+     }
+   }
+ }else if(key==="mols"&&front){
    facade(parts,front,"lm-front-"+key,h);
    const angle=-Math.atan2(front.uz,front.ux),w=front.len*.94,dark="lm-dark-"+key;
    // The projecting black timber bays and gallery distinguish this narrow historic frontage.
@@ -237,6 +300,21 @@ export function landmarkTexture(key,front=false){
    rect("#98abb1",x+2,y+4,Math.max(1,w*.2),h*.65);
    rect(trim,x+w/2,y,1,h);rect(trim,x,y+h*.52,w,1);
  }
+ if(["princessNorth","princessEast","princessSouth","princessSquare","guildCentre","guildHigh","guildParking"].includes(key)){
+   rect(body,0,0,128,128);
+   if(key==="guildParking"){
+     for(let y=0;y<128;y+=36){rect(dark,0,y+9,128,19);rect(trim,0,y+28,128,4);for(let x=3;x<128;x+=32)rect(body,x,y+9,4,19);}
+   }else{
+     const tall=key==="princessSquare"||key==="guildHigh";
+     for(let y=0;y<128;y+=32){
+       rect(trim,0,y,128,4);
+       for(let x=4;x<128;x+=32){rect(dark,x,y+6,26,23);rect(glass,x+2,y+8,22,19);rect("#a1b6b6",x+4,y+9,4,17);rect(trim,x+14,y+8,1,19);if(!tall)rect(body,x+23,y+5,5,25);}
+     }
+     if(front){rect(dark,0,96,128,32);for(let x=3;x<128;x+=16){rect(glass,x,99,13,27);rect(trim,x+1,99,1,27);}}
+     if(front&&key==="guildHigh"){rect(glass,0,8,128,84);for(let x=0;x<128;x+=16)rect(trim,x,8,2,84);for(let y=8;y<92;y+=21)rect(trim,0,y,128,2);}
+   }
+   return textureFrom(c,true);
+ }
  if(key==="mols"){
    rect("#eee9dc",0,0,128,128);rect(dark,0,0,128,5);
    for(const y of [16,46,80]){rect(dark,0,y-3,128,4);for(const x of [7,32,72,97]){window(x,y,23,23);for(let k=4;k<23;k+=5)rect(dark,x+k,y,1,23);}}
@@ -289,4 +367,18 @@ export function landmarkTexture(key,front=false){
    window(43,91,42,35,true);
  }
  return textureFrom(c,false);
+}
+
+// Stylised rooftop surfaces, using only original pixel artwork. Repeating
+// modules are illustrative, not surveyed bay or roof-panel positions.
+export function landmarkRoofTexture(key){
+ const c=canvas(128),ctx=c.getContext("2d"),rect=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+ const parking=key==="guildParking";
+ rect(parking?"#62666a":"#595e61",0,0,128,128);
+ if(parking){
+   for(const y of [2,78]){rect("#d9d7c7",0,y,128,2);for(let x=0;x<128;x+=32)rect("#d9d7c7",x,y,2,45);}
+ }else{
+   for(let y=0;y<128;y+=32){rect("#454b4e",0,y,128,2);for(let x=0;x<128;x+=64)rect("#747b7c",x+(y%64?20:0),y,1,32);}
+ }
+ return textureFrom(c,true);
 }
