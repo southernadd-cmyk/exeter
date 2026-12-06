@@ -6,6 +6,10 @@ import {canvas,textureFrom} from "./art.js";
 // Exact OSM IDs, not name matches (Guildhall shopping centre is not Guildhall).
 // Reference sources and limitations are recorded in docs/landmark-accuracy.md.
 export const LANDMARK_MODELS={
+ "way/200071239":{key:"prospect",name:"The Prospect Inn",front:[-3.53079,50.71860],roof:"slate",retainRetail:true},
+ "way/131430159":{key:"quayAntiques",name:"Exeter Quay Antiques",front:[-3.53127,50.71852],roof:"slate",retainRetail:true},
+ "way/193688745":{key:"quayClimb",name:"Quay Climbing Centre",front:[-3.53085,50.71649],roof:"slate",retainRetail:true},
+ "way/200071256":{key:"quayWarehouse",name:"Quayside warehouse range",front:[-3.53035,50.71842],roof:"slate",retainRetail:true},
  "way/1024956472":{key:"sidwellRetail",name:"Adjacent retail block",front:[-3.52660,50.72551],roof:"flat",retainRetail:true},
  "way/923930861":{key:"sidwellPoint",name:"St Sidwell’s Point",front:[-3.52402,50.72565],roof:"flat"},
  "way/83891471":{key:"sidwellParish",name:"St Sidwell’s Community Centre",front:[-3.52529,50.72712],roof:"lead"},
@@ -40,6 +44,10 @@ export const LANDMARK_MODELS={
  "way/202550311":{key:"hele",name:"Exeter College Hele Building",front:[-3.53819,50.72823],roof:"lead"}
 };
 export const LANDMARK_COLOURS={
+ prospect:["#a19d90","#e8e5db","#f4f0e5","#525c5e"],
+ quayAntiques:["#704338","#a05d43","#cfb18a","#274c69"],
+ quayClimb:["#65433b","#985b48","#d4b278","#53656c"],
+ quayWarehouse:["#785344","#aa755e","#d8c9ac","#485b60"],
  johnLewis:["#42525a","#c7c8c1","#e4e1d8","#6b929c"],
  sidwellPoint:["#263849","#c8c8be","#e2e0d5","#385c7c"],
  sidwellParish:["#8b7659","#c7ad82","#e0cdb0","#34464a"],
@@ -124,7 +132,7 @@ export function namedLandmarkGeometries(f,world){
    clone.tags.height=String(Math.min(surveyed*.65,Math.max(5,Number.parseFloat(f.tags["roof:height"])||surveyed*.51)));
    clone.tags["roof:shape"]="gabled";clone.tags["roof:height"]=String(Math.min(3,Number(clone.tags.height)*.3));
  }
- if(["tuckers","priory"].includes(key)&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="gabled";
+ if(["tuckers","priory","prospect","quayWarehouse"].includes(key)&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="gabled";
  if(["cornexchange","johnLewis","sidwellPoint","sidwellRetail"].includes(key)&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="flat";
  if(key==="institution"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="hipped";
  if(key==="central"&&!clone.tags["roof:shape"])clone.tags["roof:shape"]="hipped";
@@ -147,7 +155,35 @@ export function namedLandmarkGeometries(f,world){
  }
  const es=edges(f),front=landmarkFront(f,model),h=profile.base;
  const trim="lm-trim-"+key;
- if(["johnLewis","sidwellPoint","sidwellRetail"].includes(key)){
+ if(["prospect","quayAntiques","quayClimb","quayWarehouse"].includes(key)){
+   const grand=key==="quayClimb",warehouse=key==="quayWarehouse";
+   const street=grand?es.filter(e=>e.len>5):warehouse?es.filter(e=>e.len>6):[front].filter(Boolean);
+   for(const e of street){
+     facade(parts,e,"lm-front-"+key,h,.04);
+     strip(parts,e,h-.13,.22,.22,trim);
+     const bays=Math.max(1,Math.min(14,Math.round(e.len/(grand?4.2:warehouse?3.4:3.6))));
+     const angle=-Math.atan2(e.uz,e.ux);
+     if(grand||warehouse){
+       for(const y of [h*.46,h*.75])strip(parts,e,y,.20,.16,trim);
+       for(let i=0;i<=bays;i++){
+         const u=(i/bays-.5)*e.len*.95;
+         box(parts,trim,.18,h*.88,.22,e.x+e.ux*u+e.nx*.08,h*.46,e.z+e.uz*u+e.nz*.08,angle);
+       }
+     }
+     if(key==="quayAntiques"){
+       for(let i=0;i<=bays;i++){
+         const u=(i/bays-.5)*e.len*.93;
+         box(parts,"lm-dark-"+key,.12,h*.82,.20,e.x+e.ux*u+e.nx*.08,h*.42,e.z+e.uz*u+e.nz*.08,angle);
+       }
+     }
+     if(key==="prospect")strip(parts,e,Math.min(3.0,h*.44),.23,.28,trim);
+   }
+   if(grand&&front){
+     const w=Math.min(front.len*.85,8),angle=-Math.atan2(front.uz,front.ux);
+     for(const u of [-.44,.44])box(parts,trim,.45,h*.9,.48,front.x+front.ux*u*w+front.nx*.18,h*.46,front.z+front.uz*u*w+front.nz*.18,angle);
+     if(style.rise>.3)pediment(parts,front,h,Math.min(style.rise,1.7),w,trim);
+   }
+ }else if(["johnLewis","sidwellPoint","sidwellRetail"].includes(key)){
    const modern=key!=="sidwellRetail";
    for(const e of es.filter(e=>e.len>.8)){
      if(modern||e.len>3)facade(parts,e,"lm-front-"+key,h,.04);
@@ -459,6 +495,27 @@ export function landmarkTexture(key,front=false){
      if(front&&key==="guildHigh"){rect(glass,0,8,128,84);for(let x=0;x<128;x+=16)rect(trim,x,8,2,84);for(let y=8;y<92;y+=21)rect(trim,0,y,128,2);}
    }
    return textureFrom(c,true);
+ }
+ if(["prospect","quayAntiques","quayClimb","quayWarehouse"].includes(key)){
+   if(key==="prospect"){
+     rect(body,0,0,128,128);
+     for(const x of [10,50,90])window(x,12,23,37);
+     rect(trim,0,59,128,17);ctx.fillStyle="#92743f";ctx.font="bold 11px monospace";ctx.textAlign="center";ctx.fillText("THE PROSPECT",64,71,120);
+     for(const x of [8,86])window(x,85,32,33);
+     rect(dark,49,83,30,45);rect(glass,54,88,20,28);
+   }else if(key==="quayAntiques"){
+     for(const x of [5,69]){
+       rect("#234b68",x,24,54,104);rect("#19394f",x+26,24,2,104);
+       rect(trim,x+4,47,46,12);ctx.fillStyle="#26455a";ctx.font="bold 6px monospace";ctx.textAlign="center";ctx.fillText(x===5?"ANTIQUES":"RIVERSIDE",x+27,55,44);
+       for(const y of [28,110])rect(dark,x,y,54,3);
+     }
+   }else{
+     const climb=key==="quayClimb";
+     for(const y of climb?[9,50,91]:[5,35,65,95])for(const x of [8,48,88])window(x,y,climb?30:25,climb?28:22,true);
+     for(const y of [0,43,83])rect(trim,0,y,128,3);
+     if(climb){rect(trim,0,124,128,4);rect(dark,49,91,30,37);window(53,93,22,30,true);}
+   }
+   return textureFrom(c,!front);
  }
  if(["johnLewis","sidwellPoint","sidwellRetail"].includes(key)){
    rect(body,0,0,128,128);
