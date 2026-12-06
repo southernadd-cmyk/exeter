@@ -40,7 +40,10 @@ export class CityMap {
   }
   local(e){const r=this.canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
   open(){this.view={zoom:1,x:0,y:0};this.draw();}
-  zoom(factor,x=this.w/2,y=this.h/2){zoomAt(this.view,factor,x,y);this.draw();}
+  zoom(factor,x=this.w/2,y=this.h/2){
+    const m=this.game.map.canvas;
+    zoomAt(this.view,factor,x-(this.w-m.width*this.fit)/2,y-(this.h-m.height*this.fit)/2);this.draw();
+  }
   centerPlayer(){
     const m=this.game.map,[x,,z]=this.game.player.position;
     this.view.zoom=Math.max(4,this.view.zoom);
