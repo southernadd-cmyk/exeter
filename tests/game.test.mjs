@@ -696,3 +696,30 @@ test("ENG03 gait retains phase across walk/run and has separate turning poses",a
  g=advanceGait(g,0,1/60);assert.equal(playerGaitFrame(g),0);
  assert.equal(acceptedSpeed(7,0,1/60),0);
 });
+
+test("ENG04 vehicle classes differ in acceleration, turn rate, top speed and reversing",async()=>{
+ const {driveMotion,handling}=await import("../src/game/driving.js");
+ const {VEHICLE_TYPES}=await import("../src/game/models.js");
+ const make=type=>({type,spec:VEHICLE_TYPES[type],health:100,maxHealth:100,heading:0,vx:0,vz:0,yaw:0});
+ const hatch=make("hatch"),sport=make("sports"),bus=make("bus");
+ for(let i=0;i<180;i++)for(const v of [hatch,sport,bus])driveMotion(v,{throttle:1},1/60);
+ assert.ok(sport.speed>hatch.speed&&hatch.speed>bus.speed);
+ assert.ok(handling(sport.spec,sport.type).top>handling(bus.spec,bus.type).top);
+ const reverse=make("hatch");
+ for(let i=0;i<600;i++)driveMotion(reverse,{throttle:-1},1/60);
+ assert.ok(reverse.speed<0&&reverse.speed>=-7.50001);
+});
+test("ENG04 handbrake overrides acceleration, drift recovers, braking precedes reverse",async()=>{
+ const {driveMotion}=await import("../src/game/driving.js");
+ const {VEHICLE_TYPES}=await import("../src/game/models.js");
+ const v={type:"hatch",spec:VEHICLE_TYPES.hatch,health:100,maxHealth:100,heading:0,vx:0,vz:-18,yaw:0};
+ for(let i=0;i<30;i++)driveMotion(v,{throttle:1,steer:1,handbrake:true},1/60);
+ const slip=v.slip;assert.ok(slip>2);assert.ok(Math.hypot(v.vx,v.vz)<18);
+ for(let i=0;i<40;i++)driveMotion(v,{throttle:1,steer:0},1/60);
+ assert.ok(v.slip<slip*.3);
+ const b={...v,heading:0,vx:0,vz:-10,yaw:0};
+ for(let i=0;i<20;i++)driveMotion(b,{throttle:-1},1/60);
+ assert.ok(b.speed>0&&b.speed<10);
+ for(let i=0;i<90;i++)driveMotion(b,{throttle:-1},1/60);
+ assert.ok(b.speed<0);
+});
