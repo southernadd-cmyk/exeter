@@ -817,3 +817,16 @@ test("ENG09 melee poses and contact freeze do not repeat damage",async()=>{
  assert.equal(reactionFrame({knocked:7,knockedInitial:7}),REACTION.fall);
  assert.equal(reactionFrame({knocked:.1,knockedInitial:7}),REACTION.rise);
 });
+
+test("ENG10 search goals depend on last sighting, never hidden position, and use same level",async()=>{
+ const {searchGoals,policeGoal,advanceLine,footArrest}=await import("../src/game/policeLogic.js");
+ const last={x:0,y:0,z:0},edge={length:40};
+ const net={near:()=>[edge],at:(_,s)=>({x:s,y:0,z:0})};
+ const goals=searchGoals(net,last,[{},{}]);
+ assert.equal(goals[0],last);assert.ok(goals[1].x>12);
+ assert.equal(policeGoal({searchGoal:goals[1]},last,false),goals[1]);
+ assert.equal(policeGoal({searchGoal:goals[1]},last,true),last);
+ const q=advanceLine([[0,0],[0,-20],[20,-20]],0,-10,0,5);
+ assert.equal(q.x,0);assert.equal(q.z,-15);
+ assert.equal(footArrest(1,.1,{access:true},[]),.7);
+});
