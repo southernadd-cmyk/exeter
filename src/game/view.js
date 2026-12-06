@@ -649,6 +649,7 @@ export class CityView {
       stone:{face:0x80766a,cap:0xc4bbaa},
       masonry:{face:0x906855,cap:0xc5b4a0},
       concrete:{face:0x9c9b93,cap:0xc8c8c1,rail:0x616c70},
+      carPark:{face:0x96958d,cap:0xc2c1ba},
       iron:{face:0x38574e,cap:0x52786c,rail:0x38574e},
       modern:{face:0x828b8d,cap:0xc4c8c8,rail:0x6b777d},
       suspension:{face:0x53605a,cap:0x829087,rail:0x53605a}

@@ -43,7 +43,7 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
   // Draw this BELOW every surveyed green, water and paving polygon.
   const buildings=features.filter(f=>f.kind==="building"&&f.polygon&&
     !["roof","bridge"].includes(f.tags.building)&&!(Number.parseFloat(f.tags.layer)<0));
-  const commercial=f=>["retail","commercial","office","industrial","warehouse","supermarket","train_station","school","university","college","hospital","public","civic"].includes(f.tags.building)||
+  const commercial=f=>["retail","commercial","office","industrial","warehouse","supermarket","train_station","school","university","college","hospital","public","civic","parking"].includes(f.tags.building)||
     !!f.tags.shop||["marketplace","school","college","university","hospital"].includes(f.tags.amenity);
   const residential=f=>["house","detached","semidetached_house","terrace","residential","apartments","bungalow","garage","garages","shed"].includes(f.tags.building);
   // Use exact footprint distance rather than padded spatial-index bounds.

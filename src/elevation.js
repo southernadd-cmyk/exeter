@@ -111,7 +111,9 @@ export function applyElevation(world, terrain, elevation) {
   levelParallelDecks(rails.filter((f) => isBridge(f.tags)));
   gradeRails(rails);
   carveCuttings(rails, terrain);
-  gradeRoadApproaches(world.features.filter((f) => f.kind === "road" && f.heights), terrain);
+  const roads = world.features.filter((f) => f.kind === "road" && f.heights);
+  gradeRoadApproaches(roads, terrain);
+  gradeGuildhallRamp(roads, terrain, decks);
   world.terrain = terrain;
   world.surveyedBuildings = surveyed;
   world.bridges = world.features.filter(
@@ -146,7 +148,8 @@ export function gradeRoadApproaches(roads, terrain) {
     return nodes.get(k);
   };
   const approaches = roads.filter((f) => !isBridge(f.tags) && !isTunnel(f.tags));
-  const bridges = roads.filter((f) => isBridge(f.tags));
+  // Do not propagate an elevated car-park deck onto the public street network.
+  const bridges = roads.filter((f) => isBridge(f.tags) && !isGuildhallRamp(f));
   for (const f of approaches)
     for (let i = 1; i < f.points.length; i++) {
       const a = node(f.points[i - 1]), b = node(f.points[i]);
@@ -200,8 +203,40 @@ export function gradeRoadApproaches(roads, terrain) {
   }
 }
 
+// Exact mapped service ways at the Guildhall car park, Paul Street.
+// DSM samples at either end appear to include adjacent building roofs.
+// Retain the interior surveyed ramp samples and extrapolate the final
+// short section from the observed slope rather than the roof return.
+const GUILDHALL_RAMP_IDS = new Set(["way/191449774", "way/1303736885"]);
+export const isGuildhallRamp = f => GUILDHALL_RAMP_IDS.has(f.osmId);
+export function gradeGuildhallRamp(roads, terrain, decks) {
+  const a = roads.find(f => f.osmId === "way/191449774");
+  const b = roads.find(f => f.osmId === "way/1303736885");
+  if (!a || !b) return;
+  const A = decks[a.osmId], B = decks[b.osmId];
+  if (A?.length !== a.points.length || B?.length !== b.points.length ||
+      A.length < 3 || B.length !== 3 || ![...A,...B].every(Number.isFinite)) return;
+  const da = cumulative(a.points), db = cumulative(b.points);
+  const joint = (A.at(-1) + B[0]) / 2;
+  const slope = Math.max(0, Math.min(.12, (B[1] - joint) / (db[1] || 1)));
+  // Meet the low covered approach at the ramp mouth. If the terrain
+  // sample is itself above the interior survey, use the observed slope.
+  const entry = Math.min(terrain.heightAt(...a.points[0]), A[1]);
+  const ah = [entry, ...A.slice(1,-1), joint];
+  for (let i=1; i<ah.length; i++) ah[i] = Math.max(ah[i-1], ah[i]);
+  const bh = [ah.at(-1), Math.max(ah.at(-1), B[1]), Math.max(ah.at(-1), B[1]) + slope * (db.at(-1)-db[1])];
+  for (const [f,heights,d] of [[a,ah,da],[b,bh,db]]) {
+    f.heights = heights;
+    f.base = Math.min(...heights);
+    f.cumulative = d;
+    f.deckMeasured = true;
+    f.carParkRamp = true;
+  }
+}
+
 // Keep the collision surface as wide as the visible road deck, including pavements.
 export function roadDeckHalfWidth(f) {
+  if (isGuildhallRamp(f)) return f.width / 2 + 0.25; // no invented pavement
   return f.width / 2 + (f.tags.highway?.match(/foot|path|cycle|steps/) ? 0.3 : 1.6);
 }
 
@@ -246,7 +281,7 @@ export function roadParapets(f, terrain) {
       const a=edge[i-1],b=edge[i];
       if(!isBridge(f.tags) && Math.max(H[i-1]-terrain.heightAt(...a),H[i]-terrain.heightAt(...b))<0.65)continue;
       const center=[(P[i-1][0]+P[i][0])/2,(P[i-1][1]+P[i][1])/2];
-      out.push({kind:"bridgeParapet",a,b,ha:H[i-1],hb:H[i],center, style: bridgeParapetStyle(f.tags),
+      out.push({kind:"bridgeParapet",a,b,ha:H[i-1],hb:H[i],center, style: isGuildhallRamp(f) ? "carPark" : bridgeParapetStyle(f.tags),
         bounds:[Math.min(a[0],b[0])-.25,Math.min(a[1],b[1])-.25,Math.max(a[0],b[0])+.25,Math.max(a[1],b[1])+.25]});
     }
   }
