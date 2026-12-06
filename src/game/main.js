@@ -80,7 +80,7 @@ const inputBuffer=new InputBuffer();
 const keys=inputBuffer.held,pressed=inputBuffer.pressed;
 const clock=new FrameClock(),interpolation=new RenderInterpolation();
 addEventListener("keydown", (e) => {
-  if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)return;
+  if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return;
   if(e.target instanceof HTMLButtonElement&&["Space","Enter"].includes(e.code))return;
   inputBuffer.press(e.code);
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)&&!game.paused) e.preventDefault();
@@ -337,10 +337,15 @@ function setupEvents() {
   qSelect.addEventListener("change",()=>{game.view.setQuality(quality.setMode(qSelect.value));localStorage.setItem("exeter-quality",quality.mode);});
   $("#briefDecline").addEventListener("click",()=>{game.missions.decline();closeBrief();});
   addEventListener("resize",()=>{if(!$("#mapOverlay").hidden)game.cityMap.draw();});
-  // Tap the pause screen to carry on.
-  $("#pause").addEventListener("pointerdown", (e) => {if(!e.target.closest("button"))pressed.add("Escape");});
+  // Settings must remain interactive while paused. Only Resume or a
+  // click on the actual backdrop dismisses this overlay.
+  $("#resumeButton").addEventListener("click",resumeGame);
+  $("#pause").addEventListener("click",e=>{if(e.target===e.currentTarget)resumeGame();});
 }
 
+function resumeGame(){
+  $("#pause").hidden=true;syncPause();$("#city").focus();
+}
 function syncPause(){
   const paused=["title","mapOverlay","pause","briefing","shop","bigText"].some(id=>!$("#"+id).hidden);
   if(paused!==game.paused){resetInput();clock.reset();interpolation.reset();quality.reset();game.view.dirty=true;}
@@ -426,7 +431,7 @@ function loop(now, manual = false, manualDt = null) {
     if(!$("#shop").hidden)closeShop();
     else if(!$("#briefing").hidden){game.missions.decline();closeBrief();}
     else if(!$("#mapOverlay").hidden)toggleMap();
-    else if($("#bigText").hidden){$("#pause").hidden=!$("#pause").hidden;syncPause();}
+    else if($("#bigText").hidden){if(!$("#pause").hidden)resumeGame();else{$("#pause").hidden=false;syncPause();$("#resumeButton").focus();}}
   }
   let result={steps:0,alpha:1};
   if(!game.paused&&(!document.hidden||manual)&&!wasPaused){
