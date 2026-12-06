@@ -72,8 +72,16 @@ export class Pedestrians {
   near(x, z, r) {
     return this.index.query([x - r, z - r, x + r, z + r]);
   }
+  hit(p,damage,source){
+    if(!this.list.includes(p)||p.knocked>0)return;
+    p.health=Math.max(0,(p.health??100)-damage);
+    p.crossing=null;p.free=true;p.stagger=.35;p.panic=5;
+    if(p.health<=0){p.knocked=7;p.stagger=0;}
+    for(const other of this.near(p.x,p.z,9))if(other!==p&&Math.abs(other.y-p.y)<1.8)other.panic=Math.max(other.panic,3);
+  }
   kill(p, vx = 0, vz = 0) {
-    this.list.splice(this.list.indexOf(p), 1);
+    const i=this.list.indexOf(p);if(i<0)return;
+    this.list.splice(i, 1);
     const splat = new THREE.Mesh(this.splatGeometry, this.splatMaterial);
     splat.position.set(p.x + vx * 0.05, this.game.world.terrain.heightAt(p.x, p.z) + 0.06, p.z + vz * 0.05);
     splat.scale.setScalar(0.8 + Math.random() * 0.6);
@@ -108,7 +116,12 @@ export class Pedestrians {
         const d = Math.hypot(p.x - threat.x, p.z - threat.z);
         if (d < 14) p.panic = 3;
       }
-      if (p.panic > 0) {
+      if(p.knocked>0){
+        p.knocked=Math.max(0,p.knocked-dt);
+        if(p.knocked===0){p.health=65;p.panic=5;}
+      }else if(p.stagger>0){
+        p.stagger=Math.max(0,p.stagger-dt);
+      }else if (p.panic > 0) {
         p.panic -= dt;
         p.crossing=null;
         const src = threat || player;

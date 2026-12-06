@@ -555,3 +555,22 @@ test("GTA07 mission completion pays once and requires original roadworthy car",a
  player.position=[20,0,0];player.vehicle={...v};m.update(1);assert.equal(paid,0);
  player.vehicle=v;m.update(1);assert.equal(paid,100);assert.equal(m.active,false);m.update(1);assert.equal(paid,100);
 });
+
+test("GTA08 melee is directional, single-target, and level-aware",async()=>{
+ const {MELEE,meleeTarget}=await import("../src/game/melee.js");
+ const actor={x:0,y:0,z:0,heading:0},front={x:0,y:0,z:-1},behind={x:0,y:0,z:1},above={x:0,y:5,z:-.5},far={x:0,y:0,z:-1.8};
+ assert.equal(meleeTarget(actor,[behind,above,front],MELEE[0]),front);
+ assert.equal(meleeTarget(actor,[far],MELEE[0]),null);
+ assert.equal(meleeTarget(actor,[far],MELEE[1]),far);
+ assert.equal(meleeTarget(actor,[front],MELEE[0],()=>true),null);
+});
+test("GTA08 weapon swings hit once and cannot be switched mid-swing",async()=>{
+ const {MeleeState}=await import("../src/game/melee.js");
+ const state=new MeleeState();let hits=0;
+ state.update(.06,true,()=>hits++);assert.equal(state.cycle(1),false);
+ for(let i=0;i<20;i++)state.update(.04,false,()=>hits++);
+ assert.equal(hits,1);assert.equal(state.swing,null);
+ assert.equal(state.cycle(1),true);assert.equal(state.weapon.id,"bat");
+ state.update(.1,true,()=>hits++);state.cancel();state.update(.5,false,()=>hits++);
+ assert.equal(hits,1);
+});

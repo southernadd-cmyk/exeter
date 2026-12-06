@@ -125,6 +125,7 @@ function setupTouch() {
     const up = () => keys.delete(b.dataset.key);
     b.addEventListener("pointerup", up);
     b.addEventListener("pointerleave", up);
+    b.addEventListener("pointercancel", up);
   }
 }
 
@@ -255,6 +256,7 @@ async function init() {
 
 function setupEvents() {
   const ev = game.events;
+  ev.on("meleeHit",()=>game.police.crime(.65));
   ev.on("pedKilled", () => {
     addCash(10, "");
     game.police.crime(0.7);
@@ -423,6 +425,7 @@ function step(dt) {
       ? { x: touch.x, z: touch.z, run: Math.hypot(touch.x, touch.z) > 0.8 }
       : { turn: steer, move: throttle, run: down("ShiftLeft", "ShiftRight") };
   }
+  if(!player.vehicle){input.attack=down("Space")||hit("Space");input.weaponCycle=hit("KeyX")?1:hit("KeyZ")?-1:0;}
   game.junctions.update(dt);
   game.signals.update();
   const before = player.vehicle ? [player.vehicle.x, player.vehicle.z] : null;
@@ -567,6 +570,10 @@ function updateHud() {
     police.visible?"PURSUIT":police.lost>10?"LOSING POLICE":"SEARCHING";
   wanted.classList.toggle("arrest",police.arrest>0);
   $("#health").style.width = `${player.health}%`;
+  $("#weaponHud").hidden=!!v;
+  $("#weaponHud").textContent=player.melee.weapon.name.toUpperCase();
+  $("#attackTouch").textContent=v?"BRAKE":"ATTACK";
+  $("#weaponTouch").hidden=!!v;
   $("#speed").textContent = v ? `${Math.round(Math.abs(v.speed) * 2.237)}` : "—";
   $("#vehicleHealth").style.width = v ? `${Math.max(0, (v.health / v.maxHealth) * 100)}%` : "0%";
   $("#speedo").classList.toggle("on-foot", !v);
