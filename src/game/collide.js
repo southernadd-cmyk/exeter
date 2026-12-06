@@ -1,4 +1,5 @@
 import { pointInPolygon, lineDistanceSq } from "../geo.js";
+import { railFenceContact, FENCE_HALF } from "../railCorridor.js";
 import { isTunnel, surfaceHeight, carParkPassage } from "../elevation.js";
 
 const BLOCKING_BARRIERS = new Set(["wall", "city_wall", "retaining_wall", "fence", "hedge", "guard_rail", "cable_barrier"]);
@@ -71,8 +72,8 @@ export function pushOut(world, x, z, r, { water = false, y = null } = {}) {
       pz += nz * depth;
       hit = f;
     } else if (f.kind === "barrier" && BLOCKING_BARRIERS.has(f.tags.barrier)) {
-      const { point, distance } = closestOnRings(x, z, [f.points]);
-      const rr = r + (f.tags.barrier === "city_wall" ? 0.9 : 0.25);
+      const { point, distance } = f.railFenceSections ? railFenceContact(f,x,z,y,r) : closestOnRings(x, z, [f.points]);
+      const rr = r + (f.railFenceSections ? FENCE_HALF : f.tags.barrier === "city_wall" ? 0.9 : 0.25);
       if (!point || distance >= rr) continue;
       // Gates in the barrier stay open.
       if (world.gates.query([x - 2, z - 2, x + 2, z + 2]).some((g) => (x - g.points[0]) ** 2 + (z - g.points[1]) ** 2 < 2.2 ** 2))

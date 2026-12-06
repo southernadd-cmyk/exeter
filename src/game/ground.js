@@ -291,6 +291,7 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
   }
   junctionMarkings(ctx, world, tx * size - 10, tz * size - 10, (tx + 1) * size + 10, (tz + 1) * size + 10);
   for (const f of features.filter((f) => f.kind === "barrier" || f.kind === "treeRow")) {
+    if(f.railFenceSections)continue; // represented by narrow 3D sections, not thick paint
     line(ctx, f.points);
     ctx.strokeStyle =
       f.kind === "treeRow" || f.tags.barrier === "hedge"

@@ -11,6 +11,7 @@ import { clearanceContains, subtractRailClearance, railSupportConflict } from ".
 import { NEW_NORTH_BRIDGE, masonryCell, newNorthMasonry, railCuttingPanels } from "../src/railMasonry.js";
 import { roadDeckEdge, roadDeckHalfWidth } from "../src/elevation.js";
 import { auditRailDeck, correctRailDecks } from "../src/railDecks.js";
+import { fenceSections, railFenceContact, railTreeCrown, FENCE_HALF, FENCE_HEIGHT } from "../src/railCorridor.js";
 import { applyElevation, surfaceHeight, isBridge, carvePortalThroats } from "../src/elevation.js";
 import { Network, canDrive, canWalk } from "../src/game/network.js";
 import { project, pointInPolygon } from "../src/geo.js";
@@ -1056,4 +1057,35 @@ test("RL05: mapped road and footbridges maintain train clearance after approach 
   }
   const footbridge=reports.find(r=>r.road==="way/32485833");
   assert.ok(footbridge.maxLift>0,"low footbridge receives a correction");
+});
+
+
+test("RL06: fences preserve parallel boundaries, open gate gaps and avoid rail bores",()=>{
+  const rail={kind:"rail",tags:{},points:[[-20,0],[20,0]],heights:[0,0]};
+  const w={bounds:[-25,-25,25,25],railSupportRails:[rail],gates:{query:()=>[{points:[0,2.3]}]}};
+  const terrain={heightAt:()=>0};
+  const f={points:[[-10,2.3],[10,2.3]]};
+  f.railFenceSections=fenceSections(w,f,terrain);
+  assert.ok(f.railFenceSections.length>60);
+  assert.equal(railFenceContact(f,0,2.3,0,.34).point,null);
+  assert.ok(railFenceContact(f,5,2.4,0,.34).point);
+  assert.equal(railFenceContact(f,5,2.4,5,.34).point,null);
+  const cross=fenceSections({...w,gates:{query:()=>[]}},{points:[[5,-5],[5,5]]},terrain);
+  assert.ok(cross.length>0);
+  assert.ok(cross.every(s=>!railSupportConflict(w,(s.a[0]+s.b[0])/2,(s.a[1]+s.b[1])/2,-.1,FENCE_HEIGHT,(Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1])/2+FENCE_HALF)/Math.SQRT2)));
+});
+test("RL06: trim only crowns which reach the rail clearance envelope",()=>{
+  const rail={kind:"rail",tags:{},points:[[-20,0],[20,0]],heights:[0,0]};
+  const w={railSupportRails:[rail]};
+  assert.ok(railTreeCrown(w,{points:[0,3.5],base:0},7,3,0)<2);
+  assert.equal(railTreeCrown(w,{points:[0,20],base:0},7,3,0),3);
+  assert.equal(railTreeCrown(w,{points:[0,3.5],base:20},7,3,0),3);
+});
+test("RL06: actual Exeter railway fences preserve safe mapped sections",()=>{
+  assert.ok(world.railFences.length>=3);
+  assert.ok(world.railFences.some(f=>f.osmId==="way/318348343"&&f.railFenceSections.length>0));
+  for(const f of world.railFences)for(const s of f.railFenceSections){
+    const radius=Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1])/2+FENCE_HALF;
+    assert.ok(!railSupportConflict(world,(s.a[0]+s.b[0])/2,(s.a[1]+s.b[1])/2,Math.min(s.ha,s.hb)-.1,Math.max(s.ha,s.hb)+FENCE_HEIGHT,radius/Math.SQRT2),f.osmId);
+  }
 });
