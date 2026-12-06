@@ -10,6 +10,7 @@ import { project } from "../geo.js";
 import { CityView } from "./view.js";
 import { Network, canDrive, canBus, canWalk } from "./network.js";
 import { Traffic, Vehicle } from "./vehicles.js";
+import { vehicleContact, resolveContact, refreshSpeed } from "./driving.js";
 import { Pedestrians } from "./peds.js";
 import { Railway, STATIONS } from "./trains.js";
 import { Player } from "./player.js";
@@ -460,48 +461,32 @@ function redLight([x0, z0], v) {
 // Vehicle-vehicle, vehicle-pedestrian and train collisions.
 function collisions(dt) {
   const player = game.player;
-  const physical = game.vehicles.filter((v) => v.driver === "player" || v.driver === "police" || (!v.driver && v.speed));
-  for (const a of physical)
-    for (const b of game.vehicles) {
-      if (a === b || Math.abs(a.y - b.y) > 2 || Math.abs(a.x - b.x) > 14 || Math.abs(a.z - b.z) > 14) continue;
-      for (const [ax, az] of a.circles())
-        for (const [bx, bz] of b.circles()) {
-          const dx = ax - bx,
-            dz = az - bz,
-            d = Math.hypot(dx, dz),
-            min = a.radius + b.radius;
-          if (d >= min || d === 0) continue;
-          const nx = dx / d,
-            nz = dz / d,
-            depth = min - d,
-            rel = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
-          const bMovable = b.driver !== "ai";
-          const share = bMovable ? b.spec.mass / (a.spec.mass + b.spec.mass) : 1;
-          a.x += nx * depth * share;
-          a.z += nz * depth * share;
-          if (bMovable) {
-            b.x -= nx * depth * (1 - share);
-            b.z -= nz * depth * (1 - share);
-          }
-          if (rel < 0) {
-            const j = -rel * 1.3;
-            a.vx += nx * j * share;
-            a.vz += nz * j * share;
-            if (bMovable) {
-              b.vx -= nx * j * (1 - share);
-              b.vz -= nz * j * (1 - share);
-            } else b.stunned = 2.5;
-            if (-rel > 5) {
-              a.damage(-rel * 1.2);
-              b.damage(-rel * 1.6);
-              if (b.type === "police" && a.driver === "player") game.police.crime(0.4);
-            }
-          }
-        }
+  const vehicles=game.vehicles;
+  const active=v=>v.driver==="player"||v.driver==="police"||v.stunned>0||(!v.driver&&Math.hypot(v.vx,v.vz)>.05);
+  const physical=vehicles.filter(active),changed=new Set();
+  // Each pair receives at most one damage event per tick. Two solver passes
+  // help clear overlaps without repeating the same impact damage.
+  for(let pass=0;pass<2;pass++)for(let i=0;i<vehicles.length;i++)for(let j=i+1;j<vehicles.length;j++){
+    const a=vehicles[i],b=vehicles[j];
+    if(!active(a)&&!active(b))continue;
+    if(Math.abs(a.y-b.y)>1.8||Math.abs(a.x-b.x)>14||Math.abs(a.z-b.z)>14)continue;
+    const c=vehicleContact(a,b);if(!c)continue;
+    const impact=resolveContact(a,b,c);changed.add(a);changed.add(b);
+    if(impact>1.2){
+      for(const v of [a,b])if(v.driver==="ai"&&!v.interaction)v.stunned=Math.max(v.stunned,Math.min(2,impact*.12+.25));
     }
+    if(pass===0&&impact>5){
+      a.damage(impact*1.3);b.damage(impact*1.3);
+      if(a.driver==="player"||b.driver==="player"){
+        game.events.emit("crash",{vehicle:player.vehicle,impact});
+        if(a.type==="police"||b.type==="police")game.police.crime(.4);
+      }
+    }
+  }
+  for(const v of changed){refreshSpeed(v);if(!v.sinking)v.y=surfaceHeight(game.world,v.x,v.z,v.y);v.sync(dt);}
   // Running people over.
   for (const v of physical) {
-    if (Math.abs(v.speed) < 3) continue;
+    if (Math.hypot(v.vx,v.vz) < 3) continue;
     for (const p of [...game.peds.near(v.x, v.z, 6)]) {
       if (Math.abs(v.y - p.y) < 1.8 && v.circles().some(([cx, cz]) => Math.hypot(p.x - cx, p.z - cz) < v.radius + 0.35)) {
         if (v.driver === "player") game.peds.kill(p, v.vx, v.vz);

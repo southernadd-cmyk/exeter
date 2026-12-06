@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { surfaceHeight } from "../elevation.js";
 
 // Explosions, splashes and the mission marker.
 export class Effects {
@@ -7,6 +8,12 @@ export class Effects {
     this.scene = game.view.scene;
     this.items = [];
     this.shake = 0;
+    this.skidCount=0;this.skidCursor=0;this.skidMax=600;
+    const g=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+    this.skids=new THREE.InstancedMesh(g,new THREE.MeshBasicMaterial({color:0x26242a,transparent:true,opacity:.62,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),this.skidMax);
+    this.skids.count=0;this.skids.frustumCulled=false;
+    this.skids.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.skidDummy=new THREE.Object3D();this.scene.add(this.skids);
     this.fireGeometry = new THREE.IcosahedronGeometry(1, 1);
     const ring = new THREE.CylinderGeometry(6, 6, 300, 24, 1, true);
     ring.translate(0, 150, 0);
@@ -16,6 +23,25 @@ export class Effects {
     );
     this.markerMesh.visible = false;
     this.scene.add(this.markerMesh);
+  }
+  skid(v){
+    const [fx,fz]=v.forward,rx=-fz,rz=fx;
+    const points=[-1,1].map(side=>[v.x-fx*v.spec.length*.31+rx*v.spec.width*.39*side,v.z-fz*v.spec.length*.31+rz*v.spec.width*.39*side]);
+    const prev=v.skidPrevious;
+    if(!prev){v.skidPrevious=points;return;}
+    if(Math.hypot(points[0][0]-prev[0][0],points[0][1]-prev[0][1])<.28)return;
+    v.skidPrevious=points;
+    for(let i=0;i<2;i++){
+      const a=prev[i],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(len>4||len<.03)continue;
+      const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,d=this.skidDummy;
+      d.position.set(x,surfaceHeight(this.game.world,x,z,v.y)+.035,z);
+      d.rotation.set(0,Math.atan2(dx,dz),0);d.scale.set(.14,1,len+.025);d.updateMatrix();
+      this.skids.setMatrixAt(this.skidCursor,d.matrix);
+      this.skidCursor=(this.skidCursor+1)%this.skidMax;
+      this.skidCount=Math.min(this.skidMax,this.skidCount+1);
+    }
+    this.skids.count=this.skidCount;this.skids.instanceMatrix.needsUpdate=true;
   }
   marker(target, y = null) {
     this.markerMesh.visible = Boolean(target);

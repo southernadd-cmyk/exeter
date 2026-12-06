@@ -453,3 +453,29 @@ test("vehicle access uses right-hand drive, buses board left, approach avoids bo
   }
   assert.equal(accessTimeline("jack",.2).eject,false);assert.equal(accessTimeline("jack",.5).eject,true);
 });
+
+test("arcade handling keeps momentum during turns, with handbrake slip and mass-specific steering",async()=>{
+  const {driveMotion}=await import("../src/game/driving.js");
+  const {VEHICLE_TYPES}=await import("../src/game/models.js");
+  const car=type=>({type,spec:VEHICLE_TYPES[type],health:100,heading:0,vx:0,vz:-18,yaw:0});
+  const normal=car("hatch"),slide=car("hatch"),bus=car("bus");
+  for(let i=0;i<25;i++){driveMotion(normal,{throttle:1,steer:1},.02);driveMotion(slide,{throttle:1,steer:1,handbrake:true},.02);driveMotion(bus,{throttle:1,steer:1},.02);}
+  assert.ok(slide.slip>normal.slip);assert.ok(normal.heading>bus.heading);
+  assert.ok(Math.abs(slide.heading-Math.atan2(slide.vx,-slide.vz))>.15);
+  const still=car("hatch");still.vz=0;
+  driveMotion(still,{steer:1,throttle:0},.02);assert.equal(still.heading,0);
+});
+test("vehicle contacts separate bodies, conserve planar momentum and impart off-centre yaw",async()=>{
+  const {vehicleContact,resolveContact,wallImpulse}=await import("../src/game/driving.js");
+  const spec={width:2,length:4,mass:1};
+  const a={x:0,y:0,z:0,heading:0,vx:12,vz:0,yaw:0,spec,type:"hatch"};
+  const b={x:1.7,y:0,z:1.1,heading:0,vx:0,vz:0,yaw:0,spec:{...spec,mass:3},type:"van"};
+  const c=vehicleContact(a,b);assert.ok(c&&c.depth>0);
+  assert.ok(resolveContact(a,b,c)>0);
+  assert.ok(Math.abs(a.vx+3*b.vx-12)<1e-8);
+  assert.ok(b.vx>0&&a.vx<12&&Math.abs(a.yaw)>0);
+  assert.ok(vehicleContact(a,b).depth<c.depth);
+  b.y=5;assert.equal(vehicleContact(a,b),null);
+  const v={x:0,z:0,y:0,heading:0,vx:8,vz:0,yaw:0,spec,type:"hatch"};
+  assert.ok(wallImpulse(v,-1,0,1,1)>0);assert.ok(Math.abs(v.yaw)>0&&v.vx<8);
+});

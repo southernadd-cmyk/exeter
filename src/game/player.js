@@ -49,7 +49,7 @@ export class Player {
     if(!target)return false;
     const {v,path}=target;
     const occupied=(v.driver==="ai"&&v.ai)||v.driver==="police";
-    v.interaction=true;v.vx=v.vz=v.speed=0;
+    v.interaction=true;v.vx=v.vz=v.speed=v.yaw=0;
     this.access={v,path,kind:occupied?"jack":"enter",time:0,origin:[v.x,v.z],ejected:false,stage:"approach"};
     return true;
   }
@@ -58,7 +58,7 @@ export class Player {
     if(!v||this.access||Math.hypot(v.vx,v.vz)>ACCESS_SPEED)return false;
     const [x,z]=accessPoint(v);
     if(!this.clearAt(v,x,z))return false;
-    v.interaction=true;v.vx=v.vz=v.speed=0;
+    v.interaction=true;v.vx=v.vz=v.speed=v.yaw=0;
     this.access={v,kind:"exit",stage:"door",time:0,origin:[v.x,v.z],ejected:false};
     return true;
   }
