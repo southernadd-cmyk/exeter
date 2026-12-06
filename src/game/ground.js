@@ -215,7 +215,8 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
   // going the same way (mapped `lanes`, `lanes:forward/backward`).
   const markings = (f) => {
     if (foot(f) || f.tags.lane_markings === "no") return;
-    ctx.strokeStyle = "#f4f1e4";
+    ctx.strokeStyle = "#eae7d7";
+    ctx.lineCap = "butt";
     for (const m of laneLines(f)) {
       offsetLine(ctx, f.points, m.offset);
       ctx.lineWidth = m.width;
@@ -224,6 +225,7 @@ export function groundTile(world, tx, tz, size = 128, ppm = 4) {
     }
     ctx.setLineDash([]);
     laneArrows(ctx, f);
+    ctx.lineCap = "round";
   };
   for (const { roads, rails } of transportLayers(visible)) {
     const carriageways = roads.filter((f) => !foot(f));
@@ -351,11 +353,23 @@ function junctionMarkings(ctx, world, x0, z0, x1, z1) {
     const { n, w } = edgeLanes(s.edge);
     const far = half - n * w;
     ctx.lineCap = "butt";
-    if (s.kind === "signal") {
+    if (s.kind === "signal" || (s.kind === "give" && s.node.tags.highway === "stop")) {
       across(s.x, s.z, far, half);
       ctx.strokeStyle = "#f2f0e6";
       ctx.lineWidth = 0.3;
       ctx.stroke();
+      if(s.node.tags.highway==="stop"){
+        ctx.save();
+        const cx=s.x-s.dx*3+lx*(far+half)/2,cz=s.z-s.dz*3+lz*(far+half)/2;
+        ctx.translate(cx,cz);
+        ctx.rotate(Math.atan2(s.dx,-s.dz));
+        ctx.font="bold 1px Arial";
+        ctx.textAlign="center";ctx.textBaseline="middle";
+        ctx.fillStyle="#f2f0e6";
+        ctx.scale(Math.min(1.2,(half-far)/2.8),2.1);
+        ctx.fillText("STOP",0,0);
+        ctx.restore();
+      }
     } else if (s.kind === "give") {
       for (const back of [0, 0.6]) {
         across(s.x - s.dx * back, s.z - s.dz * back, far, half);
@@ -365,7 +379,8 @@ function junctionMarkings(ctx, world, x0, z0, x1, z1) {
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      // The give-way triangle.
+      // The give-way triangle, except at mini-roundabouts.
+      if(s.node.tags.highway!=="mini_roundabout") {
       const cx = s.x - s.dx * 4 + lx * half * 0.5,
         cz = s.z - s.dz * 4 + lz * half * 0.5;
       ctx.beginPath();
@@ -375,9 +390,24 @@ function junctionMarkings(ctx, world, x0, z0, x1, z1) {
       ctx.closePath();
       ctx.lineWidth = 0.15;
       ctx.stroke();
+      }
+    }
+    const node=s.node;
+    if(node.tags.highway==="mini_roundabout" && !drawn.has(node)){
+      drawn.add(node);
+      const [x,z]=node.p;
+      const radius=Math.min(1.5,s.width*.22);
+      ctx.beginPath();ctx.arc(x,z,radius,0,Math.PI*2);
+      ctx.fillStyle="#e6e3d5";ctx.fill();
+      ctx.beginPath();ctx.arc(x,z,radius+.38,0,Math.PI*2);
+      ctx.strokeStyle="#f2f0e6";ctx.lineWidth=.13;
+      ctx.setLineDash([.42,.32]);ctx.stroke();ctx.setLineDash([]);
+    }
+    if(s.kind==="rail"){
+      across(s.x,s.z,far,half);
+      ctx.strokeStyle="#eeeade";ctx.lineWidth=.3;ctx.stroke();
     }
     // The crossing itself, drawn once across the full width at the node.
-    const node = s.node;
     if (drawn.has(node) || !(s.kind === "zebra" || (s.kind === "signal" && node.tags.highway === "crossing") || node.tags.crossing === "traffic_signals"))
       continue;
     drawn.add(node);
