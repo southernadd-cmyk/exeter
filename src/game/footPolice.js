@@ -6,7 +6,7 @@ import { surfaceHeight } from "../elevation.js";
 import { MeleeState,meleeTarget,meleeBlocked,beginReaction,stepReaction,reactionFrame } from "./melee.js";
 import { missionRoute } from "./navigation.js";
 import { flatDistance,sameFloor } from "./policeLogic.js";
-import { accessPoint } from "./vehicleAccess.js";
+import { accessPoint,shortestTurn } from "./vehicleAccess.js";
 export class FootOfficer{
   constructor(game,car,point){
     this.game=game;this.car=car;this.x=point[0];this.z=point[1];this.y=car.y;
@@ -33,10 +33,11 @@ export class FootOfficer{
     if(!destination){this.melee.cancel();this.sync(0,dt);return;}
     const oldX=this.x,oldZ=this.z,d=flatDistance(this,destination);
     const close=visible&&!player.vehicle&&sameFloor(this,player)&&flatDistance(this,player)<1.65&&!meleeBlocked(game,this,player);
+    if(!visible&&this.melee.swing)this.melee.cancel();
     // At one star, officers primarily arrest; higher heat permits truncheon attacks.
     const strike=close&&stars>=2&&this.cooldown<=0&&!player.access&&player.health>0;
     if(!this.melee.swing){
-      if(close)this.heading=Math.atan2(player.x-this.x,-(player.z-this.z));
+      if(close)this.heading=shortestTurn(this.heading,Math.atan2(player.x-this.x,-(player.z-this.z)),dt*12);
       else if(d>1.4){
         let goal=destination;
         this.routeTimer-=dt;
@@ -51,19 +52,19 @@ export class FootOfficer{
         if(goal){
           const dx=goal.x-this.x,dz=goal.z-this.z,len=Math.hypot(dx,dz);
           if(len>.01){
-            this.heading=Math.atan2(dx,-dz);
-            const step=Math.min(len,dt*4.7),x=this.x+dx/len*step,z=this.z+dz/len*step;
+            this.heading=shortestTurn(this.heading,Math.atan2(dx,-dz),dt*12);
+            const step=Math.min(len,Math.max(0,d-(visible&&!player.vehicle?1.2:.4)),dt*(visible?4.7:2.3)),x=this.x+dx/len*step,z=this.z+dz/len*step;
             const r=pushOut(game.world,x,z,.32,{water:true,y:this.y});
             const b=pushOutVehicles(game.vehicles,r.x,r.z,this.y,.32);
             const q=pushOut(game.world,b.x,b.z,.32,{water:true,y:this.y});
             const y=surfaceHeight(game.world,q.x,q.z,this.y);
-            if(Math.abs(y-this.y)<.8){this.x=q.x;this.z=q.z;this.y=y;}
+            if(Math.abs(y-this.y)<.8&&Math.hypot(q.x-this.x,q.z-this.z)<=step+.12&&!game.police.officers.some(o=>o!==this&&sameFloor(o,this)&&Math.hypot(o.x-q.x,o.z-q.z)<.55&&Math.hypot(o.x-q.x,o.z-q.z)<Math.hypot(o.x-this.x,o.z-this.z))){this.x=q.x;this.z=q.z;this.y=y;}
           }
         }
       }
     }
     this.melee.update(dt,strike,weapon=>{
-      if(!player.vehicle&&!player.access&&player.health>0&&meleeTarget(this,[player],{...weapon,reach:1.65},(a,b)=>meleeBlocked(game,a,b))){
+      if(visible&&!player.vehicle&&!player.access&&player.health>0&&meleeTarget(this,[player],{...weapon,reach:1.65},(a,b)=>meleeBlocked(game,a,b))){
         player.hurt(13);player.melee.cancel();player.hitStun=.3;beginReaction(player,this,weapon,.3);
         game.effects.meleeImpact(player.x,player.y,player.z,weapon.id,this.heading);game.events.emit("npcMeleeHit",{ped:this,weapon:weapon.id});this.cooldown=1.1;return true;
       }
