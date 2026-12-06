@@ -152,8 +152,8 @@ export function setPedFrame(mesh,frame){
 // combinations, not the number of pedestrians. Empty batches are invisible.
 export class PedSpriteCrowd {
   constructor(scene,max){
-    this.batches=PED_LOOKS.map(look=>Array.from({length:PED_FRAMES+1},(_,frame)=>{
-      const mesh=new THREE.InstancedMesh(pedGeometry(),pedMaterial(look,frame===PED_FRAMES?KNOCKED_FRAME:frame),max);
+    this.batches=PED_LOOKS.map(look=>Array.from({length:PED_FRAMES+4},(_,frame)=>{
+      const mesh=new THREE.InstancedMesh(pedGeometry(),pedMaterial(look,frame===PED_FRAMES?KNOCKED_FRAME:frame>PED_FRAMES?12+frame-PED_FRAMES-1:frame),max);
       mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;
       mesh.castShadow=true;mesh.receiveShadow=true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -165,7 +165,7 @@ export class PedSpriteCrowd {
     for(const row of this.batches)for(const mesh of row){mesh.count=0;mesh.visible=false;}
     const d=this.dummy;
     for(const p of list.slice(0,this.max)){
-      const mesh=this.batches[p.look][p.knocked>0?PED_FRAMES:gaitFrame(p.phase,p.gait)];
+      const mesh=this.batches[p.look][p.knocked>0?PED_FRAMES:p.attackFrame!=null?PED_FRAMES+1+p.attackFrame-12:gaitFrame(p.phase,p.gait)];
       d.position.set(p.x,p.y,p.z);d.rotation.set(0,-p.heading,0);
       d.updateMatrix();mesh.setMatrixAt(mesh.count++,d.matrix);mesh.visible=true;
     }

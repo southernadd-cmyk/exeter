@@ -257,6 +257,7 @@ async function init() {
 function setupEvents() {
   const ev = game.events;
   ev.on("meleeHit",()=>game.police.crime(.65));
+  ev.on("npcMeleeHit",()=>{game.effects.shake=Math.max(game.effects.shake,.12);});
   ev.on("pedKilled", () => {
     addCash(10, "");
     game.police.crime(0.7);
