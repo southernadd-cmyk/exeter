@@ -355,3 +355,67 @@ html:not(.touch) .touch-only,
     bottom: 16px;
   }
 }
+
+/* Cover-first title screen: intact portrait art, controls beside it. */
+#title {
+  background: radial-gradient(ellipse at 36% 35%, #302330, #101018 72%, #08080c);
+  overflow-y: auto;
+  padding: clamp(14px, 3vw, 36px);
+  gap: clamp(14px, 3vw, 36px);
+}
+#title.has-cover {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(230px, 360px);
+  justify-content: center;
+  align-content: center;
+  align-items: center;
+}
+#title[hidden] { display: none; }
+.cover-wrap { min-width: 0; }
+#menuCover {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(55vw, 650px);
+  max-height: 90vh;
+  max-height: 90dvh;
+  object-fit: contain;
+  margin-inline: auto;
+  box-shadow: 0 10px 36px #000a;
+}
+#menuCover[hidden], #menuFallback[hidden] { display: none; }
+.menu-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  width: min(100%, 360px);
+  text-align: left;
+}
+.menu-panel #startButton {
+  background: linear-gradient(#ffdf52, #ffa62b);
+  color: #15100a;
+  font-size: 26px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  border: 2px solid #f6dfaa;
+  box-shadow: 4px 4px 0 #07070a;
+}
+.menu-panel #startButton:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+.menu-panel .controls { grid-template-columns: max-content minmax(0, 1fr); gap: 7px 12px; }
+.menu-panel .controls dt { text-align: left; color: #ffe19a; }
+.menu-panel .credits { margin: 0; color: #a6a3aa; line-height: 1.4; }
+.menu-panel #loadingStatus { line-height: 1.35; min-height: 2em; }
+@media (max-width: 680px) {
+  #title.has-cover { grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: center; }
+  #menuCover { max-width: min(92vw, 370px); max-height: 54vh; max-height: 54dvh; }
+  .menu-panel { gap: 10px; }
+  .menu-panel .controls { font-size: 12px; gap: 3px 10px; }
+  .menu-panel #startButton { font-size: 22px; padding: 8px 20px; }
+}
+@media (max-height: 480px) and (min-width: 681px) {
+  #title.has-cover { align-content: start; }
+  .menu-panel { gap: 8px; }
+  .menu-panel .controls { font-size: 12px; gap: 3px 8px; }
+}
