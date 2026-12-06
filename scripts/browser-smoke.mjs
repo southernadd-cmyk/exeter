@@ -52,9 +52,9 @@ try{
   const started=await run(()=>{
     document.querySelector("#startButton").click();
     const g=window.exeterGame;g.frame(100);g.frame(100);
-    return {paused:g.paused,ticks:g.engine.ticks,touch:document.documentElement.classList.contains("touch"),canvas:document.querySelector("#city").width};
+    return {heading:g.player.heading,meshHeading:g.player.mesh.rotation.y,paused:g.paused,ticks:g.engine.ticks,touch:document.documentElement.classList.contains("touch"),canvas:document.querySelector("#city").width};
   });
-  assert.equal(started.paused,false);assert.ok(started.ticks>=6);assert.ok(started.canvas>0);
+  assert.ok(Math.abs(started.heading-Math.PI/2)<1e-6,"new game faces screen right");assert.ok(Math.abs(started.meshHeading+Math.PI/2)<1e-6,"sprite faces screen right");assert.equal(started.paused,false);assert.ok(started.ticks>=6);assert.ok(started.canvas>0);
   console.log("PASS production load and simulation",started);
   const map=await run(()=>{
     const g=window.exeterGame;dispatchEvent(new KeyboardEvent("keydown",{code:"KeyM",bubbles:true}));dispatchEvent(new KeyboardEvent("keyup",{code:"KeyM",bubbles:true}));
