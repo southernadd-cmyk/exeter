@@ -10,7 +10,23 @@ const chrome=process.env.CHROME_BIN||["/usr/bin/google-chrome","/usr/bin/google-
 assert.ok(chrome,"Chrome not installed; set CHROME_BIN");
 const dir=await mkdtemp(join(tmpdir(),"exeter-smoke-"));
 const server=spawn(process.execPath,["node_modules/vite/bin/vite.js","preview","--host","127.0.0.1","--port","4173","--strictPort"],{stdio:"inherit"});
-const browser=spawn(chrome,["--headless=new","--no-sandbox","--disable-dev-shm-usage","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--remote-debugging-port=0","--user-data-dir="+dir,"--no-first-run","about:blank"],{stdio:"ignore"});
+const browser=spawn(chrome,["--headless=new","--no-sandbox","--disable-dev-shm-usage","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--remote-debugging-port=0","--user-data-dir="+dir,"--no-first-run","--no-default-browser-check","--disable-background-networking","--disable-component-update","about:blank"],{stdio:["ignore","ignore","pipe"]});
+let chromeLog="",chromeExit=null,chromeError=null;
+browser.stderr.setEncoding("utf8");
+browser.stderr.on("data",chunk=>{chromeLog=(chromeLog+chunk).slice(-12000);});
+browser.on("exit",(code,signal)=>{chromeExit=`code=${code}, signal=${signal}`;});
+browser.on("error",error=>{chromeError=error;});
+async function chromePort(){
+  const deadline=Date.now()+30000;
+  while(Date.now()<deadline){
+    if(chromeError||chromeExit)throw Error(`Chrome exited during startup: ${chromeError||chromeExit}\n${chromeLog}`);
+    const file=await readFile(join(dir,"DevToolsActivePort"),"utf8").catch(()=>"");
+    const port=file.split("\n")[0].trim()||chromeLog.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)?.[1];
+    if(port&&/^\d+$/.test(port))return port;
+    await sleep(250);
+  }
+  throw Error(`Chrome startup timed out after 30s (${chrome})\n${chromeLog||"No Chrome stderr output"}`);
+}
 let ws,serial=0;
 const errors=[],pending=new Map();
 async function until(fn,label,timeout=45000){
@@ -32,7 +48,7 @@ async function evaluate(expression){
 const run=fn=>evaluate("("+fn.toString()+")()");
 try{
   await until(async()=> (await fetch("http://127.0.0.1:4173/")).ok,"preview server",10000);
-  const port=await until(async()=> (await readFile(join(dir,"DevToolsActivePort"),"utf8")).split("\n")[0],"Chrome startup",10000);
+  const port=await chromePort();
   const target=await until(async()=> (await (await fetch("http://127.0.0.1:"+port+"/json/list")).json()).find(t=>t.type==="page"),"Chrome page",10000);
   ws=new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
