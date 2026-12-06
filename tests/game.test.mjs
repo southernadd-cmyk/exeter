@@ -617,3 +617,36 @@ test("GTA11 inventory only cycles owned weapons and purchases cannot duplicate o
  assert.equal(loadOwned({getItem:()=>"{bad"}).length,0);
  assert.deepEqual([...new MeleeState(["bat","unknown"]).owned],["fists","bat"]);
 });
+
+test("ENG01 fixed simulation has equal elapsed time at 30, 60 and 144 Hz",async()=>{
+ const {FrameClock}=await import("../src/game/frameClock.js");
+ for(const hz of [30,60,144]){
+   const c=new FrameClock();let time=0;
+   for(let i=0;i<hz*3;i++)c.advance(1/hz,dt=>{time+=dt;});
+   assert.equal(c.ticks,180);assert.ok(Math.abs(time-3)<1e-9);
+ }
+});
+test("ENG01 catch-up is bounded and pause clears residual time",async()=>{
+ const {FrameClock,FIXED_DT}=await import("../src/game/frameClock.js");
+ const c=new FrameClock();assert.equal(c.advance(3,()=>{}).steps,6);
+ assert.ok(c.dropped>2.8);
+ c.advance(FIXED_DT/2,()=>{});c.reset();
+ assert.equal(c.advance(FIXED_DT/2,()=>{}).steps,0);
+ assert.equal(c.advance(.1,()=>false).steps,1);assert.equal(c.accumulator,0);
+});
+test("ENG01 key edges survive render-only frames, repeats and releases",async()=>{
+ const {InputBuffer}=await import("../src/game/frameClock.js");
+ const input=new InputBuffer();input.press("KeyF");input.press("KeyF");input.release("KeyF");
+ assert.equal(input.held.has("KeyF"),false);assert.equal(input.consume("KeyF"),true);assert.equal(input.consume("KeyF"),false);
+ input.press("Space");input.clear();assert.equal(input.held.size+input.pressed.size,0);
+});
+test("ENG01 render interpolation takes shortest turn and restores physics transforms",async()=>{
+ const {RenderInterpolation,lerpAngle}=await import("../src/game/renderInterpolation.js");
+ assert.ok(Math.abs(lerpAngle(3.1,-3.1,.5)-Math.PI)<.001);
+ const vec=(x,y,z)=>({x,y,z,set(x,y,z){Object.assign(this,{x,y,z});}});
+ const mesh={visible:true,position:vec(0,0,0),rotation:vec(0,3.1,0)};
+ const i=new RenderInterpolation();i.capture([mesh]);
+ mesh.position.set(2,0,0);mesh.rotation.set(0,-3.1,0);
+ const restore=i.apply([mesh],.5);assert.equal(mesh.position.x,1);restore();
+ assert.equal(mesh.position.x,2);assert.equal(mesh.rotation.y,-3.1);
+});
