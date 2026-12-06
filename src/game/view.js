@@ -11,6 +11,7 @@ import { buildingGeometries } from "../buildings.js";
 import { groundTile } from "./ground.js";
 import { daylight,cityLighting } from "./daylight.js";
 import { retroSize } from "./retro.js";
+import { QUALITY } from "./performance.js";
 import { cameraStep,cameraHeight,applyOcclusionMaterial } from "./cameraRig.js";
 
 export const CHUNK = 128;
@@ -43,7 +44,7 @@ function combined(attributes) {
 
 export class CityView {
   constructor(canvasElement, world, landmarkData) {
-    this.world = world;
+    this.world = world;this.quality=QUALITY[0];this.dirty=true;
     this.terrain = world.terrain;
     this.element = canvasElement;
     this.renderer = new THREE.WebGLRenderer({ canvas: canvasElement, antialias: false, powerPreference: "high-performance" });
@@ -257,10 +258,14 @@ export class CityView {
   resize() {
     const w = this.element.clientWidth,
       h = this.element.clientHeight;
-    const size=retroSize(w,h);
-    this.renderer.setSize(size.width,size.height,false);
+    const size=retroSize(w,h),scale=this.quality.scale;
+    this.renderer.setSize(Math.max(1,Math.round(size.width*scale)),Math.max(1,Math.round(size.height*scale)),false);this.dirty=true;
     this.camera.aspect = Math.max(1,w) / Math.max(1,h);
     this.camera.updateProjectionMatrix();
+  }
+  setQuality(q){
+    this.quality=q;this.renderer.shadowMap.enabled=q.shadows;this.renderer.shadowMap.autoUpdate=false;
+    this.renderer.shadowMap.needsUpdate=q.shadows;this.resize();
   }
   // Raised decks for mapped road and rail bridges (the bare-earth model
   // removes them; deck levels come from the LIDAR surface model). Railway
@@ -693,11 +698,11 @@ export class CityView {
     for (let n = 0; n < budget; n++) this.buildChunk(needed[n].i, needed[n].j).lastUsed = this.frame;
     for (const c of this.chunks.values()) {
       const [i, j] = c.key.split(",").map(Number);
-      c.group.visible = i >= x0 - 1 && i <= x1 + 1 && j >= z0 - 1 && j <= z1 + 1;
+      c.group.visible = i >= x0 && i <= x1 && j >= z0 && j <= z1;
     }
-    if (this.chunks.size > 70) {
+    if (this.chunks.size > this.quality.chunkLimit+6) {
       const old = [...this.chunks.values()].filter((c) => !c.group.visible).sort((a, b) => a.lastUsed - b.lastUsed);
-      while (this.chunks.size > 60 && old.length) this.disposeChunk(old.shift());
+      while (this.chunks.size > this.quality.chunkLimit && old.length) this.disposeChunk(old.shift());
     }
     return needed.length - budget;
   }
@@ -743,10 +748,11 @@ export class CityView {
       this.nearLamps=this.world.index.query([target[0]-40,target[2]-40,target[0]+40,target[2]+40]).filter(f=>f.kind==="lamp"&&Math.abs((f.base??this.terrain.heightAt(...f.points))-target[1])<2.5).sort((a,b)=>Math.hypot(a.points[0]-target[0],a.points[1]-target[2])-Math.hypot(b.points[0]-target[0],b.points[1]-target[2])).slice(0,3);
     }
     this.streetLights.forEach((light,i)=>{const f=this.nearLamps[i];light.intensity=f&&this.night>.05?this.lampIntensity:0;if(f)light.position.set(f.points[0]+.24,(f.base??this.terrain.heightAt(...f.points))+5.7,f.points[1]);});
-    this.renderer.render(this.scene,this.camera);
+    if(this.quality.shadows&&(this.dirty||this.frame%this.quality.shadowEvery===0))this.renderer.shadowMap.needsUpdate=true;
+    this.renderer.render(this.scene,this.camera);this.dirty=false;
   }
   snap(target) {
-    this.cameraState=null;this.viewHeight=cameraHeight(false,0,this.camera.aspect);
+    this.dirty=true;this.cameraState=null;this.viewHeight=cameraHeight(false,0,this.camera.aspect);
     this.focus.set(target[0], target[1], target[2]);
     this.updateChunks(target[0], target[2], true);
   }

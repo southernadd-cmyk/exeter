@@ -853,3 +853,14 @@ test("ENG12 audio is distance limited, distinct by vehicle and responds to motio
  assert.ok(sirenPitch(.3)>sirenPitch(0));
  assert.equal(audibleVehicles([car,{...bus,wrecked:true}],pos,car).length,1);
 });
+
+test("ENG13 adaptive render quality uses hysteresis without modifying fixed simulation",async()=>{
+ const {AdaptiveQuality,stickVector,inRenderBounds,renderBounds}=await import("../src/game/performance.js");
+ const q=new AdaptiveQuality(false);
+ for(let i=0;i<85;i++)q.sample(1/25);
+ assert.ok(q.level>=1);
+ q.setMode("high");for(let i=0;i<150;i++)q.sample(1/20);assert.equal(q.level,0);
+ const a=stickVector(100,0,35);assert.equal(a.x,1);assert.equal(a.dx,35);
+ assert.ok(inRenderBounds({x:0,z:0},renderBounds(0,0,40,1)));
+ assert.equal(inRenderBounds({x:300,z:0},renderBounds(0,0,40,1)),false);
+});

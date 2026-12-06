@@ -461,3 +461,40 @@ html:not(.touch) .touch-only,
 #weaponHud{font:700 11px monospace;letter-spacing:.05em;color:#ffdf24;margin:4px 0;text-align:right}#weaponHud[hidden],#weaponTouch[hidden]{display:none!important}
 
 .map-symbol.equipment{color:#72edb0}#shop{position:absolute;inset:0;display:grid;place-items:center;z-index:6;background:#000b;padding:16px}#shop[hidden]{display:none!important}.shop-card{background:#202c28;border:3px solid #72edb0;padding:20px;max-width:420px;width:100%;color:#fff}.shop-card h2{color:#72edb0;font:700 20px monospace}.shop-card button,#soundToggle{padding:10px;margin:5px 0;border:2px solid #72edb0;background:#182923;color:white;font:700 14px system-ui;cursor:pointer}#shopStock{display:grid;gap:5px}.shop-card button:disabled{opacity:.45;cursor:default}
+
+/* Responsive touch HUD: controls stay at the edges, not over the centre of
+   the street. Pointer capability rather than screen width selects touch. */
+#hornTouch[hidden],#accessTouch[hidden]{display:none!important}
+.quality-label{font:700 13px system-ui;color:#f2dca3;margin-top:8px}
+#graphicsQuality{font:700 16px system-ui;color:white;background:#202c28;border:2px solid #72edb0;padding:9px 14px;min-width:150px}
+html.touch #touch{display:block;pointer-events:none}
+html.touch #stick,html.touch #pauseButton,html.touch .touch-buttons button{pointer-events:auto;touch-action:none}
+html.touch #stick{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:clamp(92px,24vw,144px);height:clamp(92px,24vw,144px);border:2px solid #fff7;border-radius:50%;background:#0005;touch-action:none}
+html.touch #stickKnob{position:absolute;left:calc(50% - 20px);top:calc(50% - 20px);width:40px;height:40px;border-radius:50%;background:#fff9;pointer-events:none}
+html.touch .touch-buttons{position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,minmax(58px,76px));gap:6px}
+html.touch .touch-buttons button{width:100%;height:44px;font:900 11px system-ui;letter-spacing:.02em;color:#15120a;background:#ffdc50ed;border:2px solid #111;box-shadow:2px 2px #0008;padding:0}
+html.touch .touch-buttons button:active{background:white;transform:translateY(1px)}
+html.touch #pauseButton{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(164px + env(safe-area-inset-bottom));width:40px;height:40px;background:#000a;color:white;border:2px solid #fff6}
+html.touch #minimap{width:clamp(74px,22vw,112px);height:clamp(74px,22vw,112px);left:calc(10px + env(safe-area-inset-left));top:calc(84px + env(safe-area-inset-top));bottom:auto}
+html.touch .hud-place{left:calc(10px + env(safe-area-inset-left));top:calc(7px + env(safe-area-inset-top));max-width:50%}
+html.touch .hud-status{right:calc(10px + env(safe-area-inset-right));top:calc(7px + env(safe-area-inset-top))}
+html.touch #street{font-size:clamp(13px,3.8vw,19px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+html.touch #area{font-size:10px}html.touch #elevation{font-size:10px}html.touch #clock{font-size:11px}
+html.touch #cash{font-size:20px}html.touch #stars{font-size:17px;letter-spacing:1px}html.touch .bar{width:88px;height:7px}
+html.touch #mission{top:calc(90px + env(safe-area-inset-top));left:auto;right:calc(10px + env(safe-area-inset-right));transform:none;max-width:min(58%,300px);padding:4px 7px}
+html.touch #missionText{font-size:12px}html.touch #missionTimer{font-size:14px}
+html.touch #speedo{right:calc(12px + env(safe-area-inset-right));bottom:calc(168px + env(safe-area-inset-bottom))}
+html.touch #speedo #speed{font-size:23px}html.touch #speedo small{font-size:10px}
+html.touch #prompt,html.touch #contactPrompt{bottom:calc(180px + env(safe-area-inset-bottom));font-size:11px;max-width:46vw;text-align:center}
+html.touch #message{top:38%;font-size:14px;width:min(62vw,360px)}
+@media(max-height:500px) and (orientation:landscape){
+ html.touch #stick{width:100px;height:100px}
+ html.touch #pauseButton{bottom:calc(124px + env(safe-area-inset-bottom))}
+ html.touch .touch-buttons{grid-template-columns:repeat(2,72px)}
+ html.touch .touch-buttons button{height:38px}
+ html.touch #speedo{bottom:calc(148px + env(safe-area-inset-bottom))}
+ html.touch #prompt,html.touch #contactPrompt{bottom:calc(24px + env(safe-area-inset-bottom));max-width:42vw}
+ html.touch #mission{top:calc(74px + env(safe-area-inset-top));max-width:32%}
+ html.touch #minimap{top:calc(62px + env(safe-area-inset-top));width:74px;height:74px}
+ .map-body{grid-template-columns:minmax(0,1fr) 180px;grid-template-rows:1fr}
+}

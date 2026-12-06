@@ -174,7 +174,7 @@ export class Pedestrians {
       }else if(p.free){
         // Pick a reachable same-level path, walk back onto it, and only
         // resume graph navigation once physically close to the pavement.
-        if(!p.rejoin||(p.rejoinTimer||0)<=0){
+        if((p.rejoinTimer||0)<=0){
           const hit=this.net.closest(p.x,p.z,35,e=>{
             const q=this.net.at(e,e.length/2);return Math.abs(q.y-p.y)<3||e.heights.some(y=>Math.abs(y-p.y)<1.5);
           });
@@ -218,7 +218,8 @@ export class Pedestrians {
           }
         }
       }
-      p.y=surfaceHeight(world,p.x,p.z,p.y);
+      // Movement and reactions already resolve surface height. Idle actors
+      // retain their authoritative level, avoiding duplicate terrain queries.
       const moved=Math.hypot(p.x-oldX,p.z-oldZ);
       if(Math.abs(p.y-oldY)>1.5&&!p.fight){p.x=oldX;p.z=oldZ;p.y=oldY;p.free=true;p.rejoin=null;}
       p.gait=gaitState(moved,dt);p.phase+=moved;
@@ -230,5 +231,5 @@ export class Pedestrians {
       this.game.view.scene.remove(s.mesh);
     }
   }
-  render(alpha=1){this.sprites.update(this.list,alpha); }
+  render(alpha=1,bounds=null){this.sprites.update(this.list,alpha,bounds); }
 }

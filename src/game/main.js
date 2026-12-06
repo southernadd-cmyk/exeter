@@ -30,6 +30,7 @@ import { Junctions } from "./junctions.js";
 import { SignalView } from "./signals.js";
 import { FrameClock,InputBuffer,FIXED_DT } from "./frameClock.js";
 import { RenderInterpolation } from "./renderInterpolation.js";
+import {AdaptiveQuality,stickVector,renderBounds} from "./performance.js";
 
 const $ = (s) => document.querySelector(s);
 const BASE = import.meta.env.BASE_URL;
@@ -91,7 +92,8 @@ const hit = (...codes) => codes.some((c) => pressed.has(c));
 // Touch controls: a stick on the left, buttons on the right.
 const touch = { x: 0, z: 0, active: false };
 function resetInput(){inputBuffer.clear();touch.x=touch.z=0;touch.active=false;const knob=$("#stickKnob");if(knob)knob.style.transform="";}
-const isTouch = matchMedia("(pointer: coarse)").matches;
+const isTouch=matchMedia("(any-pointer: coarse)").matches;
+const quality=new AdaptiveQuality(isTouch,localStorage.getItem("exeter-quality")||"auto");
 document.documentElement.classList.toggle("touch", isTouch);
 function setupTouch() {
   const stick = $("#stick"),
@@ -99,26 +101,22 @@ function setupTouch() {
   if (!stick) return;
   let id = null,
     cx = 0,
-    cy = 0;
+    cy = 0,radius=50;
+  const updateStick=e=>{const q=stickVector(e.clientX-cx,e.clientY-cy,radius);touch.x=q.x;touch.z=q.z;knob.style.transform=`translate(${q.dx}px, ${q.dy}px)`;};
   stick.addEventListener("pointerdown", (e) => {
     if(id!==null&&touch.active)return;
     id = e.pointerId;
     const r = stick.getBoundingClientRect();
     cx = r.left + r.width / 2;
     cy = r.top + r.height / 2;
+    radius=Math.max(16,(Math.min(r.width,r.height)-knob.offsetWidth)/2-5);
     stick.setPointerCapture(id);
     touch.active = true;
-    const dx=e.clientX-cx,dy=e.clientY-cy,l=Math.min(50,Math.hypot(dx,dy))/(Math.hypot(dx,dy)||1);
-    touch.x=dx*l/50;touch.z=dy*l/50;knob.style.transform=`translate(${dx*l}px, ${dy*l}px)`;
+    updateStick(e);
   });
   stick.addEventListener("pointermove", (e) => {
     if (e.pointerId !== id||!touch.active) return;
-    const dx = e.clientX - cx,
-      dy = e.clientY - cy,
-      l = Math.min(50, Math.hypot(dx, dy)) / (Math.hypot(dx, dy) || 1);
-    touch.x = (dx * l) / 50;
-    touch.z = (dy * l) / 50;
-    knob.style.transform = `translate(${dx * l}px, ${dy * l}px)`;
+    updateStick(e);
   });
   const end = (e) => {
     if(e.pointerId!==id)return;
@@ -222,7 +220,7 @@ async function init() {
   world.junctionStops = game.junctions.stops;
   status("Building Exeter…");
   await new Promise((r) => setTimeout(r, 0));
-  game.view = new CityView($("#city"), world, landmarks);
+  game.view = new CityView($("#city"), world, landmarks);game.view.setQuality(quality.settings);
   game.map = new MapImage(world);
   game.traffic = new Traffic(game, game.drive);
   game.peds = new Pedestrians(game, game.walk);
@@ -332,6 +330,8 @@ function setupEvents() {
   const soundButton=$("#soundToggle");
   soundButton.textContent=game.combatAudio.muted?"Sound off":"Sound on";
   soundButton.addEventListener("click",()=>{game.combatAudio.muted=!game.combatAudio.muted;localStorage.setItem("exeter-sound",game.combatAudio.muted?"off":"on");soundButton.textContent=game.combatAudio.muted?"Sound off":"Sound on";game.combatAudio.unlock();game.combatAudio.enable(!game.paused&&!document.hidden);});
+  const qSelect=$("#graphicsQuality");qSelect.value=quality.mode;
+  qSelect.addEventListener("change",()=>{game.view.setQuality(quality.setMode(qSelect.value));localStorage.setItem("exeter-quality",quality.mode);});
   $("#briefDecline").addEventListener("click",()=>{game.missions.decline();closeBrief();});
   addEventListener("resize",()=>{if(!$("#mapOverlay").hidden)game.cityMap.draw();});
   // Tap the pause screen to carry on.
@@ -340,7 +340,7 @@ function setupEvents() {
 
 function syncPause(){
   const paused=["title","mapOverlay","pause","briefing","shop","bigText"].some(id=>!$("#"+id).hidden);
-  if(paused!==game.paused){resetInput();clock.reset();interpolation.reset();}
+  if(paused!==game.paused){resetInput();clock.reset();interpolation.reset();quality.reset();game.view.dirty=true;}
   game.paused=paused;game.combatAudio?.enable(!paused&&!document.hidden);
 }
 function portrait(c){return BASE+"portraits/"+c.portrait+".svg";}
@@ -409,7 +409,7 @@ function currentRoute(force = false) {
 }
 const DISTRICTS = () => game.world.places;
 let last = null,
-  hudTimer = 0,
+  hudTimer = 0,mapTimer=0,
   street = "",
   area = "";
 function movingMeshes(){return [game.player.mesh,...game.vehicles.map(v=>v.mesh),...game.police.officers.map(o=>o.mesh),...game.railway.trains.flatMap(t=>t.meshes)];}
@@ -417,6 +417,7 @@ function loop(now, manual = false, manualDt = null) {
   const elapsed=manualDt??(last===null?0:Math.max(0,(now-last)/1000));
   const dt=Math.min(.1,elapsed);last=now;
   const wasPaused=game.paused;
+  if(!manual&&document.hidden){game.combatAudio.enable(false);clock.reset();last=null;requestAnimationFrame(loop);return;}
   if (inputBuffer.consume("KeyM")) toggleMap();
   if (inputBuffer.consume("Escape", "KeyP") && $("#title").hidden) {
     if(!$("#shop").hidden)closeShop();
@@ -432,7 +433,9 @@ function loop(now, manual = false, manualDt = null) {
       return !game.paused;
     });
   }else{clock.reset();interpolation.reset();if(game.paused||document.hidden)pressed.clear();}
-  Object.assign(game.engine,{ticks:clock.ticks,droppedSeconds:clock.dropped,steps:result.steps,alpha:result.alpha});
+  if(!manual&&!game.paused&&!wasPaused&&quality.sample(elapsed))game.view.setQuality(quality.settings);
+  Object.assign(game.engine,{ticks:clock.ticks,droppedSeconds:clock.dropped,steps:result.steps,alpha:result.alpha,fps:quality.fps,quality:quality.settings.name});
+  if(!manual&&game.paused&&wasPaused&&!game.view.dirty){game.combatAudio.enable(false);requestAnimationFrame(loop);return;}
   const restore=interpolation.apply(movingMeshes(),game.paused?1:result.alpha);
   const actual=game.player.position,mesh=game.player.access?.kind==="exit"&&game.player.mesh.visible?game.player.mesh:game.player.vehicle?.mesh||game.player.mesh;
   const pos=[mesh.position.x,mesh.position.y,mesh.position.z];
@@ -442,7 +445,8 @@ function loop(now, manual = false, manualDt = null) {
   game.effects.shake = Math.max(0, shake - dt * 2);
   game.view.setTime(game.hour,v);
   game.combatAudio.tick(dt,game,!game.paused&&!document.hidden);
-  game.peds.render(game.paused?1:result.alpha);
+  const c=game.view.cameraState;
+  game.peds.render(game.paused?1:result.alpha,renderBounds(c?.x??pos[0],c?.z??pos[2],Math.max(game.view.viewHeight,v?100:45),game.view.camera.aspect));
   try{game.view.render(
     pos,dt,
     { driving:!!v,speed,vx:v?.vx??0,vz:v?.vz??0,shake,subjectHeight:v?v.spec.height*.82:1.48 },
@@ -452,6 +456,8 @@ function loop(now, manual = false, manualDt = null) {
     hudTimer = 0.25;
     updateHud();
   }
+  mapTimer-=dt;
+  if(mapTimer<=0||manual||game.paused){mapTimer=1/quality.settings.mapHz;
   const mm = $("#minimap");
   drawMinimap(mm.getContext("2d"), game.map, actual, mm.width, {
     target: game.missions.navigationTarget,
@@ -462,6 +468,7 @@ function loop(now, manual = false, manualDt = null) {
     trains: game.railway.trains,
     police: [...game.police.cars,...game.police.officers],equipment:game.equipment.markers,
   });
+  }
   if (!manual) requestAnimationFrame(loop);
 }
 
@@ -635,7 +642,8 @@ function updateHud() {
   $("#weaponHud").hidden=!!v;
   $("#weaponHud").textContent=player.melee.weapon.name.toUpperCase();
   $("#attackTouch").textContent=v?"BRAKE":"ATTACK";
-  $("#weaponTouch").hidden=!!v;
+  $("#weaponTouch").hidden=!!v;$("#hornTouch").hidden=!v;
+  $("#accessTouch").textContent=v?"EXIT":"ENTER";
   $("#speed").textContent = v ? `${Math.round(Math.hypot(v.vx,v.vz) * 2.237)}` : "—";
   $("#vehicleHealth").style.width = v ? `${Math.max(0, (v.health / v.maxHealth) * 100)}%` : "0%";
   $("#speedo").classList.toggle("on-foot", !v);
