@@ -5,6 +5,7 @@ import { pushOut, inWater } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 
 import { driveMotion, wallImpulse, refreshSpeed } from "./driving.js";
+import { sameLevel,laneGap,exitBlocked,nearestOnEdge } from "./trafficIntelligence.js";
 // Bus route directions (indices into busRoutes) that run along this edge its way.
 const busRels = (edge) =>
   (edge.tags.bus_rels || "")
@@ -231,9 +232,11 @@ export class Traffic {
     if (this.timer <= 0) {
       this.timer = 0.4;
       for (const car of [...this.cars])
-        if (!car.interaction && car.driver !== "player" && Math.hypot(car.x - focus[0], car.z - focus[1]) > 340) this.remove(car);
+        if (!car.interaction && car.driver !== "player" &&
+          (Math.hypot(car.x-focus[0],car.z-focus[1])>340 ||
+          ((car.wrecked||car.sinking||car.ai?.recoveryWait>15)&&Math.hypot(car.x-focus[0],car.z-focus[1])>120))) this.remove(car);
       let attempts = 14;
-      while (this.cars.filter((c) => c.driver === "ai").length < this.target && attempts-- > 0) {
+      while (this.cars.filter((c) => c.driver === "ai" && !c.wrecked && !c.sinking).length < this.target && attempts-- > 0) {
         const a = Math.random() * Math.PI * 2,
           d = 80 + Math.random() * 200;
         const hit = this.net.closest(focus[0] + Math.cos(a) * d, focus[1] + Math.sin(a) * d, 60, (e) => e.length > 12 && !e.busOnly);
@@ -244,7 +247,7 @@ export class Traffic {
         this.spawn(hit.edge, hit.s);
       }
     }
-    for (const car of this.cars) if (!car.interaction && car.driver === "ai" && !car.wrecked) this.drive(car, dt);
+    for (const car of this.cars) if (!car.interaction && car.driver === "ai" && !car.wrecked && !car.sinking) this.drive(car, dt);
   }
   // Get in lane for the next turn: left lane to turn left, right lane to
   // turn right (not on roundabouts); otherwise now and then move over, when
@@ -295,14 +298,33 @@ export class Traffic {
   }
   drive(car, dt) {
     const ai = car.ai;
-    if (car.stunned > 0) {
-      car.stunned-=dt;
+    if(car.stunned>0){
+      car.stunned=Math.max(0,car.stunned-dt);
       car.drive({throttle:0,steer:0,handbrake:true},dt);
-      if(car.stunned<=0){
-        const hit=this.net.closest(car.x,car.z,35,e=>!e.busOnly||car.type==="bus"||car.type==="decker");
-        if(hit){ai.edge=hit.edge;ai.s=hit.s;ai.next=null;ai.after=null;ai.lane=Math.min(ai.lane||0,edgeLanes(ai.edge).n-1);ai.off=laneOffset(ai.edge,ai.lane);}
-        car.vx=car.vz=car.yaw=car.speed=0;
-      }
+      ai.recovering=true;return;
+    }
+    if(ai.recovering){
+      ai.recoveryWait=(ai.recoveryWait||0)+dt;
+      const bus=car.type==="bus"||car.type==="decker";
+      const hit=this.net.closest(car.x,car.z,14,e=>{
+        if(e.busOnly&&!bus)return false;
+        const q=nearestOnEdge(this.net,e,car.x,car.z);
+        return q&&sameLevel(car,q)&&Math.cos(Math.atan2(q.dx,-q.dz)-car.heading)>-0.25;
+      });
+      car.vx=car.vz=car.yaw=car.speed=0;
+      if(!hit)return;
+      const q=this.net.at(hit.edge,hit.s),lane=Math.min(ai.lane||0,edgeLanes(hit.edge).n-1),off=laneOffset(hit.edge,lane);
+      const x=q.x+q.dz*off,z=q.z-q.dx*off;
+      if(!laneGap(car,this.game.vehicles,x,z,q.y))return;
+      const d=Math.hypot(x-car.x,z-car.z),f=Math.min(1,dt*2.5/(d||1));
+      const nx=car.x+(x-car.x)*f,nz=car.z+(z-car.z)*f;
+      if(!laneGap(car,this.game.vehicles,nx,nz,car.y,0.2))return;
+      if(car.circles().some(([cx,cz])=>pushOut(this.game.world,cx+nx-car.x,cz+nz-car.z,car.radius,{y:car.y}).hit))return;
+      car.x=nx;car.z=nz;car.y=surfaceHeight(this.game.world,nx,nz,car.y);
+      car.heading=wrap(car.heading+wrap(Math.atan2(q.dx,-q.dz)-car.heading)*Math.min(1,dt*3));
+      car.sync(dt);
+      if(d<0.3&&Math.abs(wrap(Math.atan2(q.dx,-q.dz)-car.heading))<0.15)
+        Object.assign(ai,{edge:hit.edge,s:hit.s,next:null,after:null,lane,off,recovering:false,recoveryWait:0,wait:0});
       return;
     }
     if (!ai.next) ai.next = this.nextEdge(car, ai.edge);
@@ -330,8 +352,7 @@ export class Traffic {
       if (stop.kind === "zebra") target = Math.min(target, 6 + distance * 0.5);
       if (junctions.mustStop(stop, distance, car.speed, car)) {
         ai.held = (ai.held || 0) + (car.speed < 0.5 ? dt : 0);
-        // A give-way never waits forever: edge out after a while.
-        if (!(stop.kind === "give" && ai.held > 7)) stopFor(distance);
+        stopFor(distance-car.spec.length/2);
       } else ai.held = 0;
     } else if (junctions && ai.next && remaining < 14) {
       // Unmarked junction: give way when joining a bigger road or a roundabout.
@@ -344,10 +365,19 @@ export class Traffic {
         const [nx, nz] = ai.edge.points.at(-1);
         if (remaining < 5 && junctions.traffic(nx, nz, car, 22)) {
           ai.held = (ai.held || 0) + (car.speed < 0.5 ? dt : 0);
-          if (ai.held < 7) stopFor(remaining - 1.5);
+          stopFor(remaining-car.spec.length/2);
         } else ai.held = 0;
       }
     }
+    // Do not enter a junction with a stationary queue at its exit.
+    if(ai.next&&remaining<18&&exitBlocked(car,ai.next,this.game.vehicles)){
+      stopFor(remaining-car.spec.length/2);
+      ai.exitWait=(ai.exitWait||0)+(car.speed<0.5?dt:0);
+      if(ai.exitWait>5&&ai.rel===undefined){
+        const alternatives=ai.edge.to.out.filter(e=>e!==ai.next&&e!==ai.edge.twin&&this.net.allowed(ai.edge,e,car.type==="bus"||car.type==="decker")&&!exitBlocked(car,e,this.game.vehicles));
+        if(alternatives.length){ai.next=alternatives[0];ai.after=null;ai.exitWait=0;}
+      }
+    }else ai.exitWait=0;
     // Brake for anything ahead in our path.
     const [fx, fz] = car.forward,
       rx = -fz,
@@ -362,37 +392,17 @@ export class Traffic {
         side = Math.abs(dx * rx + dz * rz);
       if (along > 0.5 && along < look && side < 1.4 + w && along < blocked) (blocked = along), (blocker = who);
     };
-    if (ai.through && (ai.throughT -= dt) <= 0) ai.through = null;
     for (const other of this.game.vehicles)
-      if (other !== car && other !== ai.through && Math.abs(other.x - car.x) < 30 && Math.abs(other.z - car.z) < 30)
+      if (other !== car && sameLevel(other,car) && Math.abs(other.x - car.x) < 30 && Math.abs(other.z - car.z) < 30)
         // Oncoming traffic in the other lane is not in our way.
         check(other.x, other.z, Math.cos(other.heading - car.heading) < -0.5 ? other.spec.width / 2 - 1.3 : other.spec.width / 2, other);
     ai.blocker = blocker;
-    // Standoff: cars waiting on each other in a ring (two meeting head-on on a
-    // narrow street, or at a junction mouth). One side goes first: the car on
-    // the bigger road, then the one that has waited longer; the others hold.
-    if (blocker?.ai && ai.wait > 2.5) {
-      const ring = [car];
-      for (let c = blocker; c?.ai && c.ai.wait > 1 && ring.length < 5 && !ring.includes(c); c = c.ai.blocker) ring.push(c);
-      if (ring.at(-1).ai?.blocker === car && ring.length > 1) {
-        const rank = (c) => this.game.junctions?.rank(c.ai.edge.tags) || 0;
-        const first = ring.reduce((a, b) =>
-          rank(b) > rank(a) || (rank(b) === rank(a) && (b.ai.wait > a.ai.wait + 0.5 || (Math.abs(b.ai.wait - a.ai.wait) <= 0.5 && b.ai.id < a.ai.id)))
-            ? b
-            : a,
-        );
-        if (first === car) {
-          ai.through = blocker;
-          ai.throughT = 5;
-          ai.wait = 0;
-        }
-      }
-    }
+    // Never ignore a physical blocker to break a standoff.
     const player = this.game.player;
-    if (!player.vehicle) check(player.x, player.z, 0.3);
-    for (const ped of this.game.peds.near(car.x, car.z, 20)) check(ped.x, ped.z, 0.3);
+    if (!player.vehicle && sameLevel(player,car)) check(player.x, player.z, 0.3);
+    for (const ped of this.game.peds.near(car.x, car.z, 20)) if(sameLevel(ped,car)) check(ped.x, ped.z, 0.3);
     if (blocked < Infinity) {
-      const gap = blocked - car.spec.length / 2 - 2.5;
+      const gap = blocked - car.spec.length / 2 - (blocker ? blocker.spec.length/2 : 0.35) - 1.5;
       target = Math.min(target, Math.max(0, gap * 0.8));
       ai.wait += target < 0.5 ? dt : 0;
       if (ai.wait > 6 && Math.random() < dt) car.mesh.userData.honk = true;
