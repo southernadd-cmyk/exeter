@@ -87,15 +87,15 @@ export class Pedestrians {
     }
     for(const other of this.list)if(other!==p&&!other.fight&&Math.abs(other.y-p.y)<1.8&&Math.hypot(other.x-p.x,other.z-p.z)<9)other.panic=Math.max(other.panic,3);
   }
-  kill(p, vx = 0, vz = 0) {
+  kill(p, vx = 0, vz = 0,playerCaused=false) {
     const i=this.list.indexOf(p);if(i<0)return;
     this.list.splice(i, 1);
     const splat = new THREE.Mesh(this.splatGeometry, this.splatMaterial);
-    splat.position.set(p.x + vx * 0.05, this.game.world.terrain.heightAt(p.x, p.z) + 0.06, p.z + vz * 0.05);
+    splat.position.set(p.x + vx * 0.05, p.y + 0.06, p.z + vz * 0.05);
     splat.scale.setScalar(0.8 + Math.random() * 0.6);
     this.game.view.scene.add(splat);
     this.splats.push({ mesh: splat, age: 0 });
-    this.game.events.emit("pedKilled", { ped: p });
+    this.game.events.emit("pedKilled", { ped: p,playerCaused });
   }
   update(dt, focus) {
     const world = this.game.world;

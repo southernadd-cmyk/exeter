@@ -65,6 +65,21 @@ export class Effects {
     this.scene.add(light);
     this.items.push({ mesh: light, age: 0, life: 0.6, light: true });
   }
+  crash(x,y,z,impact){
+    if(this.items.length>160)return;
+    for(let i=0;i<Math.min(8,Math.ceil(impact/3));i++){
+      const a=Math.random()*Math.PI*2,s=1+Math.random()*3;
+      const mesh=new THREE.Mesh(this.fireGeometry,new THREE.MeshBasicMaterial({color:i%2?0xffd16a:0xb7b2a7,transparent:true}));
+      mesh.position.set(x,y+.6,z);this.scene.add(mesh);
+      this.items.push({mesh,age:0,life:.22+Math.random()*.22,v:[Math.cos(a)*s,1.4,Math.sin(a)*s],baseScale:.10,grow:-.05});
+    }
+  }
+  vehicleSmoke(v){
+    if(this.items.length>160)return;
+    const [fx,fz]=v.forward,mesh=new THREE.Mesh(this.fireGeometry,new THREE.MeshBasicMaterial({color:0x55535a,transparent:true,depthWrite:false}));
+    mesh.position.set(v.x+fx*v.spec.length*.32,v.y+v.spec.height*.9,v.z+fz*v.spec.length*.32);this.scene.add(mesh);
+    this.items.push({mesh,age:0,life:1.05,v:[v.vx*.1,1.4,v.vz*.1],baseScale:.16,grow:.62,gravity:-.6});
+  }
   meleeImpact(x,y,z){
     for(let i=0;i<5;i++){
       const a=i*Math.PI*2/5,m=new THREE.Mesh(this.fireGeometry,new THREE.MeshBasicMaterial({color:0xffe6aa,transparent:true}));
@@ -92,7 +107,7 @@ export class Effects {
         it.mesh.position.x += it.v[0] * dt;
         it.mesh.position.y += it.v[1] * dt;
         it.mesh.position.z += it.v[2] * dt;
-        it.v[1] -= 6 * dt;
+        it.v[1] -= (it.gravity??6)*dt;
         it.mesh.scale.setScalar(Math.max(.04,(it.baseScale??.4) + it.grow * k));
         it.mesh.material.opacity = 1 - k;
       }
