@@ -864,3 +864,13 @@ test("ENG13 adaptive render quality uses hysteresis without modifying fixed simu
  assert.ok(inRenderBounds({x:0,z:0},renderBounds(0,0,40,1)));
  assert.equal(inRenderBounds({x:300,z:0},renderBounds(0,0,40,1)),false);
 });
+
+test("ENG14 approach from bonnet or boot, and dispatch after changing vehicles",async()=>{
+ const {approachPath}=await import("../src/game/vehicleAccess.js");
+ const {dispatchNeeded}=await import("../src/game/policeLogic.js");
+ const v={type:"hatch",spec:{width:1.8,length:4.3,cabin:[1.3,.2]},x:0,z:0,heading:0};
+ assert.ok(approachPath(v,0,-3));assert.ok(approachPath(v,0,3));
+ assert.equal(dispatchNeeded([],Array(4).fill({}),3,false),false);
+ assert.equal(dispatchNeeded([],Array(4).fill({}),3,true),true);
+ assert.equal(dispatchNeeded([{},{}],Array(4).fill({}),3,true),false);
+});
