@@ -1,5 +1,5 @@
 // Fictional pedestrian combat personalities and bounded encounters.
-import { MeleeState,meleeTarget,meleeBlocked } from "./melee.js";
+import { MeleeState,meleeTarget,meleeBlocked,beginReaction } from "./melee.js";
 import { pushOut,pushOutVehicles } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 export function temperament(random=Math.random){
@@ -42,9 +42,9 @@ export function updateFight(p,player,game,dt){
   f.melee.update(dt,ready,weapon=>{
     if(!player.vehicle&&!player.access&&meleeTarget(p,[player],weapon,(a,b)=>meleeBlocked(game,a,b))){
       player.hurt(p.temperament==="tough"?12:8);
-      player.melee.cancel();player.hitStun=.22;
-      game.effects.meleeImpact(player.x,player.y,player.z);
-      game.events.emit("npcMeleeHit",{ped:p});
+      player.melee.cancel();player.hitStun=.23;beginReaction(player,p,weapon,.23);
+      game.effects.meleeImpact(player.x,player.y,player.z,weapon.id,p.heading);
+      game.events.emit("npcMeleeHit",{ped:p,weapon:weapon.id});f.delay=.5;return true;
     }
     f.delay=.5;
   });

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import {pedestrianRenderPose} from "./pedestrianMotion.js";
 import {ACCESS_POSES} from "./vehicleAccess.js";
+import {SWING_START,SWING_POSES,REACTION,reactionFrame} from "./melee.js";
 import { PLAYER_WALK_START,PLAYER_RUN_START,PLAYER_TURN_START } from "./locomotion.js";
 
 // Original overhead pixel art. A cycle is advanced by actual distance
@@ -41,8 +42,8 @@ export function drawPed(ctx,look,frame){
   const rect=(c,x,y,a,b)=>{ctx.fillStyle=c;ctx.fillRect(x,y,a,b);};
   const black="#24232a",shoe="#1a1b23";
   ctx.clearRect(0,0,w,h);
-  const extended=frame>=PLAYER_WALK_START,turn=frame>=PLAYER_TURN_START;
-  const run=frame>=5&&frame<9||frame>=PLAYER_RUN_START&&!turn;
+  const extended=frame>=PLAYER_WALK_START&&frame<ACCESS_POSES.reach,turn=frame>=PLAYER_TURN_START&&frame<ACCESS_POSES.reach;
+  const run=frame>=5&&frame<9||extended&&frame>=PLAYER_RUN_START&&!turn;
   const phase=extended?(turn?frame-PLAYER_TURN_START:frame-(run?PLAYER_RUN_START:PLAYER_WALK_START)):(frame-1)%4;
   const pose=frame===0?0:extended?(turn?[0,1,0,-1][phase]:[0,1,2,1,0,-1,-2,-1][phase]*(run?2:1)):[2,0,-2,0][phase]*(run?2:1);
   const reach=run?1:0;
@@ -128,6 +129,36 @@ export function drawPed(ctx,look,frame){
     rect(black,5,headY,6,6);rect(look.skin,6,headY,4,5);rect(look.hair,5,headY+1,6,3);
     if(pull||stumble){rect(black,0,5,4,4);rect(look.skin,1,5,2,2);}
   }
+  if(frame>=SWING_START&&frame<REACTION.flinch){
+    ctx.clearRect(0,0,w,h);
+    const weapon=Math.floor((frame-SWING_START)/SWING_POSES),p=(frame-SWING_START)%SWING_POSES;
+    const shift=[0,1,-1,-1,0,0][p],hx=[12,13,8,4,3,11][p],hy=[9,5,0,2,6,8][p];
+    rect(black,4,13,4,5);rect(look.trousers,5,14,2,3);rect(black,9,11,4,6);rect(look.trousers,10,12,2,3);
+    rect(black,4+shift,6,8,8);rect(look.shirt,5+shift,7,6,6);rect(look.light,5+shift,7,5,1);
+    rect(black,2,6,4,5);rect(look.dark,3,7,2,3);rect(look.skin,3,6,2,2);
+    rect(black,5+shift,3,6,6);rect(look.skin,6+shift,3,4,5);rect(look.hair,5+shift,4,6,3);
+    rect(black,Math.min(hx,10),Math.min(hy,8),Math.abs(hx-10)+3,3);
+    rect(look.dark,Math.min(hx,10)+1,Math.min(hy,8)+1,Math.abs(hx-10)+1,2);
+    rect(black,hx-1,hy,4,3);rect(look.skin,hx,hy,2,2);
+    if(weapon){
+      const col=look.police?"#89919c":weapon===1?"#bc9161":"#a4b3be",edge=weapon===1?"#583e27":"#48515e";
+      const points=weapon===1?[[14,15],[15,1],[8,0],[1,1],[0,7],[13,14]]:[[15,13],[15,0],[8,0],[0,2],[1,7],[14,13]];
+      const [tx,ty]=points[p],len=Math.max(Math.abs(tx-hx),Math.abs(ty-hy),1);
+      for(let i=0;i<=len;i++){const x=Math.round(hx+(tx-hx)*i/len),y=Math.round(hy+(ty-hy)*i/len);rect(edge,x,y,2,2);rect(col,x,y,1,1);}
+      if(weapon===2)rect(col,Math.max(0,tx-1),ty,3,1);
+    }
+  }
+  if(frame>=REACTION.flinch){
+    ctx.clearRect(0,0,w,h);
+    if(frame===REACTION.fall){rect(black,2,7,12,7);rect(look.trousers,3,8,5,5);rect(look.shirt,8,8,4,5);rect(look.skin,12,8,3,4);}
+    else{
+      const shift=frame===REACTION.stumble?2:frame===REACTION.rise?3:1;
+      rect(black,4,7+shift,8,7);rect(look.shirt,5,8+shift,6,5);
+      rect(black,4,13,4,5);rect(look.trousers,5,14,2,3);rect(black,9,12,4,6);rect(look.trousers,10,13,2,3);
+      rect(black,5,4+shift,6,6);rect(look.skin,6,4+shift,4,4);rect(look.hair,5,5+shift,6,3);
+      rect(black,1,5,4,5);rect(look.skin,2,5,2,2);rect(black,11,4,4,6);rect(look.skin,12,4,2,2);
+    }
+  }
   if(look.police&&frame!==KNOCKED_FRAME){rect("#172331",5,3,6,3);rect("#b3bdc9",7,3,2,1);rect("#172331",5,6,6,1);}
   return {width:w,height:h};
 }
@@ -144,7 +175,7 @@ const banks=new WeakMap();
 function framesFor(look){
   if(!banks.has(look)){
     const frames=[];
-    const count=ACCESS_POSES.stumble+1;
+    const count=REACTION.rise+1;
     for(let i=0;i<count;i++){
       const canvas=document.createElement("canvas");canvas.width=16;canvas.height=20;
       drawPed(canvas.getContext("2d"),look,i);
@@ -174,8 +205,9 @@ export function setPedFrame(mesh,frame){
 // combinations, not the number of pedestrians. Empty batches are invisible.
 export class PedSpriteCrowd {
   constructor(scene,max){
-    this.batches=PED_LOOKS.map(look=>Array.from({length:PED_FRAMES+4},(_,frame)=>{
-      const mesh=new THREE.InstancedMesh(pedGeometry(),pedMaterial(look,frame===PED_FRAMES?KNOCKED_FRAME:frame>PED_FRAMES?12+frame-PED_FRAMES-1:frame),max);
+    this.frameIds=[...Array.from({length:PED_FRAMES},(_,i)=>i),KNOCKED_FRAME,...Array.from({length:SWING_POSES},(_,i)=>SWING_START+i),...Object.values(REACTION)];
+    this.batches=PED_LOOKS.map(look=>this.frameIds.map(frame=>{
+      const mesh=new THREE.InstancedMesh(pedGeometry(),pedMaterial(look,frame),max);
       mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;
       mesh.castShadow=true;mesh.receiveShadow=true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -187,7 +219,8 @@ export class PedSpriteCrowd {
     for(const row of this.batches)for(const mesh of row){mesh.count=0;mesh.visible=false;}
     const d=this.dummy;
     for(const p of list.slice(0,this.max)){
-      const mesh=this.batches[p.look][p.knocked>0?PED_FRAMES:p.attackFrame!=null?PED_FRAMES+1+p.attackFrame-12:gaitFrame(p.phase,p.gait)];
+      const frame=reactionFrame(p)??p.attackFrame??gaitFrame(p.phase,p.gait);
+      const mesh=this.batches[p.look][Math.max(0,this.frameIds.indexOf(frame))];
       const q=pedestrianRenderPose(p,alpha);
       d.position.set(q.x,q.y,q.z);d.rotation.set(0,-q.heading,0);
       d.updateMatrix();mesh.setMatrixAt(mesh.count++,d.matrix);mesh.visible=true;

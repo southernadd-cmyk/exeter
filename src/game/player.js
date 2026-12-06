@@ -2,7 +2,7 @@ import { personSprite, setPedFrame, gaitFrame, gaitState, PLAYER_LOOK } from "./
 import { pushOut, inWater, pushOutVehicles } from "./collide.js";
 import { surfaceHeight } from "../elevation.js";
 import { locomotion,acceptedSpeed,advanceGait,playerGaitFrame } from "./locomotion.js";
-import { MeleeState,meleeTarget,meleeBlocked } from "./melee.js";
+import { MeleeState,meleeTarget,meleeBlocked,stepReaction,reactionFrame } from "./melee.js";
 import { ACCESS_SPEED, accessPoint, approachPath, bodyDistance, accessTimeline,victimPose,shortestTurn,ACCESS_POSES } from "./vehicleAccess.js";
 import { PED_LOOKS,POLICE_LOOK } from "./pedSprites.js";
 
@@ -22,7 +22,7 @@ export class Player {
     this.phase = 0;this.moveSpeed=0;this.walkCycle={gait:"idle",phase:0};
     this.dead = 0;
     this.access=null;
-    this.melee=new MeleeState();this.hitStun=0;
+    this.melee=new MeleeState();this.hitStun=0;this.reaction=null;
   }
   get position() {
     return this.vehicle ? [this.vehicle.x, this.vehicle.y, this.vehicle.z] : [this.x, this.y, this.z];
@@ -73,7 +73,7 @@ export class Player {
       this.x=r.x;this.z=r.z;this.y=v.y;this.heading=v.heading;
       v.driver=null;v.ai=null;v.vx*=.3;v.vz*=.3;
     }
-    this.vehicle=null;this.resetMotion();this.melee.cancel();this.hitStun=0;this.mesh.visible=true;setPedFrame(this.mesh,0);
+    this.vehicle=null;this.resetMotion();this.melee.cancel();this.hitStun=0;this.reaction=null;this.mesh.visible=true;setPedFrame(this.mesh,0);
     this.mesh.position.set(this.x,this.y,this.z);
   }
   cancelAccess(){
@@ -171,10 +171,11 @@ export class Player {
     // On foot. Keys: left and right turn on the spot, up walks the way you
     // face, down steps backwards; Shift runs. The touch stick moves
     // screen-relative.
-    this.hitStun=Math.max(0,this.hitStun-dt);
+    this.hitStun=Math.max(0,this.hitStun-dt);stepReaction(this.game,this,dt);
     if(input.weaponCycle)this.melee.cycle(input.weaponCycle);
-    const motion=locomotion(this,input,dt,{stunned:this.hitStun>0,attacking:!!this.melee.swing||!!input.attack});
-    this.heading=motion.heading;this.moveSpeed=motion.moveSpeed;
+    const aimInput=this.melee.committed?{...input,turn:0,move:input.turn===undefined?0:input.move}:input;
+    const motion=locomotion(this,aimInput,dt,{stunned:this.hitStun>0,attacking:!!this.melee.swing||!!input.attack});
+    this.heading=motion.heading;this.moveSpeed=motion.moveSpeed*this.melee.movementScale;
     const oldX=this.x,oldZ=this.z,oldY=this.y;
     if(Math.abs(this.moveSpeed)>.001){
       const slope=world.terrain.slope(this.x,this.z,motion.mx,motion.mz);
@@ -196,7 +197,7 @@ export class Player {
     if(Math.abs(this.moveSpeed)>.001&&progress<Math.abs(this.moveSpeed)*dt*.15)this.moveSpeed=acceptedSpeed(this.moveSpeed,progress,dt);
     this.walkCycle=advanceGait(this.walkCycle,moved,dt,{back:motion.back,turning:motion.turning&&!this.melee.swing});
     this.melee.update(dt,input.attack&&this.hitStun<=0,weapon=>this.strike(weapon));
-    setPedFrame(this.mesh,this.melee.frame??playerGaitFrame(this.walkCycle));
+    setPedFrame(this.mesh,reactionFrame(this)??this.melee.frame??playerGaitFrame(this.walkCycle));
     this.mesh.position.set(this.x,this.y,this.z);
     this.mesh.rotation.set(0, -this.heading, 0);
   }
@@ -204,12 +205,12 @@ export class Player {
     const game=this.game;
     const target=meleeTarget(this,[...game.peds.list,...(game.police?.officers||[])],weapon,(a,b)=>meleeBlocked(game,a,b));
     if(target){
-      if(target.onFoot&&target.driver==="police")target.hit(weapon.damage);
+      if(target.onFoot&&target.driver==="police")target.hit(weapon.damage,this,weapon);
       else game.peds.hit(target,weapon.damage,this,weapon);
-      game.effects.meleeImpact(target.x,target.y,target.z);
+      game.effects.meleeImpact(target.x,target.y,target.z,weapon.id,this.heading);
       game.events.emit("meleeHit",{weapon:weapon.id,target});
     }
-    game.events.emit("meleeSwing",{weapon:weapon.id,hit:!!target});
+    game.events.emit("meleeSwing",{weapon:weapon.id,hit:!!target});return !!target;
   }
   resolveCars() {
     if (this.vehicle || this.access?.stage==="door"||this.access?.stage==="align") return;
