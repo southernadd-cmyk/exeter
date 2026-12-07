@@ -107,3 +107,19 @@ Add fourteen oblique station close-ups at the actual lower and upper endpoints o
 
 ## RL15 — Graded tunnel throats and approach continuity
 RL14 images show apparent terrain intrusion at three mouths and abrupt ballast transitions. Replace the mean-height excavation floor with a conservative per-track graded floor and one terrain-cell interpolation margin. Match outward grades from connected exposed rail ends when available. Draw exposed approach ballast from the existing mapped track segments, suppress overlapping ground paint there, and draw the short buried strip only inside the mouth. Avoid treating these cutting approaches as raised viaducts with redundant parapets and stepped support walls. Preserve the original rail alignment, rail heights and bridge geometry. Add targeted grade and matching tests and retain all fourteen station journeys and the existing visual capture workflow. Actual post-change screenshots need inspection; this is an inferred correction, not a surveyed tunnel reconstruction. Approach matching beyond the immediate portal corridor and the hill surface around the excavation remain subject to visual review.
+
+
+## RL16 — Post-RL15 visual verification
+Inspected all 23 screenshots from run 47718578141, artifact 16016492102 (RL15 head ea6a6e2). Compared the four portal images directly to RL13 run 47717552948 with the same camera positions.
+
+| Fixture | Observed result | Outstanding |
+| --- | --- | --- |
+| Blackboy 3 and 4 | Green blockage gone; approach ballast and both tracks visually continuous in the captured view. | Portal material and geometry still approximate. |
+| St David's 1 | Green blockage gone; both tracks reach the mouth. | Newly visible steep terrain cuts around buildings behind the portal; track floor steps visible inside. |
+| St David's 2 | Much improved ballast continuity; no green blockage in either capture. | Right track has a conspicuous vertical transition near the mouth; investigate shared rail endpoints and render geometry without altering surveyed plan alignment. |
+| Central stairs 49401194/49401195 | Lower views show the stair flights; upper views are obscured by nearby facade. | Route-level junction view needed. |
+| St Davids stairs 215482621/215482632/546542388/546542389 | Lower flights and upper bridge junctions visible; canopy columns overlap some stairs in the camera projection. | Check actual column clearance and approach paths; overlap in a projection does not prove a collision. |
+| Covered stair 215482630 | Lower flight visible; upper view blocked by canopy roof. | Route-level junction view needed. |
+| New North Road, depot, wash | Overviews show mapped geometry but not underside or interior clearances. | Oblique views and subsequent inspection required. |
+
+All fourteen continuous station routes passed RL15 CI. No evidence here establishes lift tower locations or full photographic fidelity. Add seven pedestrian-height junction captures from mapped tread centres and three oblique structure views while retaining the prior 23 captures, all assertions and the existing workflow. No production geometry changes in RL16. Prioritize remaining tunnel track elevation transitions and building-side terrain cuts in RL17; verify new station/structure views before further architectural changes.
