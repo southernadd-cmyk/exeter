@@ -272,6 +272,7 @@ try{
         site("new-north-road","way/26626694",100),
         site("st-davids-depot","way/375002061",100),
         site("train-wash","way/954613881",90),
+        ...[site("new-north-road","way/26626694",60),site("st-davids-depot","way/375002061",60),site("train-wash","way/954613881",50)].map(s=>({...s,id:s.id+"-oblique",oblique:true})),
         ...w.railPortals.map((p,i)=>({id:p.name.toLowerCase().replace(/[^a-z]+/g,"-")+"-"+(i+1),x:p.x,y:p.y,z:p.z,dx:p.dx,dz:p.dz,height:80,portal:true})),
         // Close-ups use the actual mapped stair endpoints and deck heights.
         // Two angles per route expose the lower approach and upper junction.
@@ -283,11 +284,18 @@ try{
             return {id:"steps-"+s.id.split("/").at(-1)+"-"+id,x:q[0],z:q[1],y:reverse?s.deck:s.landing,
               dx:(reverse?1:-1)*dx/l,dz:(reverse?1:-1)*dz/l,height:24,detail:true};
           };
-          return [approach("lower",first,false),approach("upper",last,true)];
+          const views=[approach("lower",first,false),approach("upper",last,true)];
+          // The previous upper camera could be inside a facade or above a
+          // covered bridge. Add a route-level view from a real stair tread.
+          const t=s.treads[Math.max(0,s.treads.length-8)];
+          const x=(t.a[0]+t.b[0])/2,z=(t.a[1]+t.b[1])/2;
+          views.push({id:"steps-"+s.id.split("/").at(-1)+"-junction-walk",x,z,y:t.y,
+            target:[last.b[0],s.deck+1.1,last.b[1]],height:24,walk:true});
+          return views;
         })
       ];
     });
-    assert.equal(sites.length,23,"Nine overview/portal views plus fourteen stair endpoint close-ups");
+    assert.equal(sites.length,33,"Original 23 views plus seven route-level junctions and three oblique structures");
     for(const site of sites){
       const data=await evaluate("("+((s)=>{
         const g=window.exeterGame,v=g.view;
@@ -300,7 +308,11 @@ try{
         v.sun.position.set(s.x+v.sunOffset.x,s.y+v.sunOffset.y,s.z+v.sunOffset.z);
         v.sun.target.position.set(s.x,s.y,s.z);
         const capture=(oblique)=>{
-          if(oblique){
+          if(s.walk){
+            v.camera.up.set(0,1,0);
+            v.camera.position.set(s.x,s.y+1.65,s.z);
+            v.camera.lookAt(...s.target);
+          }else if(oblique){
             const dx=s.portal||s.detail?s.dx:.65,dz=s.portal||s.detail?s.dz:.75;
             const d=s.portal?24:s.detail?9:Math.min(95,s.height*.55);
             v.camera.up.set(0,1,0);
@@ -315,14 +327,14 @@ try{
           v.renderer.render(v.scene,v.camera);
           return v.renderer.domElement.toDataURL("image/png").split(",")[1];
         };
-        const png=capture(s.portal||s.detail);
+        const png=capture(s.portal||s.detail||s.oblique||s.walk);
         v.camera.up.set(0,0,-1);
         return png;
       }).toString()+")("+JSON.stringify(site)+")");
       const png=Buffer.from(data,"base64");
       assert.ok(png.length>1000&&png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),"Invalid screenshot "+site.id);
       await writeFile(join(output,site.id+".png"),png);
-      console.log("RL14 visual capture",site.id,png.length);
+      console.log("RL16 visual capture",site.id,png.length);
     }
     await writeFile(join(output,"sites.json"),JSON.stringify(sites,null,2));
     assert.deepEqual(errors,[],"railway capture runtime errors");
